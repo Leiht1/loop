@@ -1,0 +1,13 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/training/ruins_training.gd" id="1"]
+
+[node name="RuinsTrainingField" type="Node3D"]
+script = ExtResource("1")
+
+[node name="PlayerSpawn" type="Marker3D" parent="."]
+position = Vector3(0, 0.05, 6)
+
+[node name="GuardSpawn" type="Marker3D" parent="."]
+position = Vector3(0, 0.05, -5)
+

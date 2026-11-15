@@ -1,0 +1,15 @@
+{
+  "source": "anim-cbaf059c55f2d2e37444b453",
+  "profile": "Ranger71",
+  "clips": [
+    {
+      "source": "anim-cbaf059c55f2d2e37444b453",
+      "clip": "Ranger71 Sword_Dash",
+      "bone_count": 71,
+      "frames": 48,
+      "fps": 30,
+      "mapping": 22,
+      "floor_offset": -0.03184
+    }
+  ]
+}

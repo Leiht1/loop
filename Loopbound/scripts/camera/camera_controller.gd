@@ -11,6 +11,9 @@ extends Node3D
 var target: Node3D
 var pitch: Node3D
 var arm: SpringArm3D
+var impact_strength := 0.0
+var impact_phase := 0.0
+var roll_follow_weight := 0.0
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if "--no-mouse-capture" in OS.get_cmdline_user_args() else Input.MOUSE_MODE_CAPTURED
@@ -31,8 +34,26 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_WHEEL_DOWN:
 				distance = minf(max_distance, distance / 0.82)
 
+func dash_impact() -> void:
+	impact_strength = 1.0
+	impact_phase = 0.0
+
+func _process(delta: float) -> void:
+	impact_strength = move_toward(impact_strength, 0.0, delta * 7.0)
+	impact_phase += delta * 94.0
+	var camera := arm.get_child(0) as Camera3D
+	camera.h_offset = sin(impact_phase) * impact_strength * 0.075
+	camera.v_offset = cos(impact_phase * 0.8) * impact_strength * 0.04
+	var anchor := target.get_global_transform_interpolated().origin + Vector3.UP * 1.25
+	var roll_target := 1.0 if target.dodging else 0.0
+	roll_follow_weight = lerpf(roll_follow_weight, roll_target, 1.0 - exp(-10.0 * delta))
+	var horizontal_speed := follow_speed * lerpf(1.0, 0.68, roll_follow_weight)
+	var previous_height := global_position.y
+	var next_position := global_position.lerp(anchor, 1.0 - exp(-horizontal_speed * delta))
+	next_position.y = lerpf(previous_height, anchor.y, 1.0 - exp(-follow_speed * delta))
+	global_position = next_position
+
 func _physics_process(delta: float) -> void:
-	global_position = global_position.lerp(target.global_position + Vector3.UP * 1.25, 1.0 - exp(-follow_speed * delta))
 	arm.spring_length = lerpf(arm.spring_length, distance, 1.0 - exp(-zoom_speed * delta))
 
 func _notification(what: int) -> void:

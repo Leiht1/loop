@@ -1,0 +1,167 @@
+{
+  "target": "assets_source/characters/ranger/locomotion_v3.blend",
+  "bone_count": 71,
+  "neutral_clip": "idle",
+  "source_profiles": [
+    {
+      "id": "ual-humanoid",
+      "packs": [
+        "quaternius-ual1",
+        "quaternius-ual2"
+      ],
+      "mapping": {
+        "Hip": "pelvis",
+        "Waist": "spine_01",
+        "Spine01": "spine_02",
+        "Spine02": "spine_03",
+        "NeckTwist01": "neck_01",
+        "Head": "Head",
+        "L_Clavicle": "clavicle_l",
+        "L_Upperarm": "upperarm_l",
+        "L_Forearm": "lowerarm_l",
+        "L_Hand": "hand_l",
+        "L_Thigh": "thigh_l",
+        "L_Calf": "calf_l",
+        "L_Foot": "foot_l",
+        "L_ToeBase": "ball_l",
+        "R_Clavicle": "clavicle_r",
+        "R_Upperarm": "upperarm_r",
+        "R_Forearm": "lowerarm_r",
+        "R_Hand": "hand_r",
+        "R_Thigh": "thigh_r",
+        "R_Calf": "calf_r",
+        "R_Foot": "foot_r",
+        "R_ToeBase": "ball_r"
+      },
+      "source_basis_z_degrees": 180,
+      "leg_axis_bones": [
+        "L_Thigh",
+        "L_Calf",
+        "R_Thigh",
+        "R_Calf"
+      ],
+      "preserve_leg_twist_for_turns": true,
+      "pelvis": "pelvis",
+      "floor": "lowest_evaluated_sole_over_clip",
+      "root": "remove_horizontal_pelvis_travel",
+      "fps": 30,
+      "skeletons": [
+        "8e80b21be1acb793018f"
+      ]
+    },
+    {
+      "id": "kinemiq-ual2-export",
+      "packs": [
+        "kinemiq-ual2"
+      ],
+      "mapping": {
+        "Hip": "pelvis",
+        "Waist": "spine_01",
+        "Spine01": "spine_02",
+        "Spine02": "spine_03",
+        "NeckTwist01": "neck_01",
+        "Head": "Head",
+        "L_Clavicle": "clavicle_l",
+        "L_Upperarm": "upperarm_l",
+        "L_Forearm": "lowerarm_l",
+        "L_Hand": "hand_l",
+        "L_Thigh": "thigh_l",
+        "L_Calf": "calf_l",
+        "L_Foot": "foot_l",
+        "L_ToeBase": "ball_l",
+        "R_Clavicle": "clavicle_r",
+        "R_Upperarm": "upperarm_r",
+        "R_Forearm": "lowerarm_r",
+        "R_Hand": "hand_r",
+        "R_Thigh": "thigh_r",
+        "R_Calf": "calf_r",
+        "R_Foot": "foot_r",
+        "R_ToeBase": "ball_r"
+      },
+      "source_basis_z_degrees": 180,
+      "leg_axis_bones": [
+        "L_Thigh",
+        "L_Calf",
+        "R_Thigh",
+        "R_Calf"
+      ],
+      "preserve_leg_twist_for_turns": true,
+      "pelvis": "pelvis",
+      "floor": "lowest_evaluated_sole_over_clip",
+      "root": "remove_horizontal_pelvis_travel",
+      "fps": 30,
+      "skeletons": [
+        "de4870d650f87c40ea9a"
+      ]
+    },
+    {
+      "id": "tripo-original-41",
+      "packs": [
+        "tripo-2517cca1"
+      ],
+      "skeletons": [
+        "15caa95b574f03a2dfa2"
+      ],
+      "mapping": {
+        "Hip": "Hip",
+        "Pelvis": "Pelvis",
+        "L_Thigh": "L_Thigh",
+        "L_Calf": "L_Calf",
+        "L_Foot": "L_Foot",
+        "L_ToeBase": "L_ToeBase",
+        "L_CalfTwist01": "L_CalfTwist01",
+        "L_CalfTwist02": "L_CalfTwist02",
+        "L_ThighTwist01": "L_ThighTwist01",
+        "L_ThighTwist02": "L_ThighTwist02",
+        "R_Thigh": "R_Thigh",
+        "R_ThighTwist01": "R_ThighTwist01",
+        "R_ThighTwist02": "R_ThighTwist02",
+        "R_Calf": "R_Calf",
+        "R_Foot": "R_Foot",
+        "R_ToeBase": "R_ToeBase",
+        "R_CalfTwist01": "R_CalfTwist01",
+        "R_CalfTwist02": "R_CalfTwist02",
+        "Waist": "Waist",
+        "Spine01": "Spine01",
+        "Spine02": "Spine02",
+        "NeckTwist01": "NeckTwist01",
+        "NeckTwist02": "NeckTwist02",
+        "Head": "Head",
+        "L_Clavicle": "L_Clavicle",
+        "L_Upperarm": "L_Upperarm",
+        "L_Forearm": "L_Forearm",
+        "L_ForearmTwist01": "L_ForearmTwist01",
+        "L_ForearmTwist02": "L_ForearmTwist02",
+        "L_Hand": "L_Hand",
+        "L_UpperarmTwist01": "L_UpperarmTwist01",
+        "L_UpperarmTwist02": "L_UpperarmTwist02",
+        "R_Clavicle": "R_Clavicle",
+        "R_Upperarm": "R_Upperarm",
+        "R_UpperarmTwist01": "R_UpperarmTwist01",
+        "R_UpperarmTwist02": "R_UpperarmTwist02",
+        "R_Forearm": "R_Forearm",
+        "R_ForearmTwist01": "R_ForearmTwist01",
+        "R_ForearmTwist02": "R_ForearmTwist02",
+        "R_Hand": "R_Hand"
+      },
+      "source_basis_z_degrees": 90,
+      "leg_axis_bones": [
+        "L_Thigh",
+        "L_Calf",
+        "R_Thigh",
+        "R_Calf"
+      ],
+      "preserve_leg_twist_for_turns": false,
+      "pelvis": "Hip",
+      "height_reference": "rest",
+      "horizontal": "preserve_relative",
+      "fps": 24
+    }
+  ],
+  "notes": [
+    "Rotation = sampled source × inverse source rest × target rest, in armature coordinates.",
+    "Leave fingers on neutral pose for library exports. Gameplay applies its own sword grip and socket orientation.",
+    "Source rest, facing and pelvis calibration must be validated per profile. Unsupported rigs are rejected.",
+    "Engine movement and dodges use CharacterBody3D travel; retain vertical motion and inspect existing four-way dodge references before reuse."
+  ]
+}

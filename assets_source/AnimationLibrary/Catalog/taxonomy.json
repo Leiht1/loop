@@ -1,0 +1,62 @@
+{
+  "Locomotion": [
+    "Idle",
+    "Walk",
+    "Run",
+    "Strafe",
+    "Backward",
+    "Turn",
+    "Jump",
+    "Fall",
+    "Land"
+  ],
+  "Combat": [
+    "Light Attack",
+    "Heavy Attack",
+    "Combo",
+    "Thrust",
+    "Slash",
+    "Spin Attack",
+    "Aerial Attack",
+    "Hit Reaction",
+    "Block",
+    "Parry",
+    "Knockback"
+  ],
+  "Dodge": [
+    "Forward",
+    "Backward",
+    "Left",
+    "Right",
+    "Roll",
+    "Dash"
+  ],
+  "Skills": [
+    "Casting",
+    "Charge",
+    "Release",
+    "Special Attack",
+    "Elemental Attack"
+  ],
+  "Boss": [
+    "Idle",
+    "Movement",
+    "Attack",
+    "Special Attack",
+    "Roar",
+    "Hit Reaction",
+    "Death"
+  ],
+  "Interaction": [
+    "Pick Up",
+    "Push",
+    "Pull",
+    "Open",
+    "Climb"
+  ],
+  "Death": [
+    "Death",
+    "Knockdown",
+    "Get Up"
+  ]
+}

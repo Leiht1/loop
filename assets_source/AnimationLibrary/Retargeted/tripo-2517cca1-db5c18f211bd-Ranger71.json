@@ -1,0 +1,294 @@
+{
+  "source": "anim-707e0b913a3de3aa54680c80",
+  "profile": "Ranger71",
+  "clips": [
+    {
+      "source": "anim-707e0b913a3de3aa54680c80",
+      "clip": "Ranger71 afraid",
+      "bone_count": 71,
+      "frames": 63,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": 0.00338
+    },
+    {
+      "source": "anim-782bff7254bec87505445453",
+      "clip": "Ranger71 agree",
+      "bone_count": 71,
+      "frames": 97,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": 0.00961
+    },
+    {
+      "source": "anim-cd04f305aabfa116c9f63524",
+      "clip": "Ranger71 angry_01",
+      "bone_count": 71,
+      "frames": 85,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": 0.00551
+    },
+    {
+      "source": "anim-a11cb78ace0c82df7366a3a6",
+      "clip": "Ranger71 angry_02",
+      "bone_count": 71,
+      "frames": 53,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": 0.00509
+    },
+    {
+      "source": "anim-cec186c6a94546fda93ff3e5",
+      "clip": "Ranger71 angry_03",
+      "bone_count": 71,
+      "frames": 87,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": 0.00017
+    },
+    {
+      "source": "anim-47abd1a0de7d90c307310a7e",
+      "clip": "Ranger71 bow",
+      "bone_count": 71,
+      "frames": 145,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": 0.02348
+    },
+    {
+      "source": "anim-fb7adc48ad8d4341fdea8e2c",
+      "clip": "Ranger71 box_01",
+      "bone_count": 71,
+      "frames": 54,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": -0.01711
+    },
+    {
+      "source": "anim-9365d9e93f72038dd467a400",
+      "clip": "Ranger71 box_02",
+      "bone_count": 71,
+      "frames": 68,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": -0.00514
+    },
+    {
+      "source": "anim-063eda808af4ad73b9f41e13",
+      "clip": "Ranger71 box_03",
+      "bone_count": 71,
+      "frames": 62,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": -0.03278
+    },
+    {
+      "source": "anim-ac6a34054c723144c0cbe094",
+      "clip": "Ranger71 cast_a_spell",
+      "bone_count": 71,
+      "frames": 130,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": -0.03156
+    },
+    {
+      "source": "anim-33336bd8317f1b6e4b09e394",
+      "clip": "Ranger71 cheer",
+      "bone_count": 71,
+      "frames": 291,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": 0.00596
+    },
+    {
+      "source": "anim-3c82aa35ac9f1b6af01ed34d",
+      "clip": "Ranger71 chop",
+      "bone_count": 71,
+      "frames": 159,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": 0.01311
+    },
+    {
+      "source": "anim-20319772fea6b7b6bedc4aaf",
+      "clip": "Ranger71 clap",
+      "bone_count": 71,
+      "frames": 329,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": 0.00691
+    },
+    {
+      "source": "anim-8344dd332c11b5d1c8a37afa",
+      "clip": "Ranger71 climb",
+      "bone_count": 71,
+      "frames": 84,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": 0.00199
+    },
+    {
+      "source": "anim-5d8b7fff935f3eddcf1fb210",
+      "clip": "Ranger71 complain_01",
+      "bone_count": 71,
+      "frames": 152,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": 0.00745
+    },
+    {
+      "source": "anim-e3f322727971e55a79362c3b",
+      "clip": "Ranger71 dance_02",
+      "bone_count": 71,
+      "frames": 308,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": 0.00697
+    },
+    {
+      "source": "anim-e23dc5c2093ae37eda89a1ee",
+      "clip": "Ranger71 dance_05",
+      "bone_count": 71,
+      "frames": 70,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": 0.0086
+    },
+    {
+      "source": "anim-4fe369435ec8b8724590a0e5",
+      "clip": "Ranger71 defeat_02",
+      "bone_count": 71,
+      "frames": 204,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": -0.01879
+    },
+    {
+      "source": "anim-40f324fa1cab5eda524ee7ad",
+      "clip": "Ranger71 defeat_03",
+      "bone_count": 71,
+      "frames": 134,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": 0.11039
+    },
+    {
+      "source": "anim-7bae0c8a67e03520e4cd6985",
+      "clip": "Ranger71 depressed",
+      "bone_count": 71,
+      "frames": 111,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": 0.0064
+    },
+    {
+      "source": "anim-214f79b4944f7b37590f1ccf",
+      "clip": "Ranger71 fold_arms",
+      "bone_count": 71,
+      "frames": 411,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": 0.00932
+    },
+    {
+      "source": "anim-46dd4b75c27ea5e508e1c4b9",
+      "clip": "Ranger71 greet_01",
+      "bone_count": 71,
+      "frames": 85,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": 0.01233
+    },
+    {
+      "source": "anim-c89b748cbf13f58b418370b4",
+      "clip": "Ranger71 idle",
+      "bone_count": 71,
+      "frames": 369,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": 0.01043
+    },
+    {
+      "source": "anim-e9501bc51a873026f3941b5e",
+      "clip": "Ranger71 jump",
+      "bone_count": 71,
+      "frames": 54,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": -0.0004
+    },
+    {
+      "source": "anim-d84f31530eacf48822b43fb0",
+      "clip": "Ranger71 look_around",
+      "bone_count": 71,
+      "frames": 375,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": 0.01426
+    },
+    {
+      "source": "anim-751253bddb359f41c16cb9fc",
+      "clip": "Ranger71 run",
+      "bone_count": 71,
+      "frames": 31,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": -0.00207
+    },
+    {
+      "source": "anim-c2695f25d500fc02fd2cfbbc",
+      "clip": "Ranger71 run_upstairs",
+      "bone_count": 71,
+      "frames": 20,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": -0.02992
+    },
+    {
+      "source": "anim-9c9de9004749f323368ac951",
+      "clip": "Ranger71 scratch",
+      "bone_count": 71,
+      "frames": 332,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": 0.02499
+    },
+    {
+      "source": "anim-a1d6d2577f8f7898cb1fa627",
+      "clip": "Ranger71 sit",
+      "bone_count": 71,
+      "frames": 173,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": -0.02023
+    },
+    {
+      "source": "anim-4118da526e2e441cc6059492",
+      "clip": "Ranger71 standing_relax",
+      "bone_count": 71,
+      "frames": 423,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": 0.02186
+    },
+    {
+      "source": "anim-b1e67f21895be5393ce70404",
+      "clip": "Ranger71 swagger",
+      "bone_count": 71,
+      "frames": 89,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": 0.00724
+    },
+    {
+      "source": "anim-2b3b7c304b8b9620b29e3bfc",
+      "clip": "Ranger71 walk",
+      "bone_count": 71,
+      "frames": 57,
+      "fps": 24,
+      "mapping": 40,
+      "floor_offset": 0.01342
+    }
+  ]
+}

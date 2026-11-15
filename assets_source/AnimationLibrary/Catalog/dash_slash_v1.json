@@ -1,0 +1,49 @@
+{
+  "skill": "突进斩",
+  "animation": {
+    "asset_id": "anim-cbaf059c55f2d2e37444b453",
+    "source_url": "https://quaternius.com/packs/universalanimationlibrary2.html",
+    "author": "Quaternius",
+    "license": "CC0 1.0",
+    "download_path": "素材/Universal Animation Library 2[Standard]/Unreal-Godot/UAL2_Standard.glb",
+    "original_name": "Sword_Dash",
+    "source_seconds": 1.566667,
+    "retargeted": "assets_source/AnimationLibrary/Retargeted/anim-cbaf059c55f2d2e37444b453-Ranger71.blend",
+    "modifications": "Ranger71 22 骨映射，原地骨盆、地面高度、分段调整至 0.78 秒、项目单手握姿、左胸横收与左至右横扫的右臂关键帧",
+    "runtime": "Loopbound/assets/animations/DashSlashBake.glb",
+    "preview": "Loopbound/scenes/test/dash_slash_preview.tscn"
+  },
+  "effects": [
+    {
+      "original_name": "Ground dust and lightning filaments",
+      "author": "《回环》项目",
+      "source_url": null,
+      "license": "项目原创着色器",
+      "runtime": "Loopbound/assets/vfx/dash_slash/ground_dust.gdshader; Loopbound/assets/vfx/dash_slash/lightning_filament.gdshader",
+      "preview": "Loopbound/scenes/test/dash_slash_preview.tscn"
+    },
+    {
+      "source_url": "https://opengameart.org/content/particle-pack-80-sprites",
+      "download_url": "https://raw.githubusercontent.com/Calinou/kenney-particle-pack/master/addons/kenney_particle_pack/spark_01.png",
+      "author": "Kenney Vleugels",
+      "license": "CC0 1.0",
+      "original_name": "Particle Pack 1.1 / spark_01.png",
+      "download_path": "Loopbound/assets/vfx/dash_slash/spark_01.png",
+      "modifications": "贴图保持原样，运行时用于贴地碎光、定向白热火花和余烬，分别调节发射角、速度、缩放和淡出",
+      "retargeted": false,
+      "runtime": "Loopbound/scripts/combat/dash_slash_effects.gd",
+      "preview": "Loopbound/scenes/test/dash_slash_preview.tscn"
+    },
+    {
+      "source_url": null,
+      "author": "《回环》项目",
+      "license": "项目内部资源，发行授权待确认",
+      "original_name": "剑刃轨迹与受击音效",
+      "source_path": "Loopbound/scripts/combat/sword_feedback.gd; Loopbound/assets/animations/sword_hit.wav",
+      "modifications": "复用音效和刀刃轨迹，突进斩提高剑光透明度",
+      "retargeted": false,
+      "runtime": "Loopbound/scripts/combat/sword_feedback.gd",
+      "preview": "local_previews/dash_slash/hit.avi"
+    }
+  ]
+}

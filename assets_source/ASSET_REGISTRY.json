@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "packs": {
+    "kenney-fantasy-town": {
+      "name": "Fantasy Town Kit 2.0",
+      "author": "Kenney",
+      "url": "https://kenney.nl/assets/fantasy-town-kit",
+      "download": "https://opengameart.org/sites/default/files/kenney_fantasy-town-kit_2.0.zip",
+      "license": "CC0 1.0",
+      "commercial": true,
+      "attribution": false,
+      "evidence": "Loopbound/assets/environment/ruins/License.txt"
+    },
+    "kaykit-skeletons": {
+      "name": "KayKit Character Pack: Skeletons 1.0",
+      "author": "Kay Lousberg",
+      "url": "https://kaylousberg.itch.io/kaykit-skeletons",
+      "download": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0/tree/15b62b9bad122f72926c10fb14d622c73819fa54",
+      "license": "CC0 1.0",
+      "commercial": true,
+      "attribution": false,
+      "evidence": "Loopbound/assets/enemies/skeleton/LICENSE.txt"
+    }
+  },
+  "environment": {
+    "valley-training-preview": {
+      "directory": "Loopbound/assets/environment/valley_training",
+      "scene": "Loopbound/scenes/training/valley_training_preview.tscn",
+      "sources": [
+        {"name": "Modular Fort 01", "author": "Poly Haven", "url": "https://polyhaven.com/a/modular_fort_01", "license": "CC0 1.0", "files": "Loopbound/assets/environment/jungle_court/modular-fort"},
+        {"name": "Rock Moss Set 01", "author": "Poly Haven", "url": "https://polyhaven.com/a/rock_moss_set_01", "license": "CC0 1.0", "files": "rock_moss_set_01"},
+        {"name": "Alps Field", "author": "Andreas Mischok via Poly Haven", "url": "https://polyhaven.com/a/alps_field", "license": "CC0 1.0", "files": "Loopbound/assets/environment/jungle_court/alps_field_1k.hdr"},
+        {"name": "Paving Stones 131", "author": "ambientCG", "url": "https://ambientcg.com/view?id=PavingStones131", "license": "CC0 1.0", "files": "PavingStones131_1K-JPG_*.jpg"},
+        {"name": "Ashen Shrine", "author": "Cozy Ronin", "url": "https://cozy-ronin.itch.io/ashen-shrine", "license": "Commercial project use and modification permitted. No standalone distribution.", "files": ["AS_15_Brazier_Tall.glb", "AS_18_Banner_Torn.glb", "AS_21_Rubble_Pile.glb"]},
+        {"name": "Enchanted Wilds Free Forest", "author": "Winged Relay Asset Studio", "url": "https://ritzman99.itch.io/enchanted-wilds-free-forest", "license": "Commercial finished-project use and modification permitted. No standalone distribution.", "files": ["elder-canopy-tree.glb", "emerald-fern-cluster.glb", "amethyst-toadstool.glb"]},
+        {"name": "Archery Target", "author": "Polyfork", "url": "https://polyfork.dev/asset/archery-target-762034", "license": "CC BY 4.0", "attribution": true, "files": "Loopbound/assets/environment/jungle_court/archery.glb"}
+      ],
+      "project_materials": ["court_stone.gdshader", "valley_ground.gdshader", "valley_falls.gdshader", "valley_grass.gdshader"]
+    },
+    "kenney-fantasy-town": {
+      "directory": "Loopbound/assets/environment/ruins",
+      "files": ["wall-doorway-round.glb", "wall-broken.glb", "pillar-stone.glb", "rock-large.glb", "rock-wide.glb", "tree-high.glb", "tree-high-crooked.glb", "lantern.glb", "Textures/colormap.png"],
+      "scene": "Loopbound/scenes/training/ruins_training_field.tscn",
+      "project_material": "Loopbound/assets/environment/ruins/courtyard.gdshader"
+    }
+  },
+  "enemies": {
+    "ruins-guard": {
+      "pack": "kaykit-skeletons",
+      "directory": "Loopbound/assets/enemies/skeleton",
+      "files": ["Skeleton_Warrior.glb", "Skeleton_Blade.gltf", "Skeleton_Blade.bin", "skeleton_texture.png"],
+      "imported_texture": "Skeleton_Warrior_skeleton_texture.png",
+      "scene": "Loopbound/scenes/enemies/ruins_guard.tscn",
+      "animations": ["Idle", "Running_A", "1H_Melee_Attack_Chop", "Hit_A", "Death_A"],
+      "animation_catalog": "assets_source/AnimationLibrary/Catalog/animations.json"
+    }
+  }
+}
+

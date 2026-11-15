@@ -1,28 +1,23 @@
 extends CharacterBody3D
 
-@export var walk_speed := 2.0
-@export var run_speed := 4.0
+@export var walk_speed := 2.8
+@export var run_speed := 5.0
 @export var acceleration := 18.0
 @export var deceleration := 22.0
 @export var turn_speed := 12.0
-@export var dodge_forward_distance := 3.3
-@export var dodge_backward_distance := 2.8
-@export var dodge_side_distance := 3.0
+@export var dodge_forward_distance := 6.6
+@export var dodge_backward_distance := 5.6
+@export var dodge_side_distance := 6.0
 var dodge_distance := 1.6
 var dodge_entry_velocity := Vector3.ZERO
 const DODGE_DURATION := 0.8
+const DODGE_TURN_START := 0.64
 var dodge_elapsed := 0.0
 var dodging := false
 var dodge_direction := Vector3.ZERO
-var turn_detector = preload("res://scripts/animation/turn_threshold.gd").new()
-var turn_elapsed := 0.0
-var turn_duration := 0.0
-var turn_start_yaw := 0.0
-var turn_target_yaw := 0.0
-var turn_quiet := 0.0
-var turn_input_elapsed := 0.0
-var turn_angle := 0.0
-var last_camera_yaw := 0.0
+var dodge_facing_before_roll := 0.0
+var dodge_roll_yaw := 0.0
+var dodge_return_yaw := 0.0
 var camera_rig: Node3D
 var visual: Node3D
 var animation_driver: Node
@@ -34,32 +29,47 @@ func combat_locked() -> bool:
 
 func _physics_process(delta: float) -> void:
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
-	var direction := Vector3(input.x, 0, input.y).rotated(Vector3.UP, camera_rig.rotation.y)
-	update_facing(delta, input.length())
+	animation_driver.fast_strafe = Input.is_action_pressed("sprint") and input.y >= -0.1
+	var free_look := Input.is_key_pressed(KEY_ALT)
+	var movement_yaw := camera_rig.rotation.y
+	if free_look and not spin_active():
+		movement_yaw = dodge_facing_before_roll if dodging else visual.rotation.y
+	var direction := Vector3(input.x, 0, input.y).rotated(Vector3.UP, movement_yaw)
+	if not free_look:
+		update_facing(delta)
+	var skill_combat := get_node_or_null("Combat")
+	if skill_combat != null and skill_combat.dash_slash.active:
+		animation_driver.update_motion(direction.length() * movement_speed(), delta)
+		return
 	if Input.is_action_just_pressed("dodge") and not dodging and is_on_floor():
 		if combat_locked():
 			var combat := get_node("Combat")
-			if combat.weapon.elapsed >= combat.dodge_cancel_time:
-				combat.finish()
+			var cancel_time: float = combat.spin_slash.DODGE_CANCEL_TIME if combat.spin_slash.active else combat.dodge_cancel_time
+			var attack_time: float = combat.spin_slash.elapsed if combat.spin_slash.active else combat.weapon.elapsed - combat.swing_started_at
+			if combat.energy_thrust.active:
+				attack_time = combat.energy_thrust.elapsed
+			if attack_time >= cancel_time:
 				start_dodge(direction)
 		else:
 			start_dodge(direction)
+	if skill_combat != null:
+		skill_combat.update_skill_input()
 	if dodging:
 		update_dodge(delta, direction)
 		return
+	if skill_combat != null and skill_combat.dash_slash.active:
+		animation_driver.update_motion(direction.length() * movement_speed(), delta)
+		return
 	if combat_locked():
-		var combat := get_node("Combat")
-		var phase: float = combat.weapon.elapsed
-		var drive := 0.0 # Attack_01 is an in-place cut.
-		var forward := -visual.global_basis.z
-		velocity.x = move_toward(velocity.x, forward.x * drive, deceleration * delta)
-		velocity.z = move_toward(velocity.z, forward.z * drive, deceleration * delta)
+		var spin_speed: float = skill_combat.spin_slash.move_speed if spin_active() else 0.0
+		velocity.x = move_toward(velocity.x, direction.x * spin_speed, deceleration * delta)
+		velocity.z = move_toward(velocity.z, direction.z * spin_speed, deceleration * delta)
 		animation_driver.update_motion(0.0, delta)
 		if not is_on_floor():
 			velocity.y -= 9.8 * delta
 		move_and_slide()
 		return
-	var speed := movement_speed(input)
+	var speed := movement_speed()
 	var rate := acceleration if direction.length_squared() > 0 else deceleration
 	velocity.x = move_toward(velocity.x, direction.x * speed, rate * delta)
 	velocity.z = move_toward(velocity.z, direction.z * speed, rate * delta)
@@ -68,62 +78,52 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	var horizontal := Vector2(velocity.x, velocity.z).length()
 	var local_velocity := Vector3(velocity.x, 0, velocity.z).rotated(Vector3.UP, -visual.rotation.y)
-	animation_driver.motion_direction = Vector2(local_velocity.x, -local_velocity.z)
-	animation_driver.fast_strafe = Input.is_action_pressed("sprint") and input.y >= -0.1
+	animation_driver.motion_direction = locomotion_blend(local_velocity)
 	animation_driver.update_motion(horizontal, delta)
 
-func update_facing(delta: float, moving: float) -> void:
-	var camera_yaw := camera_rig.rotation.y
-	var changed := absf(angle_difference(last_camera_yaw, camera_yaw)) > 0.0001
-	last_camera_yaw = camera_yaw
-	turn_quiet = 0.0 if changed else turn_quiet + delta
-	turn_input_elapsed += delta
-	if turn_quiet >= 0.12:
-		turn_input_elapsed = 0.0
-	var busy := dodging or combat_locked()
-	var event: int = turn_detector.sample_yaw(camera_yaw, delta, moving > 0.1, busy or turn_duration > 0.0)
-	if turn_duration > 0.0:
-		turn_elapsed += delta
-		var progress := smoothstep(0.0, turn_duration, turn_elapsed)
-		visual.rotation.y = lerp_angle(turn_start_yaw, turn_target_yaw - turn_angle, progress)
-		if busy or moving > 0.1 or turn_elapsed >= turn_duration:
-			visual.rotation.y = turn_target_yaw
-			turn_duration = 0.0
-			animation_driver.cancel_turn()
-		return
-	if busy:
-		return
-	if event != 0:
-		turn_start_yaw = visual.rotation.y
-		turn_angle = deg_to_rad(float(event))
-		turn_target_yaw = camera_yaw
-		turn_elapsed = 0.0
-		turn_duration = animation_driver.play_turn(event)
-	elif moving > 0.1 or turn_quiet >= 0.12 or turn_input_elapsed >= 0.5:
-		visual.rotation.y = lerp_angle(visual.rotation.y, camera_yaw, 1.0 - exp(-turn_speed * delta))
+func spin_active() -> bool:
+	var combat := get_node_or_null("Combat")
+	return combat != null and combat.spin_slash != null and combat.spin_slash.active
 
-func movement_speed(input: Vector2) -> float:
-	if not Input.is_action_pressed("sprint"):
-		return walk_speed
-	return run_speed if input.y < -0.1 else walk_speed * 1.5
+func update_facing(delta: float) -> void:
+	if dodging or combat_locked():
+		return
+	visual.rotation.y = lerp_angle(visual.rotation.y, camera_rig.rotation.y, 1.0 - exp(-turn_speed * delta))
+
+func movement_speed() -> float:
+	return run_speed if Input.is_action_pressed("sprint") else walk_speed
+
+func locomotion_blend(local_velocity: Vector3) -> Vector2:
+	# Map both configured speeds to their authored gait poses in the blend space.
+	var motion := Vector2(local_velocity.x, -local_velocity.z)
+	var speed := motion.length()
+	var walk_weight := clampf(speed / maxf(walk_speed, 0.01), 0.0, 1.0)
+	var run_weight := clampf((speed - walk_speed) / maxf(run_speed - walk_speed, 0.01), 0.0, 1.0)
+	return motion.normalized() * (2.0 * (walk_weight + run_weight))
 
 func start_dodge(direction: Vector3) -> void:
+	var combat := get_node_or_null("Combat")
+	if combat != null:
+		combat.cancel_for_dodge()
 	var forward := -visual.global_basis.z
 	dodge_direction = direction.normalized() if direction.length_squared() > 0.01 else forward
 	var local_direction := visual.global_basis.inverse() * dodge_direction
-	var clip := "front"
+	dodge_distance = dodge_forward_distance
 	if absf(local_direction.x) > absf(local_direction.z):
-		clip = "right" if local_direction.x > 0.0 else "left"
+		dodge_distance = dodge_side_distance
 	elif local_direction.z > 0.0:
-		clip = "back"
-	dodge_distance = dodge_side_distance if clip in ["left", "right"] else (dodge_backward_distance if clip == "back" else dodge_forward_distance)
+		dodge_distance = dodge_backward_distance
+	dodge_facing_before_roll = visual.rotation.y
+	visual.global_rotation.y = atan2(-dodge_direction.x, -dodge_direction.z)
+	dodge_roll_yaw = visual.rotation.y
+	dodge_return_yaw = dodge_roll_yaw
 	dodge_entry_velocity = Vector3(velocity.x, 0, velocity.z)
 	dodge_elapsed = 0.0
 	dodging = true
-	animation_driver.play_dodge(clip)
+	animation_driver.play_dodge()
 
 func dodge_progress(phase: float) -> float:
-	# Cubic Hermite segments match the baked push-off, glide and landing phases.
+	# Ease into the roll and settle before returning to locomotion.
 	var times := [0.0, 0.12, 0.22, 0.64, 0.84, 1.0]
 	var positions := [0.0, 0.0, 0.12, 0.86, 1.0, 1.0]
 	var slopes := [0.0, 0.0, 1.8, 1.7, 0.0, 0.0]
@@ -151,15 +151,20 @@ func dodge_offset(phase: float) -> Vector3:
 func update_dodge(delta: float, direction: Vector3) -> void:
 	var previous := dodge_offset(dodge_elapsed / DODGE_DURATION)
 	dodge_elapsed = minf(dodge_elapsed + delta, DODGE_DURATION)
-	var travel := dodge_offset(dodge_elapsed / DODGE_DURATION) - previous
+	var phase := dodge_elapsed / DODGE_DURATION
+	var travel := dodge_offset(phase) - previous
 	velocity.x = travel.x / delta
 	velocity.z = travel.z / delta
 	if not is_on_floor():
 		velocity.y -= 9.8 * delta
 	move_and_slide()
-	var locomotion_speed := movement_speed(Input.get_vector("move_left", "move_right", "move_forward", "move_backward")) * direction.length()
+	# Keep the tuck aligned with travel. Turn as the feet come back under the body.
+	var facing := dodge_facing_before_roll if Input.is_key_pressed(KEY_ALT) else camera_rig.rotation.y
+	dodge_return_yaw += angle_difference(dodge_return_yaw, facing)
+	visual.rotation.y = lerpf(dodge_roll_yaw, dodge_return_yaw, smoothstep(DODGE_TURN_START, 1.0, phase))
+	var locomotion_speed := movement_speed() * direction.length()
 	var local_motion := direction.rotated(Vector3.UP, -visual.rotation.y) * locomotion_speed
-	animation_driver.motion_direction = Vector2(local_motion.x, -local_motion.z)
+	animation_driver.motion_direction = locomotion_blend(local_motion)
 	animation_driver.update_motion(locomotion_speed, delta)
 	if dodge_elapsed >= DODGE_DURATION:
 		dodging = false

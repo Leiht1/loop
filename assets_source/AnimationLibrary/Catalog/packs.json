@@ -1,0 +1,82 @@
+{
+  "quaternius-ual1": {
+    "name": "Quaternius UAL1 Standard",
+    "author": "Quaternius",
+    "url": "https://quaternius.itch.io/universal-animation-library",
+    "license": "CC0 1.0",
+    "commercial": true,
+    "attribution": false,
+    "evidence": "Official package page"
+  },
+  "quaternius-ual2": {
+    "name": "Quaternius UAL2 Standard",
+    "author": "Quaternius",
+    "url": "https://quaternius.itch.io/universal-animation-library-2",
+    "license": "CC0 1.0",
+    "commercial": true,
+    "attribution": false,
+    "evidence": "Official package page"
+  },
+  "kinemiq-free": {
+    "name": "KinemIQ Free Animation Pack",
+    "author": "Quaternius; processed by KinemIQ",
+    "url": "https://kinemiq.app/free-game-animations/",
+    "license": "CC0 1.0",
+    "commercial": true,
+    "attribution": false,
+    "evidence": "assets_source/characters/ranger/animation_inputs/kinemiq/README.txt"
+  },
+  "kinemiq-ual2": {
+    "name": "KinemIQ UAL2 exports",
+    "author": "Quaternius; processed by KinemIQ",
+    "url": "https://quaternius.itch.io/universal-animation-library-2",
+    "license": "CC0 1.0",
+    "commercial": true,
+    "attribution": false,
+    "evidence": "assets_source/characters/ranger/animation_inputs/kinemiq/sources.json"
+  },
+  "tripo": {
+    "name": "Tripo existing project references",
+    "author": null,
+    "url": null,
+    "license": null,
+    "commercial": null,
+    "attribution": null,
+    "evidence": null
+  },
+  "ranger": {
+    "name": "Loopbound Ranger",
+    "author": "Loopbound project",
+    "url": null,
+    "license": null,
+    "commercial": null,
+    "attribution": null,
+    "evidence": "Project derivative; inspect original motion and character rights separately."
+  },
+  "tripo-2517cca1": {
+    "name": "Tripo 2517cca1 user export",
+    "author": "Tripo / user export",
+    "license": null,
+    "commercial": null,
+    "attribution": null,
+    "evidence": null
+  },
+  "kenney-fantasy-town": {
+    "name": "Fantasy Town Kit 2.0",
+    "author": "Kenney",
+    "url": "https://kenney.nl/assets/fantasy-town-kit",
+    "license": "CC0 1.0",
+    "commercial": true,
+    "attribution": false,
+    "evidence": "Loopbound/assets/environment/ruins/License.txt"
+  },
+  "kaykit-skeletons": {
+    "name": "KayKit Character Pack: Skeletons 1.0",
+    "author": "Kay Lousberg",
+    "url": "https://kaylousberg.itch.io/kaykit-skeletons",
+    "license": "CC0 1.0",
+    "commercial": true,
+    "attribution": false,
+    "evidence": "Loopbound/assets/enemies/skeleton/LICENSE.txt"
+  }
+}

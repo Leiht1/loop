@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__</title>
+<style>
+body { background:#151c23; color:#ecf1f7; font:16px system-ui; margin:2rem; }
+#views { display:flex; flex-wrap:wrap; gap:12px; margin-top:1rem; }
+figure { margin:0; }
+img { width:min(320px,90vw); display:block; }
+button,input { margin:.3rem; }
+p { overflow-wrap:anywhere; }
+</style>
+<h1>__TITLE__</h1>
+<p>__SOURCE__</p>
+<button id="play">原速</button><button id="slow">半速</button><button id="pause">暂停</button>
+<button id="prev">上一帧</button><button id="next">下一帧</button>
+<input id="frame" type="range" min="0" value="0" aria-label="帧位置">
+<output id="position"></output><div id="views"></div>
+<script>
+const config = __CONFIG__;
+const labels = {front:'正面',side:'侧面',back:'背面',diagonal:'45°'};
+const get = id => document.getElementById(id);
+const images = config.views.map(view => {
+  const figure = document.createElement('figure'), image = document.createElement('img');
+  const caption = document.createElement('figcaption');
+  caption.textContent = image.alt = labels[view];
+  figure.append(image, caption);
+  get('views').append(figure);
+  return image;
+});
+let index = 0, timer;
+get('frame').max = config.frames - 1;
+function show(frame) {
+  index = (frame + config.frames) % config.frames;
+  get('frame').value = index;
+  get('position').textContent = (index + 1) + ' / ' + config.frames;
+  images.forEach((image,i) => image.src = config.views[i] + '_' + String(index).padStart(4,'0') + '.png');
+}
+function stop() { clearInterval(timer); }
+function play(speed) {
+  stop();
+  timer = setInterval(() => show(index + 1), 1000 * config.duration / (config.frames - 1) / speed);
+}
+get('play').onclick = () => play(1);
+get('slow').onclick = () => play(.5);
+get('pause').onclick = stop;
+get('prev').onclick = () => { stop(); show(index - 1); };
+get('next').onclick = () => { stop(); show(index + 1); };
+get('frame').oninput = event => { stop(); show(Number(event.target.value)); };
+show(0);
+</script>
+</html>

@@ -22,7 +22,7 @@ func run() -> void:
 	check(p.animation_driver.state == "walk", "walk state")
 	Input.action_press("sprint")
 	await wait_frames(30)
-	check(p.velocity.length() > 5.5, "run speed")
+	check(absf(p.velocity.length() - p.run_speed) < 0.05, "reaches configured run speed")
 	check(p.animation_driver.state == "run", "run state")
 	Input.action_release("move_forward")
 	Input.action_release("sprint")

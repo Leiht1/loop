@@ -1,0 +1,470 @@
+{
+  "rules": [
+    {
+      "packs": [
+        "ranger"
+      ],
+      "path": "",
+      "clip": "",
+      "set": {
+        "retarget": "adapted",
+        "retarget_profile": "Ranger71"
+      }
+    },
+    {
+      "packs": [
+        "ranger"
+      ],
+      "path": "locomotion_v3\\.glb$",
+      "clip": "^dodge_(back|front|left|right)$",
+      "set": {
+        "retarget": "in_game",
+        "reuse": "A",
+        "quality": "game_verified",
+        "space": "ground",
+        "notes": "Project four-way dodge; CharacterBody3D drives horizontal travel."
+      }
+    },
+    {
+      "packs": [
+        "ranger"
+      ],
+      "path": "/Library_(Idle|Walk|Run|Left|Right|Back)\\.tres$",
+      "clip": "",
+      "set": {
+        "retarget": "in_game",
+        "reuse": "A",
+        "quality": "game_verified",
+        "space": "ground",
+        "notes": "Project-ready on Ranger71. Character/derivative release rights pending; motion provenance is documented in the handoff."
+      }
+    },
+    {
+      "packs": [
+        "ranger"
+      ],
+      "path": "/Library_Left\\.",
+      "clip": "",
+      "set": {
+        "tags": [
+          "Locomotion/Walk",
+          "Locomotion/Strafe"
+        ],
+        "direction": "left"
+      }
+    },
+    {
+      "packs": [
+        "ranger"
+      ],
+      "path": "/Library_Right\\.",
+      "clip": "",
+      "set": {
+        "tags": [
+          "Locomotion/Walk",
+          "Locomotion/Strafe"
+        ],
+        "direction": "right"
+      }
+    },
+    {
+      "packs": [
+        "ranger"
+      ],
+      "path": "/Library_Back\\.",
+      "clip": "",
+      "set": {
+        "tags": [
+          "Locomotion/Walk",
+          "Locomotion/Backward"
+        ],
+        "direction": "backward"
+      }
+    },
+    {
+      "packs": [
+        "ranger"
+      ],
+      "path": "/Sword_Combo\\.",
+      "clip": "",
+      "set": {
+        "weapon": "sword",
+        "hands": 1,
+        "tags": [
+          "Combat/Combo",
+          "Combat/Light Attack",
+          "Combat/Slash"
+        ],
+        "space": "ground",
+        "notes": "Source: UAL2 Sword_Regular_Combo; 2 s adapted motion. Gameplay adds return and input gates. Contact is runtime-defined.",
+        "motion_source": {
+          "clip": "Sword_Regular_Combo",
+          "url": "https://quaternius.itch.io/universal-animation-library-2"
+        }
+      }
+    },
+    {
+      "packs": [
+        "ranger"
+      ],
+      "path": "/Sword_Combo\\.tres$",
+      "clip": "",
+      "set": {
+        "retarget": "in_game",
+        "reuse": "A",
+        "quality": "game_verified"
+      }
+    },
+    {
+      "packs": [
+        "ranger"
+      ],
+      "path": "/Attack_01\\.",
+      "clip": "",
+      "set": {
+        "weapon": "sword",
+        "hands": 1,
+        "attack_direction": "diagonal",
+        "space": "ground",
+        "tags": [
+          "Combat/Slash",
+          "Combat/Light Attack"
+        ],
+        "reuse": "C",
+        "notes": "Project V1 standalone descending cut; historical reference."
+      }
+    },
+    {
+      "packs": [
+        "ranger"
+      ],
+      "path": "/sword_light_cut_legacy",
+      "clip": "",
+      "set": {
+        "weapon": "sword",
+        "hands": 1,
+        "tags": [
+          "Combat/Slash",
+          "Combat/Light Attack"
+        ],
+        "reuse": "C",
+        "notes": "Legacy comparison."
+      }
+    },
+    {
+      "packs": [
+        "ranger"
+      ],
+      "path": "/Library_Roll\\.",
+      "clip": "",
+      "set": {
+        "reuse": "C",
+        "direction": "forward",
+        "tags": [
+          "Dodge/Forward",
+          "Dodge/Roll"
+        ],
+        "notes": "UAL1 roll retarget candidate; compare with game four-way dodge."
+      }
+    },
+    {
+      "packs": [
+        "kinemiq-free"
+      ],
+      "path": "/GLB/",
+      "clip": "Sword_slash",
+      "set": {
+        "weapon": "sword",
+        "tags": [
+          "Combat/Slash"
+        ],
+        "space": "ground"
+      }
+    },
+    {
+      "packs": [
+        "quaternius-ual2"
+      ],
+      "path": "",
+      "clip": "Sword_Regular_(Combo|[ABC](_Rec)?)$",
+      "set": {
+        "weapon": "sword",
+        "hands": 1,
+        "tags": [
+          "Combat/Light Attack",
+          "Combat/Slash"
+        ],
+        "space": "ground",
+        "notes": "UAL2 one-handed sword series identified by the project retarget and package source. Check blade trajectory in preview."
+      }
+    },
+    {
+      "packs": [
+        "quaternius-ual2"
+      ],
+      "path": "",
+      "clip": "Sword_Regular_Combo$",
+      "set": {
+        "tags": [
+          "Combat/Light Attack",
+          "Combat/Slash",
+          "Combat/Combo"
+        ]
+      }
+    },
+    {
+      "packs": [
+        "ranger"
+      ],
+      "path": "/Library_(OriginalTurn|Turn)|/Preview_OriginalTurn",
+      "clip": "",
+      "set": {
+        "tags": [
+          "Locomotion/Turn"
+        ],
+        "reuse": "C",
+        "notes": "Historical preview; turn animation detached from gameplay."
+      }
+    },
+    {
+      "set": {
+        "reuse": "A",
+        "weapon": "sword",
+        "preview": "local_previews/spin_slash/angle45.avi",
+        "hands": 2,
+        "tags": [
+          "Combat/Slash"
+        ],
+        "notes": "Five-second two-handed blade storm. Baked Ranger71 pose from Sword_Regular_Combo and armed idle. See spin_slash_v1.json.",
+        "quality": "game_verified",
+        "retarget": "in_game",
+        "direction": "horizontal",
+        "preview_status": "generated"
+      },
+      "path": "Loopbound/assets/animations/SpinSlash\\.tres$"
+    },
+    {
+      "packs": [
+        "kaykit-skeletons"
+      ],
+      "path": "Skeleton_Warrior\\.glb$",
+      "clip": "^(Idle|Running_A|1H_Melee_Attack_Chop|Hit_A|Death_A)$",
+      "set": {
+        "retarget": "in_game",
+        "reuse": "A",
+        "quality": "game_verified",
+        "space": "ground",
+        "notes": "Ruins Guard; native KayKit Skeleton rig, no retargeting."
+      }
+    }
+  ],
+  "clips": {
+    "anim-cbaf059c55f2d2e37444b453": {
+      "retarget": "in_game",
+      "retarget_profile": "Ranger71",
+      "quality": "game_verified",
+      "direction": "forward",
+      "space": "ground",
+      "hands": 1,
+      "preview": "local_previews/dash_slash/motion.avi",
+      "preview_status": "generated",
+      "notes": "Ranger71 Sword Dash retimed for Dash Slash V1. See dash_slash_v1.json."
+    },
+    "anim-7d380706e0a417c7d730e79b": {
+      "quality": "preview_reviewed",
+      "reuse": "C",
+      "notes": "Four-angle review: multi-swing sequence with weight shifts. Blade absent on mannequin; use Ranger candidate for grip/trajectory checks."
+    },
+    "anim-90d24f951878c2f4fe67ad35": {
+      "quality": "preview_reviewed",
+      "reuse": "C"
+    },
+    "anim-08cc2b2e5bb94e2805be3643": {
+      "preview_from": "anim-90d24f951878c2f4fe67ad35"
+    },
+    "anim-42e76d22df00cb508592ad83": {
+      "preview_from": "anim-6c8731884f5a2e6db2ee9131"
+    },
+    "anim-f610e20fa5e45cfdb960df2c": {
+      "quality": "preview_reviewed"
+    },
+    "anim-372f8bd1ae8b269ef408bfef": {
+      "quality": "preview_reviewed",
+      "reuse": "C",
+      "hands": 1,
+      "notes": "Skeletal preview shows one leading arm; exact blade plane and target contact are unverified."
+    },
+    "anim-d1731db34571f6877c9b9039": {
+      "preview_from": "anim-64b3008713137eca67797ad4"
+    },
+    "anim-64b3008713137eca67797ad4": {
+      "quality": "preview_reviewed"
+    },
+    "anim-6c8731884f5a2e6db2ee9131": {
+      "quality": "preview_reviewed"
+    },
+    "anim-707e0b913a3de3aa54680c80": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid"
+    },
+    "anim-782bff7254bec87505445453": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid"
+    },
+    "anim-cd04f305aabfa116c9f63524": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid"
+    },
+    "anim-a11cb78ace0c82df7366a3a6": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid"
+    },
+    "anim-cec186c6a94546fda93ff3e5": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid"
+    },
+    "anim-47abd1a0de7d90c307310a7e": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid"
+    },
+    "anim-fb7adc48ad8d4341fdea8e2c": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid"
+    },
+    "anim-9365d9e93f72038dd467a400": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid"
+    },
+    "anim-063eda808af4ad73b9f41e13": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid"
+    },
+    "anim-ac6a34054c723144c0cbe094": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid",
+      "tags": [
+        "Skills/Casting"
+      ]
+    },
+    "anim-33336bd8317f1b6e4b09e394": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid"
+    },
+    "anim-3c82aa35ac9f1b6af01ed34d": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid",
+      "tags": [
+        "Combat/Slash"
+      ],
+      "notes": "Tripo chop; tool/weapon and contact unverified."
+    },
+    "anim-20319772fea6b7b6bedc4aaf": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid"
+    },
+    "anim-8344dd332c11b5d1c8a37afa": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid",
+      "tags": [
+        "Interaction/Climb"
+      ]
+    },
+    "anim-5d8b7fff935f3eddcf1fb210": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid"
+    },
+    "anim-e3f322727971e55a79362c3b": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid"
+    },
+    "anim-e23dc5c2093ae37eda89a1ee": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid"
+    },
+    "anim-4fe369435ec8b8724590a0e5": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid"
+    },
+    "anim-40f324fa1cab5eda524ee7ad": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid"
+    },
+    "anim-7bae0c8a67e03520e4cd6985": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid"
+    },
+    "anim-214f79b4944f7b37590f1ccf": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid"
+    },
+    "anim-46dd4b75c27ea5e508e1c4b9": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid"
+    },
+    "anim-c89b748cbf13f58b418370b4": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid"
+    },
+    "anim-e9501bc51a873026f3941b5e": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid",
+      "space": "air",
+      "tags": [
+        "Locomotion/Jump"
+      ]
+    },
+    "anim-d84f31530eacf48822b43fb0": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid"
+    },
+    "anim-751253bddb359f41c16cb9fc": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid",
+      "space": "ground",
+      "direction": "forward"
+    },
+    "anim-c2695f25d500fc02fd2cfbbc": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid",
+      "space": "ground",
+      "direction": "forward"
+    },
+    "anim-9c9de9004749f323368ac951": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid"
+    },
+    "anim-a1d6d2577f8f7898cb1fa627": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid"
+    },
+    "anim-4118da526e2e441cc6059492": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid"
+    },
+    "anim-b1e67f21895be5393ce70404": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid"
+    },
+    "anim-2b3b7c304b8b9620b29e3bfc": {
+      "fps": 24,
+      "fps_basis": "Tripo GLB sampler time grid",
+      "space": "ground",
+      "direction": "forward"
+    }
+  },
+  "references": [
+    {
+      "pack": "Mocap ATLAS",
+      "url": "https://www.mocapatlas.com/collections/free-mocap-animations",
+      "status": "not_found_locally",
+      "license": "pending",
+      "notes": "Dodge in All Directions – Take 001 previously researched; no source animation in current project tree. Web reference only."
+    },
+    {
+      "pack": "Legacy project snapshot",
+      "status": "archived_revision",
+      "path": "snapshots/loopbound_ranger_stage_2026-11-12.zip",
+      "notes": "Contains historical ranger.blend and ranger.glb; snapshot kept intact and excluded from active catalog."
+    }
+  ]
+}

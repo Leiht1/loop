@@ -1,0 +1,6 @@
+/Incoming/*
+!/Incoming/README.md
+/Previews/*
+!/Previews/README.md
+/Catalog/scan_cache.json
+__pycache__/

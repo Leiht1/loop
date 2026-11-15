@@ -1,0 +1,53 @@
+{
+  "skill": "回旋斩 / Spin Slash",
+  "animation": {
+    "runtime_asset_id": "anim-a19601cf158f000d70288aa0",
+    "author": "Quaternius",
+    "license": "CC0 1.0 (source motions)",
+    "commercial_source_use": true,
+    "url": "https://quaternius.com/packs/universalanimationlibrary2.html",
+    "originals": [
+      {
+        "clip": "Sword_Regular_Combo",
+        "id": "anim-7d380706e0a417c7d730e79b",
+        "path": "素材/Universal Animation Library 2[Standard]/Unreal-Godot/UAL2_Standard.glb"
+      }
+    ],
+    "retargeted_inputs": [
+      "Loopbound/assets/animations/Sword_Combo.tres",
+      "Loopbound/assets/animations/Library_Idle.tres"
+    ],
+    "runtime": "Loopbound/assets/animations/SpinSlash.tres",
+    "bake": "local_previews/spin_slash/bake.gd",
+    "note": "Five seconds. Raised two-handed pose, six root turns including acceleration and deceleration, no translation. Ranger71 derived motion. Existing character and audio rights follow project records."
+  },
+  "effects": [
+    {
+      "author": "Kenney Vleugels",
+      "name": "Particle Pack / spark_01.png",
+      "license": "CC0 1.0",
+      "url": "https://kenney.nl/assets/particle-pack",
+      "path": "Loopbound/assets/vfx/dash_slash/spark_01.png"
+    },
+    {
+      "author": "《回环》项目",
+      "name": "Depth-clipped volumetric wind, open helical bands, ground dust, blade trails and impact flash",
+      "license": "项目内部资源",
+      "paths": [
+        "Loopbound/assets/vfx/spin_slash/blade_ribbon.gdshader",
+        "Loopbound/assets/vfx/dash_slash/ground_dust.gdshader",
+        "Loopbound/assets/vfx/dash_slash/impact_burst.gdshader",
+        "Loopbound/assets/vfx/spin_slash/vortex.gdshader",
+        "Loopbound/assets/vfx/spin_slash/storm_cloud.gdshader",
+        "Loopbound/assets/vfx/spin_slash/storm_volume.gdshader"
+      ]
+    }
+  ],
+  "previews": [
+    "local_previews/spin_slash/front.avi",
+    "local_previews/spin_slash/side.avi",
+    "local_previews/spin_slash/angle45.avi",
+    "local_previews/spin_slash/effects.avi",
+    "local_previews/spin_slash/gameplay.avi"
+  ]
+}
