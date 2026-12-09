@@ -70,6 +70,7 @@ func build_arena() -> void:
 	env.fog_light_color = Color("a7bdb5")
 	env.fog_density = 0.007
 	env.fog_light_energy = 0.83
+	CombatVFX.configure_hdr_glow(env)
 	world.environment = env
 	add_child(world)
 	var sun := DirectionalLight3D.new()

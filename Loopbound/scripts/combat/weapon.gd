@@ -3,6 +3,9 @@ signal hit_confirmed(position: Vector3)
 signal target_hit(target: Node3D, position: Vector3)
 var damage_scale := 1.0
 var hit_stagger := 0.0
+var hit_knockback := 0.0
+var hit_hitstop := 0.0
+var hit_tint := Color(1.0, 0.92, 0.72)
 var target_hit_interval := 0.0
 var attack_owner: CharacterBody3D
 var combo_index := -1
@@ -26,9 +29,13 @@ func _ready() -> void:
 	query.shape = query_shape
 	query.collision_mask = 4
 
-func begin(stage: int, window: Vector2, start_time := 0.0, multiplier := 1.0, source: CharacterBody3D = null, stagger := 0.0) -> void:
+func begin(stage: int, window: Vector2, start_time := 0.0, multiplier := 1.0, source: CharacterBody3D = null,
+		stagger := 0.0, knockback := 0.0, hitstop := 0.0, tint := Color(1.0, 0.92, 0.72)) -> void:
 	damage_scale = multiplier
 	hit_stagger = stagger
+	hit_knockback = knockback
+	hit_hitstop = hitstop
+	hit_tint = tint
 	target_hit_interval = 0.0
 	attack_owner = source
 	if attacking:
@@ -84,6 +91,13 @@ func sample_pose(delta: float, strike_pose: Transform3D, hit_delta := -1.0) -> v
 					target.receive_hit(damage * damage_scale)
 					if hit_stagger > 0.0 and target.has_method("apply_stagger"):
 						target.apply_stagger(hit_stagger)
+					if target.has_method("apply_hit_reaction") and (hit_knockback > 0.0 or hit_hitstop > 0.0):
+						var from_pos: Vector3 = attack_owner.global_position if attack_owner != null else previous_transform.origin
+						var impulse_dir: Vector3 = (target.global_position - from_pos)
+						impulse_dir.y = 0.0
+						if impulse_dir.is_zero_approx():
+							impulse_dir = -global_basis.z
+						target.apply_hit_reaction(impulse_dir.normalized(), hit_knockback, hit_hitstop, hit_tint)
 					hit_confirmed.emit(point)
 					target_hit.emit(target, point)
 	previous_transform = strike_pose

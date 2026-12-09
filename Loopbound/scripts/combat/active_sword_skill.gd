@@ -45,7 +45,7 @@ func install_skill(owner_combat: Node, clips: AnimationPlayer, clip: Animation, 
 	body.add_child(effects)
 
 func begin_cast(facing: Vector3, cooldown: float, window: Vector2, multiplier: float,
-		stagger := 0.0) -> bool:
+		stagger := 0.0, knockback := 0.0, hitstop := 0.0, tint := Color(1.0, 0.92, 0.72)) -> bool:
 	if active or cooldown_remaining > 0.0 or body.dodging or weapon.attacking or not body.is_on_floor():
 		return false
 	var flat := Vector3(facing.x, 0.0, facing.z)
@@ -61,7 +61,7 @@ func begin_cast(facing: Vector3, cooldown: float, window: Vector2, multiplier: f
 	tree.set("parameters/idle_variation/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
 	tree.set(request_path, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 	tree.advance(0.0)
-	weapon.begin(0, window, 0.0, multiplier, body, stagger)
+	weapon.begin(0, window, 0.0, multiplier, body, stagger, knockback, hitstop, tint)
 	started.emit(cast_id, Engine.get_physics_frames(), body.global_position, direction)
 	return true
 

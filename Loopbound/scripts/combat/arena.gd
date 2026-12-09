@@ -32,6 +32,7 @@ func build_arena() -> void:
 	world.environment.sky.sky_material = sky_material
 	world.environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	CombatVFX.configure_hdr_glow(world.environment)
 	add_child(world)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-45, -35, 0)

@@ -27,7 +27,13 @@ var strike_pending := false
 var engaged := false
 var finished_round := false
 var flash_timer := 0.0
-var flash_material := StandardMaterial3D.new()
+var flash_duration := 0.14
+var hitstop_timer := 0.0
+var hit_shake_timer := 0.0
+var hit_shake_phase := 0.0
+var knockback_velocity := Vector3.ZERO
+var rig_base_pos := Vector3.ZERO
+var flash_material := ShaderMaterial.new()
 var meshes: Array[Node] = []
 
 @onready var rig: Node3D = $Rig
@@ -36,9 +42,10 @@ var meshes: Array[Node] = []
 
 func _ready() -> void:
 	health = max_health
-	flash_material.albedo_color = Color("fadcae")
-	flash_material.emission_enabled = true
-	flash_material.emission = Color("ca6332")
+	rig_base_pos = rig.position
+	flash_material.shader = preload("res://assets/vfx/common/hit_flash.gdshader")
+	flash_material.set_shader_parameter("flash_color", Color(1.0, 0.85, 0.65))
+	flash_material.set_shader_parameter("strength", 0.0)
 	var skeleton := rig.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	var grip := BoneAttachment3D.new()
 	grip.bone_name = "handslot.r"
@@ -57,14 +64,29 @@ func play(clip: StringName, rate := 1.0) -> void:
 
 func _physics_process(delta: float) -> void:
 	if flash_timer > 0.0:
-		flash_timer -= delta
+		flash_timer = maxf(0.0, flash_timer - delta)
+		flash_material.set_shader_parameter("strength", clampf(flash_timer / maxf(flash_duration, 0.01), 0.0, 1.0))
 		if flash_timer <= 0.0:
 			for mesh in meshes:
 				mesh.material_overlay = null
+	if hit_shake_timer > 0.0:
+		hit_shake_timer = maxf(0.0, hit_shake_timer - delta)
+		hit_shake_phase += delta * 185.0
+		var amp := 0.068 * clampf(hit_shake_timer / 0.14, 0.0, 1.0)
+		rig.position = rig_base_pos + Vector3(sin(hit_shake_phase) * amp, 0.0, cos(hit_shake_phase * 1.27) * amp)
+	else:
+		rig.position = rig_base_pos
+	if hitstop_timer > 0.0:
+		hitstop_timer = maxf(0.0, hitstop_timer - delta)
+		clips.speed_scale = 0.0
+		if hitstop_timer <= 0.0:
+			clips.speed_scale = 1.0
+		return
 	if state == State.DEAD:
 		return
-	velocity.x = 0
-	velocity.z = 0
+	velocity.x = knockback_velocity.x
+	velocity.z = knockback_velocity.z
+	knockback_velocity = knockback_velocity.move_toward(Vector3.ZERO, delta * 14.0)
 	velocity.y = 0.0 if is_on_floor() else velocity.y - 20.0 * delta
 	cooldown = maxf(0.0, cooldown - delta)
 	timer = maxf(0.0, timer - delta)
@@ -135,7 +157,10 @@ func receive_hit(amount: float) -> void:
 	if state == State.DEAD or finished_round:
 		return
 	health = maxf(0.0, health - amount)
-	flash_timer = 0.105
+	flash_duration = 0.12
+	flash_timer = flash_duration
+	flash_material.set_shader_parameter("flash_color", Color(1.0, 0.82, 0.56))
+	flash_material.set_shader_parameter("strength", 1.0)
 	for mesh in meshes:
 		mesh.material_overlay = flash_material
 	tell.hide()
@@ -155,6 +180,21 @@ func receive_hit(amount: float) -> void:
 func apply_stagger(duration: float) -> void:
 	if state == State.HURT:
 		timer = maxf(timer, duration)
+
+func apply_hit_reaction(impulse_dir: Vector3, knockback: float, hitstop_sec: float, tint: Color) -> void:
+	if state == State.DEAD or finished_round:
+		return
+	hitstop_timer = maxf(hitstop_timer, hitstop_sec)
+	hit_shake_timer = maxf(hit_shake_timer, hitstop_sec + 0.09)
+	var flat := Vector3(impulse_dir.x, 0.0, impulse_dir.z)
+	if not flat.is_zero_approx() and knockback > 0.0:
+		knockback_velocity = flat.normalized() * knockback
+	flash_duration = maxf(hitstop_sec + 0.09, 0.14)
+	flash_timer = maxf(flash_timer, flash_duration)
+	flash_material.set_shader_parameter("flash_color", tint.lerp(Color.WHITE, 0.35))
+	flash_material.set_shader_parameter("strength", 1.15)
+	for mesh in meshes:
+		mesh.material_overlay = flash_material
 
 func end_round() -> void:
 	finished_round = true

@@ -59,6 +59,7 @@ func build_daylight() -> void:
 	environment.fog_sky_affect = 0.19
 	environment.fog_density = 0.0038
 	environment.fog_light_color = Color("759bbf")
+	CombatVFX.configure_hdr_glow(environment)
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	add_child(world)

@@ -3,10 +3,16 @@ render_mode unshaded, cull_disabled, blend_add, depth_draw_never, shadows_disabl
 
 void fragment() {
 	float across = abs(UV.y * 2.0 - 1.0);
-	float core = exp(-across * across * 76.0);
-	float corona = exp(-across * across * 5.5) * (1.0 - smoothstep(0.62, 1.0, across));
+	float pulse = 0.78 + 0.22 * sin(UV.x * 26.0 - TIME * 42.0);
+	float core = exp(-across * across * 64.0);
+	float corona = exp(-across * across * 4.8) * (1.0 - smoothstep(0.60, 1.0, across));
+	float tip_fade = smoothstep(0.0, 0.08, UV.x) * smoothstep(1.0, 0.88, UV.x);
 
-	ALBEDO = vec3(0.05, 0.32, 1.0);
-	EMISSION = vec3(0.19, 0.54, 1.0) * corona * 1.7 + vec3(0.86, 0.98, 1.0) * core * 5.5;
-	ALPHA = COLOR.a * (0.23 * corona + 0.77 * core);
+	vec3 indigo = vec3(0.10, 0.24, 1.0);
+	vec3 cyan = vec3(0.24, 0.88, 1.0);
+	vec3 hot = vec3(0.94, 0.99, 1.0);
+
+	ALBEDO = indigo;
+	EMISSION = (mix(indigo, cyan, 0.65) * corona * 2.6 + hot * core * 7.8) * pulse;
+	ALPHA = COLOR.a * tip_fade * (0.30 * corona + 0.88 * core);
 }

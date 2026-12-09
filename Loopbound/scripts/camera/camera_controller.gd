@@ -13,6 +13,13 @@ var pitch: Node3D
 var arm: SpringArm3D
 var impact_strength := 0.0
 var impact_phase := 0.0
+var shake_decay := 6.5
+var shake_amp := 0.075
+var punch_offset := Vector3.ZERO
+var roll_impulse := 0.0
+var base_fov := 75.0
+var fov_offset := 0.0
+var fov_tween: Tween
 var roll_follow_weight := 0.0
 
 func _ready() -> void:
@@ -20,6 +27,9 @@ func _ready() -> void:
 	global_position = target.global_position + Vector3.UP * 1.25
 	distance = clampf(distance, min_distance, max_distance)
 	arm.spring_length = distance
+	var camera := arm.get_child(0) as Camera3D
+	if camera != null:
+		base_fov = camera.fov
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
@@ -35,15 +45,38 @@ func _unhandled_input(event: InputEvent) -> void:
 				distance = minf(max_distance, distance / 0.82)
 
 func dash_impact() -> void:
-	impact_strength = 1.0
+	impulse_shake(1.0, 0.24, Vector3.ZERO, 1.8)
+	impulse_fov(-4.5, 0.035, 0.20)
+
+func impulse_shake(strength: float, duration := 0.20, world_punch := Vector3.ZERO, roll_deg := 0.0) -> void:
+	impact_strength = maxf(impact_strength, clampf(strength, 0.0, 2.0))
+	shake_decay = maxf(2.0, impact_strength / maxf(duration, 0.05))
+	shake_amp = 0.085
 	impact_phase = 0.0
+	if not world_punch.is_zero_approx():
+		punch_offset += world_punch.limit_length(0.32)
+	if not is_zero_approx(roll_deg):
+		roll_impulse = deg_to_rad(roll_deg) * (1.0 if randf() > 0.5 else -1.0)
+
+func impulse_fov(delta_fov: float, in_time := 0.06, out_time := 0.22) -> void:
+	if is_instance_valid(fov_tween):
+		fov_tween.kill()
+	fov_tween = create_tween()
+	fov_tween.tween_property(self, "fov_offset", delta_fov, maxf(in_time, 0.01)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	fov_tween.tween_property(self, "fov_offset", 0.0, maxf(out_time, 0.02)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 func _process(delta: float) -> void:
-	impact_strength = move_toward(impact_strength, 0.0, delta * 7.0)
-	impact_phase += delta * 94.0
+	impact_strength = move_toward(impact_strength, 0.0, delta * shake_decay)
+	impact_phase += delta * 112.0
+	punch_offset = punch_offset.lerp(Vector3.ZERO, 1.0 - exp(-18.0 * delta))
+	roll_impulse = lerpf(roll_impulse, 0.0, 1.0 - exp(-15.0 * delta))
 	var camera := arm.get_child(0) as Camera3D
-	camera.h_offset = sin(impact_phase) * impact_strength * 0.075
-	camera.v_offset = cos(impact_phase * 0.8) * impact_strength * 0.04
+	var energy := impact_strength * impact_strength
+	var local_punch := camera.global_basis.inverse() * punch_offset
+	camera.h_offset = (sin(impact_phase) + 0.45 * sin(impact_phase * 2.3)) * energy * shake_amp + local_punch.x
+	camera.v_offset = (cos(impact_phase * 0.87) + 0.35 * cos(impact_phase * 1.9)) * energy * shake_amp * 0.65 + local_punch.y
+	camera.rotation.z = roll_impulse
+	camera.fov = clampf(base_fov + fov_offset, 52.0, 96.0)
 	var anchor := target.get_global_transform_interpolated().origin + Vector3.UP * 1.25
 	var roll_target := 1.0 if target.dodging else 0.0
 	roll_follow_weight = lerpf(roll_follow_weight, roll_target, 1.0 - exp(-10.0 * delta))
