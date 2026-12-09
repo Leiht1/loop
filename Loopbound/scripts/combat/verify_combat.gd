@@ -121,8 +121,13 @@ func run() -> void:
 		player.start_dodge(direction)
 		await frames(3)
 		var tree: AnimationTree = player.animation_driver.animation_tree
-		check(tree.get("parameters/evasion/active") and (-player.visual.global_basis.z).dot(direction) > 0.999,
-			"roll starts immediately facing the dodge direction")
+		var facing: Vector3 = -player.visual.global_basis.z
+		if direction == Vector3.BACK or direction == Vector3.FORWARD:
+			check(tree.get("parameters/evasion/active") and facing.dot(Vector3.FORWARD) > 0.999,
+				"forward/back glide-dodge keeps facing forward")
+		else:
+			check(tree.get("parameters/evasion/active") and facing.dot(direction) > 0.45 and facing.dot(Vector3.FORWARD) > 0.70,
+				"side glide-dodge angles gracefully into the evade")
 		var initial_yaw: float = player.visual.rotation.y
 		var previous_yaw := initial_yaw
 		var max_turn := 0.0
@@ -133,14 +138,14 @@ func run() -> void:
 			max_turn = maxf(max_turn, absf(angle_difference(previous_yaw, yaw)))
 			turned_while_rising = turned_while_rising or (player.dodging and absf(angle_difference(initial_yaw, yaw)) > 0.2)
 			previous_yaw = yaw
-		if direction != Vector3.FORWARD:
-			check(turned_while_rising and max_turn < 0.32, "roll turns progressively before recovery ends")
+		if direction == Vector3.LEFT or direction == Vector3.RIGHT:
+			check(turned_while_rising and max_turn < 0.32, "side dodge turns progressively back before recovery ends")
 		check(not player.dodging, "directional dodge completes")
 		check(absf(angle_difference(player.visual.rotation.y, player.camera_rig.rotation.y)) < 0.001,
-			"dodge restores camera facing after the roll")
+			"dodge restores camera facing after the glide")
 		var travel: Vector3 = player.position - origin
 		travel.y = 0.0
-		check(travel.is_equal_approx(direction * player.dodge_distance), "roll travels the directional dodge distance")
+		check(travel.is_equal_approx(direction * player.dodge_distance), "dodge travels the directional dodge distance")
 	Input.action_press("move_forward")
 	var start := player.position
 	await frames(30)
@@ -148,4 +153,3 @@ func run() -> void:
 	check(player.position.distance_to(start) > 0.5, "movement restored")
 	print("COMBAT_FAILURES=", failures)
 	quit(1 if failures else 0)
-

@@ -5,14 +5,20 @@ signal target_hit(target: Node3D, position: Vector3)
 const VFX := preload("res://scripts/combat/energy_thrust_effects.gd")
 const TARGET_MASK := 4
 const RADIUS := 0.24
+const MACH_RING_SPACING := 3.2
 
 var direction: Vector3
 var speed: float
 var remaining: float
 var damage: float
 var stagger: float
+var knockback := 4.2
+var hitstop := 0.06
+var tint := Color(1.0, 0.34, 0.06)
 var wall_mask: int
 var age := 0.0
+var traveled := 0.0
+var next_mach_ring := 2.4
 var hit_targets := {}
 var hull := BoxShape3D.new()
 var launch_origin: Vector3
@@ -41,6 +47,10 @@ func _physics_process(delta: float) -> void:
 	var travel := minf(speed * delta, remaining)
 	sweep(travel)
 	remaining -= travel
+	traveled += travel
+	if not is_queued_for_deletion() and traveled >= next_mach_ring and remaining > 1.2:
+		next_mach_ring += MACH_RING_SPACING
+		VFX.spawn_mach_ring(get_parent(), global_position, direction)
 	if remaining <= 0.0 and not is_queued_for_deletion():
 		VFX.dissipate(get_parent(), global_position, direction)
 		VFX.retire_wake(self)
@@ -88,10 +98,12 @@ func query_arm(space: PhysicsDirectSpaceState3D, start: Vector3, safe_distance: 
 		target.receive_hit(damage)
 		if stagger > 0.0 and target.has_method("apply_stagger"):
 			target.apply_stagger(stagger)
+		if target.has_method("apply_hit_reaction") and (knockback > 0.0 or hitstop > 0.0):
+			target.apply_hit_reaction(direction, knockback, hitstop, tint)
 		VFX.impact(get_parent(), point, direction)
 		target_hit.emit(target, point)
 
 func stop_at_wall() -> void:
-	VFX.impact(get_parent(), global_position, -direction)
+	VFX.wall_impact(get_parent(), global_position, -direction)
 	VFX.retire_wake(self)
 	queue_free()

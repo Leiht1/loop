@@ -5,6 +5,8 @@ uniform sampler2D scene_depth : hint_depth_texture, repeat_disable, filter_neare
 uniform float intensity = 0.0;
 uniform float clock = 0.0;
 uniform float blade_phase = 0.0;
+uniform float burst = 0.0;
+uniform float finisher = 0.0;
 varying vec3 world_center;
 
 void vertex() {
@@ -44,35 +46,40 @@ void fragment() {
 	float stride = travel / 28.0;
 	float offset = fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)));
 	vec4 accumulated = vec4(0.0);
+	vec3 glow_acc = vec3(0.0);
 	for (int i = 0; i < 28; i++) {
-		if (accumulated.a > 0.98 || stride <= 0.0) { break; }
+		if (accumulated.a > 0.94 || stride <= 0.0) { break; }
 		vec3 p = eye + ray * (entry + (float(i) + offset) * stride);
 		float h = p.y + 1.9;
 		vec2 bend = vec2(sin(h * 1.4 - clock * 2.2), cos(h * 1.2 - clock * 1.7)) * h * 0.13;
 		vec2 ring = p.xz - bend;
 		float radius = length(ring);
 		float angle = atan(ring.y, ring.x);
-		float curl = angle - clock * (2.3 - h * 0.24) + h * 1.76;
+		float curl = angle - clock * (2.5 + burst * 1.6 - h * 0.24) + h * 1.76;
 		float band = 0.5 + 0.5 * sin(curl * 2.0 + h * 0.7);
 		float core = exp(-pow(abs(h - 1.02) / 0.67, 2.0));
-		float wall = 0.69 + h * 0.48 + band * 0.29;
-		float width = 0.32 + core * 0.43;
-		float shell = exp(-pow(abs(radius - wall) / width, 2.0));
-		vec3 flow = vec3(cos(curl) * radius, h - clock * 0.68, sin(curl) * radius);
+		float wall = 0.96 + h * 0.48 + band * 0.26;
+		float width = 0.26 + core * 0.30;
+		float shell = exp(-pow(abs(radius - wall) / width, 2.0)) * smoothstep(0.68, 1.08, radius);
+		vec3 flow = vec3(cos(curl) * radius, h - clock * 0.78, sin(curl) * radius);
 		float detail = noise(flow * 3.1) * 0.69 + noise(flow * 7.7 + 9.2) * 0.31;
-		float torn = smoothstep(0.27, 0.70, detail + core * 0.13);
-		float height_mask = smoothstep(0.03, 0.28, h) * (1.0 - smoothstep(1.98, 3.68, h));
-		float density = shell * torn * height_mask * (0.64 + band * 0.97 + core * 2.9);
-		float spark = pow(max(0.0, cos(angle - blade_phase + 0.48)), 12.0)
-			* exp(-pow(abs(h - 0.94) / 0.43, 2.0));
-		float light = clamp(detail * 0.99 + h * 0.12 + band * 0.19, 0.0, 1.0);
-		vec3 color = mix(vec3(0.065, 0.10, 0.15), vec3(0.51, 0.65, 0.74), light);
-		color += vec3(0.16, 0.51, 0.90) * spark;
-		float alpha = 1.0 - exp(-density * intensity * stride);
-		accumulated.rgb += (1.0 - accumulated.a) * alpha * color;
-		accumulated.a += (1.0 - accumulated.a) * alpha;
+		float torn = smoothstep(0.34, 0.72, detail + core * 0.08);
+		float height_mask = smoothstep(0.06, 0.32, h) * (1.0 - smoothstep(1.98, 3.68, h));
+		float density = shell * torn * height_mask * (0.48 + band * 0.76 + core * 1.65);
+		float spark = pow(max(0.0, cos(angle - blade_phase + 0.48)), 16.0)
+			* exp(-pow(abs(h - 0.96) / 0.42, 2.0));
+
+		// Authentic diluted sumi-ink smoke (浓墨到淡墨晕染) — dark, atmospheric, never milky white!
+		float wash = smoothstep(0.20, 0.85, detail * 0.85 + h * 0.12);
+		vec3 color = mix(vec3(0.015, 0.018, 0.024), vec3(0.28, 0.31, 0.35), wash);
+		vec3 spark_col = vec3(0.92, 0.96, 1.0);
+		float alpha = 1.0 - exp(-density * intensity * stride * 0.78);
+		float remain = 1.0 - accumulated.a;
+		accumulated.rgb += remain * alpha * color;
+		glow_acc += remain * alpha * spark_col * (spark * (1.2 + 0.9 * burst + 1.8 * finisher));
+		accumulated.a += remain * alpha;
 	}
 	ALBEDO = accumulated.rgb / max(accumulated.a, 0.0001);
+	EMISSION = glow_acc;
 	ALPHA = accumulated.a;
 }
-

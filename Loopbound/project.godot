@@ -69,6 +69,10 @@ energy_thrust={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":82)]
 }
+frost_sword_rain={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":70)]
+}
 camera_look={
 "deadzone": 0.2,
 "events": []

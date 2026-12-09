@@ -86,7 +86,11 @@ func build_ground() -> void:
 		court_height, court_material, true)
 
 func court_height(x: float, z: float) -> float:
-	return 0.047 + 0.011 * sin(x * 1.6) * cos(z * 1.2)
+	var base := 0.047 + 0.011 * sin(x * 1.6) * cos(z * 1.2)
+	# Gently bevel the outer 0.75m stone rim down into the surrounding ground so there is never a collision step-up snag.
+	var edge_dist := minf(10.0 - absf(x), minf(z + 12.0, 11.0 - z))
+	var rim := smoothstep(0.0, 0.75, edge_dist)
+	return lerpf(-0.025, base, rim)
 
 func add_cascade(x: float, top: float, bottom: float, width: float) -> void:
 	var surface := SurfaceTool.new()
@@ -118,7 +122,9 @@ func add_cascade(x: float, top: float, bottom: float, width: float) -> void:
 func terrain_height(x: float, z: float) -> float:
 	var outside_court := maxf(absf(x) - 10.5, maxf(-z - 12.5, z - 11.5))
 	var foothill := smoothstep(0.0, 14.0, outside_court)
-	var ground := -0.16 + foothill * (terrain_noise.get_noise_2d(x, z) * 5.2 + 0.42)
+	# Raise a gentle soil apron flush with the beveled stone court rim so walking off and back on is seamless.
+	var court_apron := 1.0 - smoothstep(0.0, 4.5, maxf(outside_court, 0.0))
+	var ground := -0.16 + 0.142 * court_apron + foothill * (terrain_noise.get_noise_2d(x, z) * 5.2 + 0.42)
 	ground += 4.8 * exp(-pow((absf(x + 3.0) - 26.0) / 10.0, 2)) * smoothstep(-2.0, 22.0, -z)
 	var distance := -z
 	var left := exp(-pow((x + 35.0 + sin(z * 0.035) * 9.0) / 21.0, 4))

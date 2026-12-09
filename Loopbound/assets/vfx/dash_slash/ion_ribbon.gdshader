@@ -1,6 +1,10 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_add, depth_draw_never, shadows_disabled;
 
+uniform vec4 deep_color : source_color = vec4(0.09, 0.16, 0.96, 1.0);
+uniform vec4 mid_color : source_color = vec4(0.12, 0.86, 1.0, 1.0);
+uniform vec4 core_color : source_color = vec4(0.92, 0.99, 1.0, 1.0);
+
 float hash21(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
 }
@@ -40,14 +44,10 @@ void fragment() {
 	// Dissolve eroded wisps as life fades.
 	float dissolve = smoothstep(1.0 - life, 1.0 - life + 0.38, n1 * 0.65 + n2 * 0.35 + spine * 0.55 + 0.12);
 
-	vec3 deep_indigo = vec3(0.09, 0.16, 0.96);
-	vec3 thunder_cyan = vec3(0.12, 0.86, 1.0);
-	vec3 white_core = vec3(0.92, 0.99, 1.0);
-
-	vec3 col = mix(deep_indigo, thunder_cyan, smoothstep(0.15, 0.82, span));
+	vec3 col = mix(deep_color.rgb, mid_color.rgb, smoothstep(0.15, 0.82, span));
 	vec3 hdr = col * (1.45 + crackle * 2.2)
-		+ thunder_cyan * secondary_arc * 2.8
-		+ white_core * spine * 6.2;
+		+ mid_color.rgb * secondary_arc * 2.8
+		+ core_color.rgb * spine * 6.2;
 
 	ALBEDO = col;
 	EMISSION = hdr * life * tail_fade;

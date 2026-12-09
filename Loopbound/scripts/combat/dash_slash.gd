@@ -335,8 +335,6 @@ func try_cast(facing: Vector3) -> bool:
 	dash_start_pos = body.global_position
 	scar_spawned = false
 	effects.on_cast_start(body.global_position, direction)
-	if is_instance_valid(body.camera_rig) and body.camera_rig.has_method("impulse_fov"):
-		body.camera_rig.impulse_fov(-3.0, 0.05, 0.14)
 	return true
 
 func travel_at(time: float) -> float:
@@ -381,7 +379,7 @@ func step(delta: float) -> void:
 		if not dash_fov_fired:
 			dash_fov_fired = true
 			if is_instance_valid(body.camera_rig) and body.camera_rig.has_method("impulse_fov"):
-				body.camera_rig.impulse_fov(9.5, 0.07, 0.24)
+				body.camera_rig.impulse_fov(3.2, 0.09, 0.26)
 		afterimage_timer -= delta
 		if afterimage_timer <= 0.0:
 			afterimage_timer = AFTERIMAGE_INTERVAL
@@ -407,8 +405,8 @@ func on_hit(target: Node3D, position: Vector3) -> void:
 		impact_hold_remaining = IMPACT_HOLD
 	if active and is_instance_valid(body.camera_rig):
 		if body.camera_rig.has_method("impulse_shake"):
-			body.camera_rig.impulse_shake(1.15, 0.24, direction * 0.22, 2.1)
-			body.camera_rig.impulse_fov(-5.2, 0.03, 0.22)
+			body.camera_rig.impulse_shake(0.58, 0.18, direction * 0.09, 0.65)
+			body.camera_rig.impulse_fov(-1.8, 0.04, 0.18)
 		elif body.camera_rig.has_method("dash_impact"):
 			body.camera_rig.dash_impact()
 	super.on_hit(target, position)

@@ -45,7 +45,7 @@ void fragment() {
 			* (1.0 - smoothstep(0.29, 1.0, age));
 	}
 	float opacity = 1.0 - exp(-dust * 1.30);
-	ALBEDO = mix(vec3(0.31, 0.27, 0.21), vec3(0.58, 0.51, 0.38), smoothstep(0.0, 0.90, opacity));
-	ALPHA = opacity * intensity * 0.89;
+	ALBEDO = mix(vec3(0.11, 0.13, 0.16), vec3(0.42, 0.46, 0.50), smoothstep(0.0, 0.90, opacity));
+	ALPHA = opacity * intensity * 0.86;
 }
 

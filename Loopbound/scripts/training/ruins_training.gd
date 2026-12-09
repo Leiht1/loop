@@ -210,7 +210,7 @@ func build_hud() -> void:
 	stack.add_child(guard_bar)
 	status = make_label(" ", 15, Color("f7d7a2"))
 	stack.add_child(status)
-	var controls := make_label("WASD 移动   Shift 奔跑   空格 闪避   左键 / J 连击   Q 突进斩   E 回旋斩   R 剑气贯刺   F5 重开", 15, Color("f6e9cb"))
+	var controls := make_label("WASD 移动   Shift 奔跑   空格 闪避   左键 / J 连击   Q 突进斩   E 回旋斩   R 剑气贯刺   F 万剑归宗   F5 重开", 15, Color("f6e9cb"))
 	hud.add_child(controls)
 	controls.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 21)
 	outcome = make_label("", 32, Color("ffefcb"))

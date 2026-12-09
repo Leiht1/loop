@@ -23,7 +23,12 @@ var fov_tween: Tween
 var roll_follow_weight := 0.0
 
 func _ready() -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if "--no-mouse-capture" in OS.get_cmdline_user_args() else Input.MOUSE_MODE_CAPTURED
+	var skip_capture := (
+		"--no-mouse-capture" in OS.get_cmdline_user_args()
+		or "--script" in OS.get_cmdline_args()
+		or "-s" in OS.get_cmdline_args()
+	)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if skip_capture else Input.MOUSE_MODE_CAPTURED
 	global_position = target.global_position + Vector3.UP * 1.25
 	distance = clampf(distance, min_distance, max_distance)
 	arm.spring_length = distance
@@ -45,16 +50,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				distance = minf(max_distance, distance / 0.82)
 
 func dash_impact() -> void:
-	impulse_shake(1.0, 0.24, Vector3.ZERO, 1.8)
-	impulse_fov(-4.5, 0.035, 0.20)
+	impulse_shake(0.58, 0.18, Vector3.ZERO, 0.65)
+	impulse_fov(-1.8, 0.04, 0.18)
 
 func impulse_shake(strength: float, duration := 0.20, world_punch := Vector3.ZERO, roll_deg := 0.0) -> void:
 	impact_strength = maxf(impact_strength, clampf(strength, 0.0, 2.0))
 	shake_decay = maxf(2.0, impact_strength / maxf(duration, 0.05))
-	shake_amp = 0.085
+	shake_amp = 0.062
 	impact_phase = 0.0
 	if not world_punch.is_zero_approx():
-		punch_offset += world_punch.limit_length(0.32)
+		punch_offset += world_punch.limit_length(0.24)
 	if not is_zero_approx(roll_deg):
 		roll_impulse = deg_to_rad(roll_deg) * (1.0 if randf() > 0.5 else -1.0)
 
@@ -67,23 +72,26 @@ func impulse_fov(delta_fov: float, in_time := 0.06, out_time := 0.22) -> void:
 
 func _process(delta: float) -> void:
 	impact_strength = move_toward(impact_strength, 0.0, delta * shake_decay)
-	impact_phase += delta * 112.0
+	impact_phase += delta * 74.0
 	punch_offset = punch_offset.lerp(Vector3.ZERO, 1.0 - exp(-18.0 * delta))
-	roll_impulse = lerpf(roll_impulse, 0.0, 1.0 - exp(-15.0 * delta))
+	roll_impulse = lerpf(roll_impulse, 0.0, 1.0 - exp(-16.0 * delta))
 	var camera := arm.get_child(0) as Camera3D
 	var energy := impact_strength * impact_strength
 	var local_punch := camera.global_basis.inverse() * punch_offset
-	camera.h_offset = (sin(impact_phase) + 0.45 * sin(impact_phase * 2.3)) * energy * shake_amp + local_punch.x
-	camera.v_offset = (cos(impact_phase * 0.87) + 0.35 * cos(impact_phase * 1.9)) * energy * shake_amp * 0.65 + local_punch.y
+	camera.h_offset = (sin(impact_phase) + 0.35 * sin(impact_phase * 2.1)) * energy * shake_amp + local_punch.x
+	camera.v_offset = (cos(impact_phase * 0.87) + 0.25 * cos(impact_phase * 1.8)) * energy * shake_amp * 0.55 + local_punch.y
 	camera.rotation.z = roll_impulse
-	camera.fov = clampf(base_fov + fov_offset, 52.0, 96.0)
+	camera.fov = clampf(base_fov + fov_offset, 54.0, 88.0)
 	var anchor := target.get_global_transform_interpolated().origin + Vector3.UP * 1.25
-	var roll_target := 1.0 if target.dodging else 0.0
+	var combat := target.get_node_or_null("Combat")
+	var fast_travel: bool = bool(target.dodging) or (combat != null and combat.dash_slash != null and bool(combat.dash_slash.active))
+	var roll_target := 1.0 if fast_travel else 0.0
 	roll_follow_weight = lerpf(roll_follow_weight, roll_target, 1.0 - exp(-10.0 * delta))
-	var horizontal_speed := follow_speed * lerpf(1.0, 0.68, roll_follow_weight)
+	var horizontal_speed := follow_speed * lerpf(1.0, 0.62, roll_follow_weight)
+	var vertical_speed := lerpf(12.0, 6.5, roll_follow_weight)
 	var previous_height := global_position.y
 	var next_position := global_position.lerp(anchor, 1.0 - exp(-horizontal_speed * delta))
-	next_position.y = lerpf(previous_height, anchor.y, 1.0 - exp(-follow_speed * delta))
+	next_position.y = lerpf(previous_height, anchor.y, 1.0 - exp(-vertical_speed * delta))
 	global_position = next_position
 
 func _physics_process(delta: float) -> void:

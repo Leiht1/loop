@@ -16,15 +16,16 @@ func update_motion(speed: float, delta: float) -> void:
 		var target := motion_direction if speed >= 0.1 else Vector2.ZERO
 		if fast_strafe:
 			target = target.limit_length(2.0)
-		blended_direction = blended_direction.lerp(target, 1.0 - exp(-15.0 * delta))
+		blended_direction = blended_direction.lerp(target, 1.0 - exp(-14.0 * delta))
 		animation_tree.set(blend_parameter, blended_direction)
 		var target_rate := 1.0
 		if speed >= 0.1:
-			if fast_strafe:
-				target_rate = 2.3
-			else:
-				target_rate = lerpf(1.18, 1.08, clampf((target.y - 2.0) * 0.5, 0.0, 1.0))
-		motion_rate = lerpf(motion_rate, target_rate, 1.0 - exp(-16.0 * delta))
+			var run_ratio := clampf((target.y - 2.0) * 0.5, 0.0, 1.0)
+			var strafe_ratio := clampf(absf(target.x) * 0.5, 0.0, 1.0)
+			target_rate = lerpf(1.06, 1.12, run_ratio)
+			if run_ratio < 0.1:
+				target_rate = lerpf(target_rate, 1.04, strafe_ratio)
+		motion_rate = lerpf(motion_rate, target_rate, 1.0 - exp(-14.0 * delta))
 		animation_tree.set("parameters/motion_rate/scale", motion_rate)
 		if speed >= 0.1:
 			idle_elapsed = 0.0
@@ -37,7 +38,8 @@ func update_motion(speed: float, delta: float) -> void:
 				idle_elapsed = 0.0
 				animation_tree.set("parameters/idle_variation/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 
-func play_dodge() -> void:
+func play_dodge(direction_name := "forward") -> void:
 	idle_elapsed = 0.0
 	animation_tree.set("parameters/idle_variation/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+	animation_tree.set("parameters/dodge_dir/transition_request", direction_name)
 	animation_tree.set("parameters/evasion/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)

@@ -3,8 +3,8 @@ extends Node3D
 const PlayerController = preload("res://scripts/player/player_controller.gd")
 const CameraController = preload("res://scripts/camera/camera_controller.gd")
 const AnimationDriver = preload("res://scripts/animation/animation_driver.gd")
+const WuxiaDodgeBuilder = preload("res://scripts/animation/wuxia_dodge_builder.gd")
 const RangerModel = preload("res://assets/characters/ranger/action_comparison/locomotion_v3.glb")
-const RollGroundedHip = preload("res://assets/animations/RollGroundedHip.tres")
 var player: CharacterBody3D
 var camera_rig: Node3D
 
@@ -120,38 +120,32 @@ func build_ranger_animation_tree(model: Node) -> AnimationTree:
 		var node := AnimationNodeAnimation.new()
 		node.animation = clip_name
 		blend.add_blend_point(node, positions[clip_name], -1, clip_name)
-	var roll := preload("res://assets/animations/Library_Roll.tres").duplicate(true) as Animation
-	var roll_duration := PlayerController.DODGE_DURATION
-	var time_ratio := roll_duration / roll.length
-	var hip_track := roll.find_track(NodePath("Armature/Skeleton3D:Hip"), Animation.TYPE_POSITION_3D)
-	var hip_start: Vector3 = roll.track_get_key_value(hip_track, 0)
-	# This curve samples the lowest skinned point of each roll pose on the ranger.
-	while roll.track_get_key_count(hip_track) > 0:
-		roll.track_remove_key(hip_track, 0)
-	for index in RollGroundedHip.point_count:
-		var point := RollGroundedHip.get_point_position(index)
-		roll.position_track_insert_key(hip_track, point.x * roll_duration, Vector3(hip_start.x, smooth_roll_hip(point), hip_start.z))
-	for track in roll.get_track_count():
-		if track == hip_track:
-			continue
-		for key in roll.track_get_key_count(track):
-			roll.track_set_key_time(track, key, roll.track_get_key_time(track, key) * time_ratio)
-	tuck_roll_head(roll, roll_duration)
-	roll.length = roll_duration
-	roll.loop_mode = Animation.LOOP_NONE
-	library.add_animation("dodge_roll", roll)
-	var dodge := AnimationNodeAnimation.new()
-	dodge.animation = "dodge_roll"
-	var one_shot := AnimationNodeOneShot.new()
-	one_shot.sync = true
-	one_shot.fadein_time = 0.09
-	one_shot.fadeout_time = 0.12
+	var skeletons := model.find_children("*", "Skeleton3D", true, false)
+	var skeleton: Skeleton3D = skeletons[0] if not skeletons.is_empty() else null
+	var dodge_dir := AnimationNodeTransition.new()
+	dodge_dir.xfade_time = 0.0
+	var dodge_styles := ["forward", "back", "left", "right"]
+	dodge_dir.input_count = dodge_styles.size()
 	var graph := AnimationNodeBlendTree.new()
 	graph.add_node("locomotion", blend, Vector2(0, 100))
 	graph.add_node("motion_rate", AnimationNodeTimeScale.new())
 	graph.connect_node("motion_rate", 0, "locomotion")
-	graph.add_node("dodge", dodge, Vector2(0, 300))
-	graph.add_node("evasion", one_shot, Vector2(250, 100))
+	graph.add_node("dodge_dir", dodge_dir, Vector2(80, 320))
+	for i in dodge_styles.size():
+		var style: String = dodge_styles[i]
+		var clip_name := "dodge_" + style
+		var glide_clip := WuxiaDodgeBuilder.build_clip(PlayerController.DODGE_DURATION, skeleton, style)
+		library.add_animation(clip_name, glide_clip)
+		dodge_dir.set_input_name(i, style)
+		var dodge_anim := AnimationNodeAnimation.new()
+		dodge_anim.animation = clip_name
+		graph.add_node(clip_name, dodge_anim, Vector2(-180, 260 + i * 70))
+		graph.connect_node("dodge_dir", i, clip_name)
+	var one_shot := AnimationNodeOneShot.new()
+	one_shot.sync = true
+	one_shot.fadein_time = 0.045
+	one_shot.fadeout_time = 0.14
+	graph.add_node("evasion", one_shot, Vector2(260, 100))
 	clips.get_animation("look_around").loop_mode = Animation.LOOP_NONE
 	var look := AnimationNodeAnimation.new()
 	look.animation = "look_around"
@@ -164,7 +158,7 @@ func build_ranger_animation_tree(model: Node) -> AnimationTree:
 	graph.connect_node("idle_variation", 0, "motion_rate")
 	graph.connect_node("idle_variation", 1, "look")
 	graph.connect_node("evasion", 0, "idle_variation")
-	graph.connect_node("evasion", 1, "dodge")
+	graph.connect_node("evasion", 1, "dodge_dir")
 	graph.connect_node("output", 0, "evasion")
 	var tree := AnimationTree.new()
 	tree.name = "Locomotion"
@@ -175,28 +169,6 @@ func build_ranger_animation_tree(model: Node) -> AnimationTree:
 	tree.root_node = tree.get_path_to(clips.get_node(clips.root_node))
 	tree.active = true
 	return tree
-
-func tuck_roll_head(roll: Animation, duration: float) -> void:
-	var track := roll.find_track(NodePath("Armature/Skeleton3D:NeckTwist01"), Animation.TYPE_ROTATION_3D)
-	if track < 0:
-		return
-	for key in roll.track_get_key_count(track):
-		var phase := roll.track_get_key_time(track, key) / duration
-		# Tuck before the crown approaches the ground, then release as the back rolls over.
-		var tuck := smoothstep(0.23, 0.34, phase) * (1.0 - smoothstep(0.48, 0.65, phase))
-		var rotation: Quaternion = roll.track_get_key_value(track, key)
-		roll.track_set_key_value(track, key, rotation * Quaternion(Vector3.RIGHT, deg_to_rad(-26.0) * tuck))
-
-func smooth_roll_hip(point: Vector2) -> float:
-	# The lowest contact point changes between boots, hands and upper body.
-	# Lift short dips while preserving the original minimum ground clearance.
-	var close := 2.0 / 90.0
-	var far := 4.0 / 90.0
-	var filtered := point.y * 0.28
-	filtered += 0.24 * (RollGroundedHip.sample_baked(point.x - close) + RollGroundedHip.sample_baked(point.x + close))
-	filtered += 0.12 * (RollGroundedHip.sample_baked(point.x - far) + RollGroundedHip.sample_baked(point.x + far))
-	var weight := smoothstep(0.0, 0.09, point.x) * (1.0 - smoothstep(0.85, 1.0, point.x))
-	return point.y + clampf(filtered - point.y, 0.0, 0.055) * weight
 
 func build_camera() -> void:
 	camera_rig = Node3D.new()
