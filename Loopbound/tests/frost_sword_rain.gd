@@ -61,8 +61,8 @@ func run() -> void:
 	check(skill.active and not combat.dash_slash.active and not combat.spin_slash.active and not combat.energy_thrust.active,
 		"active ultimate blocks other skills")
 
-	# Wait through all 8 crescendo rain waves + greatsword slam + collective ice explosion + landing
-	await frames(208)
+	# Wait through all 8 crescendo rain waves + colossal 14.5m slam + resonance + explosion + landing (4.40s + hitstop)
+	await frames(268)
 	check(not skill.active and not combat.weapon.attacking, "ultimate finishes and releases weapon lock")
 	check(player.is_on_floor(), "player lands cleanly back on floor after airborne ultimate")
 	var dealt: float = 500.0 - dummy.health
@@ -79,7 +79,7 @@ func run() -> void:
 	await frames(4)
 	await tap("frost_sword_rain")
 	check(skill.active and skill.cast_id == 2, "ultimate recasts cleanly after recovery")
-	await frames(204)
+	await frames(252)
 	await tap("dodge")
 	check(player.dodging and not skill.active, "late recovery after landing allows dodge cancel")
 	check(is_equal_approx(dummy.health, 500.0), "out-of-domain target takes no damage")

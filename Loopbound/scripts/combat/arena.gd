@@ -62,7 +62,7 @@ func build_arena() -> void:
 		add_child(sign)
 	var hud := CanvasLayer.new()
 	var hint := Label.new()
-	hint.text = "WASD 移动  ·  鼠标 转向  ·  按住 Alt 自由视角  ·  Shift 加速  ·  空格 闪避  ·  左键 / J 连按攻击  ·  Esc 释放鼠标\nQ 突进斩  ·  E 回旋斩  ·  R 剑气贯刺"
+	hint.text = "WASD 移动  ·  鼠标 转向  ·  按住 Alt 自由视角  ·  Shift 加速  ·  空格 闪避  ·  左键 / J 连按攻击  ·  Esc 释放鼠标\nQ 突进斩  ·  E 回旋斩  ·  R 剑气贯刺  ·  F 万剑归宗  ·  G 斩月  ·  T 苍龙破云  ·  V 八方剑影"
 	hint.position = Vector2(24,24)
 	hud.add_child(hint)
 	preview_hint = Label.new()

@@ -21,6 +21,10 @@ var base_fov := 75.0
 var fov_offset := 0.0
 var fov_tween: Tween
 var roll_follow_weight := 0.0
+var cinematic_yaw_offset := 0.0
+var cinematic_distance_offset := 0.0
+var cinematic_anchor_offset := Vector3.ZERO
+var cinematic_blend := 0.0
 
 func _ready() -> void:
 	var skip_capture := (
@@ -70,6 +74,18 @@ func impulse_fov(delta_fov: float, in_time := 0.06, out_time := 0.22) -> void:
 	fov_tween.tween_property(self, "fov_offset", delta_fov, maxf(in_time, 0.01)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	fov_tween.tween_property(self, "fov_offset", 0.0, maxf(out_time, 0.02)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
+func set_cinematic_framing(yaw_rad: float, dist_add: float, anchor_shift: Vector3, blend: float) -> void:
+	cinematic_yaw_offset = yaw_rad
+	cinematic_distance_offset = dist_add
+	cinematic_anchor_offset = anchor_shift
+	cinematic_blend = clampf(blend, 0.0, 1.0)
+
+func clear_cinematic_framing() -> void:
+	cinematic_yaw_offset = 0.0
+	cinematic_distance_offset = 0.0
+	cinematic_anchor_offset = Vector3.ZERO
+	cinematic_blend = 0.0
+
 func _process(delta: float) -> void:
 	impact_strength = move_toward(impact_strength, 0.0, delta * shake_decay)
 	impact_phase += delta * 74.0
@@ -82,7 +98,9 @@ func _process(delta: float) -> void:
 	camera.v_offset = (cos(impact_phase * 0.87) + 0.25 * cos(impact_phase * 1.8)) * energy * shake_amp * 0.55 + local_punch.y
 	camera.rotation.z = roll_impulse
 	camera.fov = clampf(base_fov + fov_offset, 54.0, 88.0)
-	var anchor := target.get_global_transform_interpolated().origin + Vector3.UP * 1.25
+	var target_pitch_yaw := cinematic_yaw_offset * cinematic_blend
+	pitch.rotation.y = lerpf(pitch.rotation.y, target_pitch_yaw, 1.0 - exp(-9.5 * delta))
+	var anchor := target.get_global_transform_interpolated().origin + Vector3.UP * 1.25 + cinematic_anchor_offset * cinematic_blend
 	var combat := target.get_node_or_null("Combat")
 	var fast_travel: bool = bool(target.dodging) or (combat != null and combat.dash_slash != null and bool(combat.dash_slash.active))
 	var roll_target := 1.0 if fast_travel else 0.0
@@ -95,7 +113,8 @@ func _process(delta: float) -> void:
 	global_position = next_position
 
 func _physics_process(delta: float) -> void:
-	arm.spring_length = lerpf(arm.spring_length, distance, 1.0 - exp(-zoom_speed * delta))
+	var target_dist := clampf(distance + cinematic_distance_offset * cinematic_blend, min_distance, max_distance + 4.0)
+	arm.spring_length = lerpf(arm.spring_length, target_dist, 1.0 - exp(-zoom_speed * delta))
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_CLOSE_REQUEST:

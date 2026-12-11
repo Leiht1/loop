@@ -3,19 +3,19 @@ extends "res://scripts/combat/active_sword_skill.gd"
 const WuxiaDodgeBuilder = preload("res://scripts/animation/wuxia_dodge_builder.gd")
 
 const ACTION := "frost_sword_rain"
-const DURATION := 3.55
+const DURATION := 4.40
 const DOMAIN_RADIUS := 6.6
 const DEFAULT_FORWARD_OFFSET := 4.8
-const BACK_VAULT_DIST := 3.2
-const HOVER_HEIGHT := 2.85
-const ASCENT_END := 0.44
-const DESCENT_START := 2.82
-const LAND_TIME := 3.14
-const DODGE_CANCEL_TIME := 3.22
-# Accelerating crescendo rain ticks: slow deliberate start (0.24s) -> torrential blizzard frenzy (0.12s)!
-const RAIN_TICK_TIMES := [0.80, 1.04, 1.24, 1.42, 1.58, 1.72, 1.86, 1.98]
-const GREATSWORD_SLAM_TIME := 2.40
-const DETONATE_TIME := 2.70
+const BACK_VAULT_DIST := 3.5
+const HOVER_HEIGHT := 2.95
+const ASCENT_END := 0.46
+const DESCENT_START := 3.62
+const LAND_TIME := 3.96
+const DODGE_CANCEL_TIME := 4.04
+# Accelerating crescendo rain ticks: slow deliberate start (0.24s) -> torrential blizzard frenzy!
+const RAIN_TICK_TIMES := [0.80, 1.04, 1.24, 1.44, 1.62, 1.78, 1.94, 2.10]
+const GREATSWORD_SLAM_TIME := 2.80
+const DETONATE_TIME := 3.45
 const FROST_TINT := Color(0.32, 0.86, 1.0)
 
 @export var rain_tick_damage := 8.0
@@ -71,7 +71,7 @@ func try_cast(facing: Vector3) -> bool:
 	effects.start_domain(domain_center, launch_origin)
 	if DisplayServer.get_name() != "headless" and is_instance_valid(body.camera_rig):
 		if body.camera_rig.has_method("impulse_fov"):
-			body.camera_rig.impulse_fov(6.8, 0.38, 2.50)
+			body.camera_rig.impulse_fov(8.2, 0.40, 3.25)
 	return true
 
 func choose_domain_center() -> Vector3:
@@ -163,29 +163,28 @@ func step(delta: float) -> void:
 		var shake_amp := lerpf(0.10, 0.26, float(wave_idx) / float(RAIN_TICK_TIMES.size() - 1))
 		apply_domain_damage(rain_tick_damage, rain_stagger, 0.35, 0.018, shake_amp, 0.0)
 
-	# 3. Climax Beat 1 (2.40s): 9.5m Colossal Glacial Greatsword Slams into the Center!
+	# 3. Climax Beat 1 (2.80s): 14.5m Colossal Celestial Frost Greatsword Slams into Bedrock!
 	if not slam_triggered and elapsed >= GREATSWORD_SLAM_TIME:
 		slam_triggered = true
-		var hit_any := apply_domain_damage(slam_damage, slam_stagger, 1.6, 0.075, 0.0, 0.0)
-		if hit_any:
-			impact_hold_remaining = 0.055
+		var hit_any := apply_domain_damage(slam_damage, slam_stagger, 2.4, 0.090, 0.0, 0.0)
+		impact_hold_remaining = 0.075 if hit_any else 0.045
 		if DisplayServer.get_name() != "headless" and is_instance_valid(body.camera_rig):
 			if body.camera_rig.has_method("impulse_shake"):
-				body.camera_rig.impulse_shake(0.82, 0.22, Vector3(0.0, -0.18, 0.0), 0.90)
+				body.camera_rig.impulse_shake(1.45, 0.36, Vector3(0.0, -0.34, 0.0), 2.6)
 			if body.camera_rig.has_method("impulse_fov"):
-				body.camera_rig.impulse_fov(-2.4, 0.04, 0.22)
+				body.camera_rig.impulse_fov(-5.8, 0.035, 0.34)
 
-	# 4. Climax Beat 2 (2.70s): ALL 68 Embedded Swords + Greatsword DETONATE in a Massive Ice Explosion!
+	# 4. Climax Beat 2 (3.45s): ALL 68 Embedded Swords + 14.5m Greatsword DETONATE in a Massive Ice Explosion!
 	if not detonate_triggered and elapsed >= DETONATE_TIME:
 		detonate_triggered = true
-		var hit_any := apply_domain_damage(detonate_damage, detonate_stagger, detonate_knockback, 0.105, 0.0, 0.0)
+		var hit_any := apply_domain_damage(detonate_damage, detonate_stagger, detonate_knockback, 0.11, 0.0, 0.0)
 		if hit_any:
-			impact_hold_remaining = 0.085
+			impact_hold_remaining = 0.095
 		if DisplayServer.get_name() != "headless" and is_instance_valid(body.camera_rig):
 			if body.camera_rig.has_method("impulse_shake"):
-				body.camera_rig.impulse_shake(1.12, 0.30, direction * 0.16 + Vector3(0.0, -0.10, 0.0), 1.25)
+				body.camera_rig.impulse_shake(1.32, 0.36, direction * 0.20 + Vector3(0.0, -0.14, 0.0), 1.8)
 			if body.camera_rig.has_method("impulse_fov"):
-				body.camera_rig.impulse_fov(-4.2, 0.035, 0.32)
+				body.camera_rig.impulse_fov(-4.8, 0.035, 0.36)
 
 	if elapsed >= DURATION:
 		body.velocity = Vector3.ZERO
@@ -405,66 +404,70 @@ func apply_cast_arms(clip: Animation, skeleton: Skeleton3D) -> void:
 	for k in key_count:
 		times.append(clip.track_get_key_time(ref_track, k))
 
-	# Throughout the entire airborne cast (0.36s -> 2.86s):
-	# - Right arm holds the straight sword raised steadily and regally skyward.
+	# Throughout the entire airborne cast (0.38s -> 3.64s):
+	# - Right arm holds the glowing straight sword raised regally skyward, with a crisp downward command dip at 2.66s when slamming the giant sword!
 	# - Left arm & upright L_Hand hold a crisp Daoist sword-finger mudra (剑诀结印) right in front of the chest!
 	var r_clav_keys := [
 		[0.00, Vector3(0.96, 0.14, 0.04)],
-		[0.36, Vector3(0.84, 0.48, -0.24)],
-		[1.60, Vector3(0.83, 0.50, -0.24)],
-		[2.84, Vector3(0.84, 0.48, -0.24)],
-		[3.24, Vector3(0.95, 0.16, 0.06)],
+		[0.38, Vector3(0.84, 0.48, -0.24)],
+		[2.48, Vector3(0.82, 0.54, -0.22)],
+		[2.80, Vector3(0.86, 0.44, -0.28)],
+		[3.64, Vector3(0.84, 0.48, -0.24)],
+		[4.04, Vector3(0.95, 0.16, 0.06)],
 		[DURATION, Vector3(0.96, 0.14, 0.04)],
 	]
 	var r_upper_keys := [
 		[0.00, Vector3(0.28, -0.94, 0.18)],
-		[0.36, Vector3(0.28, 0.92, -0.27)],
-		[1.60, Vector3(0.26, 0.93, -0.25)],
-		[2.84, Vector3(0.28, 0.92, -0.27)],
-		[3.24, Vector3(0.32, -0.82, 0.28)],
+		[0.38, Vector3(0.28, 0.92, -0.27)],
+		[2.48, Vector3(0.24, 0.95, -0.22)],
+		[2.80, Vector3(0.32, 0.84, -0.44)],
+		[3.64, Vector3(0.28, 0.92, -0.27)],
+		[4.04, Vector3(0.32, -0.82, 0.28)],
 		[DURATION, Vector3(0.28, -0.94, 0.18)],
 	]
 	var r_fore_keys := [
 		[0.00, Vector3(0.22, -0.86, 0.46)],
-		[0.36, Vector3(0.08, 0.99, -0.10)],
-		[1.60, Vector3(0.06, 0.99, -0.08)],
-		[2.84, Vector3(0.08, 0.99, -0.10)],
-		[3.24, Vector3(0.24, -0.80, 0.48)],
+		[0.38, Vector3(0.08, 0.99, -0.10)],
+		[2.48, Vector3(0.05, 0.99, -0.06)],
+		[2.80, Vector3(0.10, 0.92, -0.36)],
+		[3.64, Vector3(0.08, 0.99, -0.10)],
+		[4.04, Vector3(0.24, -0.80, 0.48)],
 		[DURATION, Vector3(0.22, -0.86, 0.46)],
 	]
 	var r_blade_keys := [
 		[0.00, Vector3(0.24, -0.46, -0.85)],
-		[0.36, Vector3(0.03, 0.99, -0.08)],
-		[1.60, Vector3(0.02, 0.99, -0.06)],
-		[2.84, Vector3(0.03, 0.99, -0.08)],
-		[3.24, Vector3(0.24, -0.46, -0.85)],
+		[0.38, Vector3(0.03, 0.99, -0.08)],
+		[2.48, Vector3(0.02, 0.99, -0.04)],
+		[2.80, Vector3(0.04, 0.94, -0.34)],
+		[3.64, Vector3(0.03, 0.99, -0.08)],
+		[4.04, Vector3(0.24, -0.46, -0.85)],
 		[DURATION, Vector3(0.24, -0.46, -0.85)],
 	]
 	var l_clav_keys := [
 		[0.00, Vector3(-0.96, 0.12, 0.0)],
-		[0.36, Vector3(-0.92, 0.14, -0.36)],
-		[2.84, Vector3(-0.92, 0.14, -0.34)],
+		[0.38, Vector3(-0.92, 0.14, -0.36)],
+		[3.64, Vector3(-0.92, 0.14, -0.34)],
 		[DURATION, Vector3(-0.96, 0.12, 0.0)],
 	]
 	var l_upper_keys := [
 		[0.00, Vector3(-0.26, -0.94, 0.16)],
-		[0.36, Vector3(-0.26, -0.78, -0.57)],
-		[1.60, Vector3(-0.25, -0.77, -0.58)],
-		[2.84, Vector3(-0.26, -0.78, -0.57)],
+		[0.38, Vector3(-0.26, -0.78, -0.57)],
+		[2.10, Vector3(-0.25, -0.77, -0.58)],
+		[3.64, Vector3(-0.26, -0.78, -0.57)],
 		[DURATION, Vector3(-0.26, -0.94, 0.16)],
 	]
 	var l_fore_keys := [
 		[0.00, Vector3(-0.14, -0.86, -0.48)],
-		[0.36, Vector3(0.80, 0.44, -0.40)],   # Brings left hand cleanly in front of sternum center
-		[1.60, Vector3(0.79, 0.46, -0.40)],
-		[2.84, Vector3(0.80, 0.44, -0.40)],
+		[0.38, Vector3(0.80, 0.44, -0.40)],   # Brings left hand cleanly in front of sternum center
+		[2.10, Vector3(0.79, 0.46, -0.40)],
+		[3.64, Vector3(0.80, 0.44, -0.40)],
 		[DURATION, Vector3(-0.14, -0.86, -0.48)],
 	]
 	var l_hand_finger_keys := [
 		[0.00, Vector3(-0.14, -0.86, -0.48)],
-		[0.36, Vector3(0.14, 0.96, -0.22)],   # Upright sword-fingers pointing skyward right at chest!
-		[1.60, Vector3(0.12, 0.97, -0.20)],
-		[2.84, Vector3(0.14, 0.96, -0.22)],
+		[0.38, Vector3(0.14, 0.96, -0.22)],   # Upright sword-fingers pointing skyward right at chest!
+		[2.10, Vector3(0.12, 0.97, -0.20)],
+		[3.64, Vector3(0.14, 0.96, -0.22)],
 		[DURATION, Vector3(-0.14, -0.86, -0.48)],
 	]
 

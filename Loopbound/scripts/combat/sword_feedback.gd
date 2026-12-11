@@ -1,8 +1,9 @@
 extends Node3D
 
 const LIGHT_SLASH_SHADER := preload("res://assets/vfx/common/light_slash.gdshader")
-const BASE_TRAIL_LIFE := 0.125
-const FINISHER_TRAIL_LIFE := 0.155
+const BASE_TRAIL_LIFE := 0.12
+const HEAVY_TRAIL_LIFE := 0.165
+const FINISHER_TRAIL_LIFE := 0.215
 
 var weapon: Node3D
 var ribbon := ImmediateMesh.new()
@@ -42,60 +43,81 @@ func on_hit(hit_position: Vector3) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var is_skill := weapon.attack_owner != null
-	sound.pitch_scale = 0.78 if is_skill else 0.96 + weapon.combo_index * 0.08
-	sound.volume_db = -5.0 if is_skill else -10.5 + weapon.combo_index * 1.0
+	var stage := clampi(weapon.combo_index, 0, 4)
+	if is_skill:
+		sound.pitch_scale = 0.78
+		sound.volume_db = -5.0
+	else:
+		# Escalating steel weight: light crisp hits 1-3 -> deep heavy Hit 4 -> thunderous finisher Hit 5!
+		sound.pitch_scale = [1.08, 1.02, 0.95, 0.80, 0.64][stage]
+		sound.volume_db = [-11.5, -10.5, -9.5, -6.5, -3.5][stage]
 	sound.play()
 	if is_skill:
 		return
-	var stage := clampi(weapon.combo_index, 0, 2)
 	var parent := get_tree().current_scene if get_tree().current_scene != null else get_tree().root
 	if parent == null:
 		return
-	# Subtle crisp sword-glint mark + fine steel sparks + brief micro light flash.
+	# Escalating hit VFX: crisp glints on 1-3 -> heavy cyan cleave on 4 -> blazing gold-azure finisher on 5!
 	var swing_axis := last_swing_dir.normalized() if last_swing_dir.length_squared() > 0.001 else Vector3.RIGHT
-	var core_col := Color(0.95, 0.98, 1.0)
-	var edge_col := Color(0.58, 0.85, 1.0) if stage < 2 else Color(0.45, 0.86, 1.0)
+	var core_col := Color(0.95, 0.98, 1.0) if stage < 4 else Color(1.0, 0.96, 0.82)
+	var edge_col: Color = [
+		Color(0.62, 0.86, 1.0),
+		Color(0.58, 0.86, 1.0),
+		Color(0.50, 0.86, 1.0),
+		Color(0.32, 0.84, 1.0),
+		Color(1.0, 0.76, 0.28),
+	][stage]
+	var mark_size: float = [0.26, 0.30, 0.36, 0.60, 0.90][stage]
+	var mark_dur: float = [0.13, 0.14, 0.16, 0.22, 0.28][stage]
 	CombatVFX.spawn_slash_mark(parent, hit_position, Vector3.FORWARD, swing_axis,
-		core_col, edge_col, 0.28 + stage * 0.08, 0.14 + stage * 0.02)
+		core_col, edge_col, mark_size, mark_dur)
+	if stage == 4:
+		var cross_ax := swing_axis.cross(Vector3.FORWARD)
+		if cross_ax.length_squared() < 0.01:
+			cross_ax = Vector3.UP
+		CombatVFX.spawn_slash_mark(parent, hit_position, Vector3.FORWARD, cross_ax.normalized(),
+			Color(0.92, 0.97, 1.0), Color(0.45, 0.86, 1.0), 0.68, 0.24)
+		CombatVFX.spawn_shock_ring(parent, hit_position, Vector3.FORWARD,
+			Color(0.48, 0.86, 1.0), Color(1.0, 0.84, 0.42), 2.4, 0.28)
 	spawn_light_sparks(parent, hit_position, swing_axis, stage)
 	spawn_hit_flash(parent, hit_position, edge_col, stage)
 
 func spawn_light_sparks(parent: Node, at: Vector3, swing_dir: Vector3, stage: int) -> void:
 	var particles := GPUParticles3D.new()
-	particles.amount = 10 + stage * 4
-	particles.lifetime = 0.19 + stage * 0.03
+	particles.amount = [10, 12, 16, 24, 36][stage]
+	particles.lifetime = [0.18, 0.20, 0.22, 0.28, 0.36][stage]
 	particles.one_shot = true
 	particles.explosiveness = 0.94
 	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var proc := ParticleProcessMaterial.new()
 	proc.direction = (swing_dir * 0.65 + Vector3.UP * 0.35).normalized()
-	proc.spread = 58.0
-	proc.initial_velocity_min = 3.2 + stage * 0.6
-	proc.initial_velocity_max = 6.8 + stage * 1.4
+	proc.spread = 54.0 + stage * 6.0
+	proc.initial_velocity_min = 3.0 + stage * 0.75
+	proc.initial_velocity_max = 6.2 + stage * 1.65
 	proc.gravity = Vector3(0.0, -9.8, 0.0)
 	proc.damping_min = 4.0
 	proc.damping_max = 8.0
-	proc.scale_min = 0.65
-	proc.scale_max = 1.2 + stage * 0.2
+	proc.scale_min = 0.65 + stage * 0.08
+	proc.scale_max = 1.15 + stage * 0.22
 	proc.color = Color(1.0, 0.96, 0.86, 1.0)
 	particles.process_material = proc
 
 	var spark_mesh := BoxMesh.new()
-	spark_mesh.size = Vector3(0.014, 0.014, 0.11 + stage * 0.03)
+	spark_mesh.size = Vector3(0.014 + stage * 0.002, 0.014 + stage * 0.002, 0.11 + stage * 0.035)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	mat.albedo_color = Color(1.0, 0.95, 0.82, 0.92)
 	mat.emission_enabled = true
-	mat.emission = Color(1.0, 0.92, 0.72) if stage < 2 else Color(0.75, 0.94, 1.0)
-	mat.emission_energy_multiplier = 2.6 + stage * 0.6
+	mat.emission = Color(1.0, 0.92, 0.72) if stage < 3 else (Color(0.55, 0.92, 1.0) if stage == 3 else Color(1.0, 0.82, 0.38))
+	mat.emission_energy_multiplier = 2.4 + stage * 0.65
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
 	spark_mesh.material = mat
 	particles.draw_pass_1 = spark_mesh
 	particles.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Y_TO_VELOCITY
-	particles.global_position = at
 	parent.add_child(particles)
+	particles.global_position = at
 	particles.emitting = true
 	var timer := parent.get_tree().create_timer(particles.lifetime + 0.12)
 	timer.timeout.connect(func() -> void:
@@ -105,12 +127,12 @@ func spawn_light_sparks(parent: Node, at: Vector3, swing_dir: Vector3, stage: in
 func spawn_hit_flash(parent: Node, at: Vector3, tint: Color, stage: int) -> void:
 	var light := OmniLight3D.new()
 	light.light_color = tint
-	light.light_energy = 1.15 + stage * 0.42
-	light.omni_range = 2.2 + stage * 0.5
-	light.global_position = at
+	light.light_energy = [1.05, 1.30, 1.65, 2.35, 3.40][stage]
+	light.omni_range = 2.0 + stage * 0.65
 	parent.add_child(light)
+	light.global_position = at
 	var tw := light.create_tween()
-	tw.tween_property(light, "light_energy", 0.0, 0.075 + stage * 0.015).set_ease(Tween.EASE_OUT)
+	tw.tween_property(light, "light_energy", 0.0, 0.075 + stage * 0.022).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(light.queue_free)
 
 func _process(delta: float) -> void:
@@ -126,19 +148,43 @@ func _process(delta: float) -> void:
 			ribbon.clear_surfaces()
 		return
 
-	var stage := clampi(weapon.combo_index, 0, 2)
-	var max_life := FINISHER_TRAIL_LIFE if stage == 2 else BASE_TRAIL_LIFE
-	ribbon_mat.set_shader_parameter("stage_boost", 1.0 if stage == 2 else 0.0)
+	var stage := clampi(weapon.combo_index, 0, 4)
+	var max_life: float = [0.115, 0.125, 0.155, 0.185, 0.235][stage]
+	var boost: float = [0.0, 0.05, 0.45, 0.95, 1.45][stage]
+	ribbon_mat.set_shader_parameter("stage_boost", boost)
+	if stage == 4:
+		ribbon_mat.set_shader_parameter("core_color", Color(1.0, 0.96, 0.80))
+		ribbon_mat.set_shader_parameter("edge_color", Color(1.0, 0.72, 0.22))
+		ribbon_mat.set_shader_parameter("emission_strength", 2.85)
+		ribbon_mat.set_shader_parameter("opacity_scale", 0.94)
+	elif stage == 3:
+		ribbon_mat.set_shader_parameter("core_color", Color(0.92, 0.98, 1.0))
+		ribbon_mat.set_shader_parameter("edge_color", Color(0.28, 0.82, 1.0))
+		ribbon_mat.set_shader_parameter("emission_strength", 2.45)
+		ribbon_mat.set_shader_parameter("opacity_scale", 0.88)
+	elif stage == 2:
+		ribbon_mat.set_shader_parameter("core_color", Color(0.94, 0.98, 1.0))
+		ribbon_mat.set_shader_parameter("edge_color", Color(0.42, 0.84, 1.0))
+		ribbon_mat.set_shader_parameter("emission_strength", 2.15)
+		ribbon_mat.set_shader_parameter("opacity_scale", 0.82)
+	else:
+		ribbon_mat.set_shader_parameter("core_color", Color(0.95, 0.98, 1.0))
+		ribbon_mat.set_shader_parameter("edge_color", Color(0.58, 0.85, 0.98))
+		ribbon_mat.set_shader_parameter("emission_strength", 1.80)
+		ribbon_mat.set_shader_parameter("opacity_scale", 0.70)
 
 	for sample in samples:
 		sample[2] -= delta
 	while not samples.is_empty() and samples[0][2] <= 0.0:
 		samples.pop_front()
 
-	if weapon.active:
+	# Also paint the fiery spinning blade trail during Hit 5's double 360-degree spin!
+	var draw_trail: bool = weapon.active or (stage == 4 and float(weapon.elapsed) >= 1.92 and float(weapon.elapsed) <= 2.88)
+	if draw_trail:
 		var blade := weapon.get_global_transform_interpolated()
 		var inner := blade * Vector3(0.0, 0.20, 0.0)
-		var outer := blade * Vector3(0.0, 1.04 + stage * 0.03, 0.0)
+		var outer_ext: float = [0.0, 0.02, 0.11, 0.20, 0.30][stage]
+		var outer := blade * Vector3(0.0, 1.04 + outer_ext, 0.0)
 		if has_prev_sample:
 			var tip_delta := outer - prev_tip
 			if tip_delta.length_squared() > 0.0001:

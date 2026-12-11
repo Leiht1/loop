@@ -78,6 +78,15 @@ func _physics_process(delta: float) -> void:
 			if combat.frost_sword_rain.active:
 				cancel_time = combat.frost_sword_rain.DODGE_CANCEL_TIME
 				attack_time = combat.frost_sword_rain.elapsed
+			if combat.moon_cleave.active:
+				cancel_time = combat.moon_cleave.DODGE_CANCEL_TIME
+				attack_time = combat.moon_cleave.elapsed
+			if combat.azure_dragon.active:
+				cancel_time = combat.azure_dragon.DODGE_CANCEL_TIME
+				attack_time = combat.azure_dragon.elapsed
+			if combat.phantom_blade_dance.active:
+				cancel_time = combat.phantom_blade_dance.DODGE_CANCEL_TIME
+				attack_time = combat.phantom_blade_dance.elapsed
 			if attack_time >= cancel_time:
 				start_dodge(direction)
 		else:
@@ -88,9 +97,9 @@ func _physics_process(delta: float) -> void:
 		update_dodge(delta, direction)
 		prev_visual_yaw = visual.rotation.y
 		return
-	if skill_combat != null and (skill_combat.dash_slash.active or skill_combat.frost_sword_rain.active):
+	if skill_combat != null and (skill_combat.dash_slash.active or skill_combat.frost_sword_rain.active or skill_combat.moon_cleave.active or skill_combat.azure_dragon.active or skill_combat.phantom_blade_dance.active):
 		update_body_lean(0.0, 0.0, delta, 20.0)
-		animation_driver.update_motion(0.0 if skill_combat.frost_sword_rain.active else direction.length() * movement_speed(), delta)
+		animation_driver.update_motion(0.0 if (skill_combat.frost_sword_rain.active or skill_combat.moon_cleave.active) else direction.length() * movement_speed(), delta)
 		prev_visual_yaw = visual.rotation.y
 		return
 	if combat_locked():

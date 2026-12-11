@@ -4,7 +4,8 @@ const PlayerController = preload("res://scripts/player/player_controller.gd")
 const CameraController = preload("res://scripts/camera/camera_controller.gd")
 const AnimationDriver = preload("res://scripts/animation/animation_driver.gd")
 const WuxiaDodgeBuilder = preload("res://scripts/animation/wuxia_dodge_builder.gd")
-const RangerModel = preload("res://assets/characters/ranger/action_comparison/locomotion_v3.glb")
+const HeroClothPhysics = preload("res://scripts/character/hero_cloth_physics.gd")
+const RangerModel = preload("res://assets/characters/hero/xianxia_hero.glb")
 var player: CharacterBody3D
 var camera_rig: Node3D
 
@@ -95,21 +96,29 @@ func build_player() -> void:
 func build_ranger_animation_tree(model: Node) -> AnimationTree:
 	var clips := model.get_node_or_null("AnimationPlayer") as AnimationPlayer
 	if clips == null:
-		return null
+		clips = AnimationPlayer.new()
+		clips.name = "AnimationPlayer"
+		model.add_child(clips)
+		clips.root_node = NodePath("..")
+		clips.add_animation_library("", AnimationLibrary.new())
 	# Each gameplay instance owns its edited clips; the preview keeps baked root travel.
 	for library_name in clips.get_animation_library_list():
 		var library := clips.get_animation_library(library_name).duplicate(true) as AnimationLibrary
 		clips.remove_animation_library(library_name)
 		clips.add_animation_library(library_name, library)
 	var replacements := {"idle":"Idle", "walk":"Walk", "run":"Run", "walk_left":"Left", "walk_right":"Right", "walk_back":"Back"}
+	if not clips.has_animation_library(""):
+		clips.add_animation_library("", AnimationLibrary.new())
 	var library := clips.get_animation_library("")
 	for clip_name in replacements:
 		var animation := load("res://assets/animations/Library_" + replacements[clip_name] + ".tres").duplicate(true) as Animation
+		_strip_non_root_position_tracks(animation)
 		animation.loop_mode = Animation.LOOP_LINEAR
 		if library.has_animation(clip_name):
 			library.remove_animation(clip_name)
 		library.add_animation(clip_name, animation)
-	library.remove_animation("look_around")
+	if library.has_animation("look_around"):
+		library.remove_animation("look_around")
 	library.add_animation("look_around", clips.get_animation("idle").duplicate(true))
 	var blend := AnimationNodeBlendSpace2D.new()
 	blend.min_space = Vector2(-4, -4)
@@ -122,6 +131,7 @@ func build_ranger_animation_tree(model: Node) -> AnimationTree:
 		blend.add_blend_point(node, positions[clip_name], -1, clip_name)
 	var skeletons := model.find_children("*", "Skeleton3D", true, false)
 	var skeleton: Skeleton3D = skeletons[0] if not skeletons.is_empty() else null
+	HeroClothPhysics.attach(skeleton)
 	var dodge_dir := AnimationNodeTransition.new()
 	dodge_dir.xfade_time = 0.0
 	var dodge_styles := ["forward", "back", "left", "right"]
@@ -169,6 +179,20 @@ func build_ranger_animation_tree(model: Node) -> AnimationTree:
 	tree.root_node = tree.get_path_to(clips.get_node(clips.root_node))
 	tree.active = true
 	return tree
+
+func _strip_non_root_position_tracks(animation: Animation) -> void:
+	# 移除原旧骨架导出残留的 1 帧静态四肢位移动画（如 L_Calf / L_Foot / R_Calf / R_Foot），
+	# 防止新主角的膝盖与脚踝被旧骨架骨长拉扯或横向错位。
+	for i in range(animation.get_track_count() - 1, -1, -1):
+		if animation.track_get_type(i) != Animation.TYPE_POSITION_3D:
+			continue
+		var path := String(animation.track_get_path(i))
+		var sep := path.find(":")
+		if sep < 0:
+			continue
+		var bone_name := path.substr(sep + 1)
+		if bone_name != "Root" and bone_name != "Hip" and bone_name != "Pelvis":
+			animation.remove_track(i)
 
 func build_camera() -> void:
 	camera_rig = Node3D.new()

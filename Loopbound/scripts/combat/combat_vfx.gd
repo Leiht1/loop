@@ -6,45 +6,193 @@ const SLASH_MARK_SHADER := preload("res://assets/vfx/common/slash_mark.gdshader"
 const IMPACT_RING_SHADER := preload("res://assets/vfx/dash_slash/impact_burst.gdshader")
 const SPARK_TEX := preload("res://assets/vfx/dash_slash/spark_01.png")
 
+const WARMUP_SHADERS := [
+	preload("res://assets/vfx/common/afterimage_ghost.gdshader"),
+	preload("res://assets/vfx/common/slash_mark.gdshader"),
+	preload("res://assets/vfx/common/hit_flash.gdshader"),
+	preload("res://assets/vfx/dash_slash/impact_burst.gdshader"),
+	preload("res://assets/vfx/dash_slash/dash_cone.gdshader"),
+	preload("res://assets/vfx/energy_thrust/plasma.gdshader"),
+	preload("res://assets/vfx/frost_sword_rain/frost_sigil.gdshader"),
+	preload("res://assets/vfx/frost_sword_rain/ice_crystal_sword.gdshader"),
+	preload("res://assets/vfx/frost_sword_rain/frost_pillar.gdshader"),
+	preload("res://assets/vfx/frost_sword_rain/frost_shockwave.gdshader"),
+	preload("res://assets/vfx/frost_sword_rain/frost_flake.gdshader"),
+	preload("res://assets/vfx/frost_sword_rain/frost_ice_blast.gdshader"),
+	preload("res://assets/vfx/moon_cleave/moon_backdrop.gdshader"),
+	preload("res://assets/vfx/moon_cleave/crescent_wave.gdshader"),
+	preload("res://assets/vfx/moon_cleave/space_rift.gdshader"),
+	preload("res://assets/vfx/moon_cleave/space_shard.gdshader"),
+	preload("res://assets/vfx/azure_dragon/dragon_scale_energy.gdshader"),
+	preload("res://assets/vfx/azure_dragon/cloud_billow.gdshader"),
+	preload("res://assets/vfx/azure_dragon/dragon_sigil.gdshader"),
+	preload("res://assets/vfx/azure_dragon/dragon_pillar.gdshader"),
+	preload("res://assets/vfx/azure_dragon/jade_scale_shard.gdshader"),
+	preload("res://assets/vfx/phantom_blade_dance/phantom_clone.gdshader"),
+	preload("res://assets/vfx/phantom_blade_dance/crimson_slash_arc.gdshader"),
+	preload("res://assets/vfx/phantom_blade_dance/crimson_hexagram.gdshader"),
+	preload("res://assets/vfx/phantom_blade_dance/crimson_petal.gdshader"),
+	preload("res://assets/vfx/phantom_blade_dance/hexagram_ribbon.gdshader"),
+]
+
+const WARMUP_CANVAS_SHADERS := [
+	preload("res://assets/vfx/moon_cleave/impact_frame.gdshader"),
+	preload("res://assets/vfx/phantom_blade_dance/crimson_impact_frame.gdshader"),
+]
+
+# Pre-bakes the Ranger's skinned meshes ONCE into a single merged GPU-resident ArrayMesh (1 draw call!)
+# so live combat afterimages NEVER run 35ms CPU software skinning mid-frame!
+static func prebake_actor_ghost_meshes(actor_visual: Node3D, weapon: Node3D = null) -> Dictionary:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(actor_visual):
+		return {}
+	var inv_root := actor_visual.global_transform.affine_inverse()
+	var body_st := SurfaceTool.new()
+	body_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var has_body := false
+	var sword_st := SurfaceTool.new()
+	sword_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var has_sword := false
+
+	for node in actor_visual.find_children("*", "MeshInstance3D", true, false):
+		var src := node as MeshInstance3D
+		if not src.visible or src.mesh == null or src.mesh is QuadMesh:
+			continue
+		var is_wpn := (is_instance_valid(weapon) and weapon.is_ancestor_of(src))
+		if not is_wpn and src.get_parent() != null and src.get_parent().name == "StraightSword":
+			is_wpn = true
+		var local_xform := inv_root * src.global_transform
+		if is_wpn:
+			for s in src.mesh.get_surface_count():
+				sword_st.append_from(src.mesh, s, local_xform)
+				has_sword = true
+		elif (src.skin != null or not src.skeleton.is_empty()) and src.has_method("bake_mesh_from_current_skeleton_pose"):
+			var baked: ArrayMesh = src.bake_mesh_from_current_skeleton_pose(ArrayMesh.new())
+			if baked != null and baked.get_surface_count() > 0:
+				for s in baked.get_surface_count():
+					body_st.append_from(baked, s, local_xform)
+					has_body = true
+
+	var res := {}
+	if has_body:
+		var body_mesh := body_st.commit()
+		res["body"] = body_mesh
+		actor_visual.set_meta("_cached_ghost_body_mesh", body_mesh)
+	if has_sword:
+		var sword_mesh := sword_st.commit()
+		res["sword"] = sword_mesh
+		actor_visual.set_meta("_cached_ghost_sword_mesh", sword_mesh)
+	return res
+
+static func get_or_bake_ghost_body(actor_visual: Node3D) -> ArrayMesh:
+	if not is_instance_valid(actor_visual):
+		return null
+	if actor_visual.has_meta("_cached_ghost_body_mesh"):
+		var m: Variant = actor_visual.get_meta("_cached_ghost_body_mesh")
+		if m is ArrayMesh:
+			return m as ArrayMesh
+	var baked := prebake_actor_ghost_meshes(actor_visual)
+	return baked.get("body", null) as ArrayMesh
+
 static func spawn_afterimage(actor_visual: Node3D, parent: Node, body_color: Color,
 		rim_color: Color, duration := 0.28, intensity := 2.8) -> void:
 	if DisplayServer.get_name() == "headless" or not is_instance_valid(actor_visual) or not is_instance_valid(parent):
 		return
-	var holder := Node3D.new()
-	parent.add_child(holder)
-	holder.global_transform = Transform3D.IDENTITY
+	var cached_mesh := get_or_bake_ghost_body(actor_visual)
+	if cached_mesh == null:
+		return
 	var material := ShaderMaterial.new()
 	material.shader = GHOST_SHADER
 	material.set_shader_parameter("body_color", body_color)
 	material.set_shader_parameter("rim_color", rim_color)
 	material.set_shader_parameter("intensity", intensity)
 	material.set_shader_parameter("progress", 0.0)
-	var added := 0
-	for node in actor_visual.find_children("*", "MeshInstance3D", true, false):
-		var src := node as MeshInstance3D
-		if not src.visible or src.mesh == null:
-			continue
-		if src.get_parent() != null and src.get_parent().name == "StraightSword":
-			continue
-		var baked: ArrayMesh = null
-		if (src.skin != null or not src.skeleton.is_empty()) and src.has_method("bake_mesh_from_current_skeleton_pose"):
-			baked = src.bake_mesh_from_current_skeleton_pose(ArrayMesh.new())
-		if baked == null or baked.get_surface_count() == 0:
-			continue
-		var ghost := MeshInstance3D.new()
-		ghost.mesh = baked
-		ghost.material_override = material
-		ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		holder.add_child(ghost)
-		ghost.global_transform = src.global_transform
-		ghost.reset_physics_interpolation()
-		added += 1
-	if added == 0:
-		holder.queue_free()
-		return
-	var tween := holder.create_tween()
+	var ghost := MeshInstance3D.new()
+	ghost.mesh = cached_mesh
+	ghost.material_override = material
+	ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(ghost)
+	ghost.global_transform = actor_visual.global_transform
+	ghost.reset_physics_interpolation()
+	var tween := ghost.create_tween()
 	tween.tween_method(func(v: float): material.set_shader_parameter("progress", v), 0.0, 1.0, duration)
-	tween.tween_callback(holder.queue_free)
+	tween.tween_callback(ghost.queue_free)
+
+# Pre-compiles ALL custom VFX Vulkan pipelines once at scene load so 1st skill cast has ZERO hitch!
+static func warmup_all_vfx(host: Node, actor_visual: Node3D = null, weapon: Node3D = null) -> void:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(host):
+		return
+	if host.has_meta("_vfx_warmed_up"):
+		return
+	host.set_meta("_vfx_warmed_up", true)
+	if is_instance_valid(actor_visual):
+		prebake_actor_ghost_meshes(actor_visual, weapon)
+
+	var rig := Node3D.new()
+	rig.name = "VFXShaderWarmupRig"
+	host.add_child(rig)
+	var cam := host.get_viewport().get_camera_3d()
+	if cam != null:
+		rig.global_position = cam.global_position - cam.global_basis.z * 2.5
+	else:
+		rig.global_position = Vector3(0.0, 1.2, -2.5)
+
+	var tiny_quad := QuadMesh.new()
+	tiny_quad.size = Vector2(0.002, 0.002)
+	for sh in WARMUP_SHADERS:
+		var mat := ShaderMaterial.new()
+		mat.shader = sh
+		var mi := MeshInstance3D.new()
+		mi.mesh = tiny_quad
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rig.add_child(mi)
+
+	# Also pre-compile MultiMesh & GPUParticles3D pipelines!
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = tiny_quad
+	mm.instance_count = 1
+	mm.set_instance_transform(0, Transform3D.IDENTITY)
+	for sh in [
+		preload("res://assets/vfx/moon_cleave/space_shard.gdshader"),
+		preload("res://assets/vfx/azure_dragon/jade_scale_shard.gdshader"),
+		preload("res://assets/vfx/azure_dragon/dragon_scale_energy.gdshader"),
+		preload("res://assets/vfx/phantom_blade_dance/crimson_petal.gdshader"),
+	]:
+		var mmat := ShaderMaterial.new()
+		mmat.shader = sh
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = mmat
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rig.add_child(mmi)
+
+	var gp := GPUParticles3D.new()
+	gp.amount = 1
+	gp.lifetime = 0.05
+	gp.one_shot = true
+	gp.process_material = ParticleProcessMaterial.new()
+	gp.draw_pass_1 = tiny_quad
+	gp.emitting = true
+	rig.add_child(gp)
+
+	# Pre-compile full-screen Impact Frame canvas_item shaders at strength=0 (invisible!)
+	var cl := CanvasLayer.new()
+	cl.layer = -10
+	rig.add_child(cl)
+	for csh in WARMUP_CANVAS_SHADERS:
+		var cmat := ShaderMaterial.new()
+		cmat.shader = csh
+		cmat.set_shader_parameter("strength", 0.0)
+		var rect := ColorRect.new()
+		rect.size = Vector2(4.0, 4.0)
+		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rect.material = cmat
+		cl.add_child(rect)
+
+	var tw := rig.create_tween()
+	tw.tween_interval(0.08)
+	tw.tween_callback(rig.queue_free)
 
 static func spawn_slash_mark(parent: Node, point: Vector3, view_forward: Vector3,
 		sweep_dir: Vector3, core_color: Color, edge_color: Color, scale := 1.0,
