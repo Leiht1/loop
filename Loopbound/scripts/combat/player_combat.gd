@@ -4,6 +4,8 @@ const SwordFiveComboBuilder = preload("res://scripts/animation/sword_five_combo_
 const LongBladeComboBuilder = preload("res://scripts/animation/long_blade_combo_builder.gd")
 const CancelProfile = preload("res://scripts/combat/action_cancel_profile.gd")
 const WeaponDataScript = preload("res://scripts/combat/weapon_data.gd")
+const GROUND_CRATER_SLAM_SHADER := preload("res://assets/vfx/common/ground_crater_slam.gdshader")
+const GROUND_DUST_SHADER := preload("res://assets/vfx/dash_slash/ground_dust.gdshader")
 
 const DEFAULT_STRAIGHT_SWORD_PATH := "res://assets/weapons/straight_sword.tres"
 const DEFAULT_LONG_BLADE_PATH := "res://assets/weapons/long_blade.tres"
@@ -76,6 +78,16 @@ const SKILL_ID_TO_SCRIPT := {
 	"long_blade_iai_dash": "res://scripts/combat/long_blade_iai_dash.gd",
 	"long_blade_earth_cleave": "res://scripts/combat/long_blade_earth_cleave.gd",
 	"long_blade_sky_breaker": "res://scripts/combat/long_blade_sky_breaker.gd",
+	"long_blade_swallow_return": "res://scripts/combat/long_blade_swallow_return.gd",
+	"long_blade_crescent_draw": "res://scripts/combat/long_blade_crescent_draw.gd",
+	"zanbato_charge_cleave": "res://scripts/combat/zanbato_charge_cleave.gd",
+	"zanbato_earth_slam": "res://scripts/combat/zanbato_earth_slam.gd",
+	"zanbato_whirl_cleave": "res://scripts/combat/zanbato_whirl_cleave.gd",
+	"sword_pierce_lunge": "res://scripts/combat/sword_pierce_lunge.gd",
+	"sword_triple_flurry": "res://scripts/combat/sword_triple_flurry.gd",
+	"swallow_return": "res://scripts/combat/swallow_return.gd",
+	"blade_rain_dance": "res://scripts/combat/blade_rain_dance.gd",
+	"sword_crescent_sweep": "res://scripts/combat/sword_crescent_sweep.gd",
 }
 
 @export var default_weapon_data: WeaponData
@@ -83,6 +95,8 @@ const SKILL_ID_TO_SCRIPT := {
 @export var dodge_cancel_time := 0.18
 @export var combo_grace_time := 0.35
 @export var dodge_attack_buffer_time := 0.28
+## 统一取消所有武器的闪避派生攻击：关闭后闪避接左键直接走正常普攻（直剑继续保段，长刀/斩马刀从第 1 段起手）
+@export var enable_dodge_attack := false
 
 var tree: AnimationTree
 var anim_clips: AnimationPlayer
@@ -612,16 +626,19 @@ func on_weapon_hit_confirmed(_pos: Vector3) -> void:
 		if _is_zanbato_equipped():
 			var zb_stage := clampi(stage, 0, 2)
 			if controller.camera_rig.has_method("impulse_shake"):
-				var shake_amp: float = 0.36 if in_dodge_attack else [0.34, 0.52, 0.88][zb_stage]
-				var shake_dur: float = 0.14 if in_dodge_attack else [0.14, 0.19, 0.30][zb_stage]
-				var push_mag: float = 0.065 if in_dodge_attack else [0.065, 0.105, 0.20][zb_stage]
-				var roll_mag: float = 0.50 if in_dodge_attack else [0.46, 0.78, 1.35][zb_stage]
-				controller.camera_rig.impulse_shake(shake_amp, shake_dur, forward * push_mag, roll_mag)
+				var shake_amp: float = 0.36 if in_dodge_attack else [0.34, 0.52, 1.02][zb_stage]
+				var shake_dur: float = 0.14 if in_dodge_attack else [0.14, 0.19, 0.32][zb_stage]
+				var push_mag: float = 0.065 if in_dodge_attack else [0.065, 0.105, 0.21][zb_stage]
+				var roll_mag: float = 0.50 if in_dodge_attack else [0.46, 0.78, 1.55][zb_stage]
+				var punch_vec: Vector3 = forward * push_mag
+				if not in_dodge_attack and zb_stage == 2:
+					punch_vec += Vector3(0.0, -0.07, 0.0)
+				controller.camera_rig.impulse_shake(shake_amp, shake_dur, punch_vec, roll_mag)
 			if controller.camera_rig.has_method("impulse_fov"):
 				if not in_dodge_attack and zb_stage == 1:
 					controller.camera_rig.impulse_fov(-2.8, 0.04, 0.22)
 				elif not in_dodge_attack and zb_stage == 2:
-					controller.camera_rig.impulse_fov(-5.4, 0.035, 0.34)
+					controller.camera_rig.impulse_fov(-6.0, 0.035, 0.34)
 		elif _is_long_blade_equipped():
 			var lb_stage := clampi(stage, 0, 3)
 			if controller.camera_rig.has_method("impulse_shake"):
@@ -930,6 +947,14 @@ func is_in_hyper_armor() -> bool:
 		return false
 	return profile.has_hyper_armor(get_current_action_elapsed())
 
+func is_invulnerable() -> bool:
+	if controller != null and controller.dodging:
+		return true
+	var active_skill := get_active_skill()
+	if active_skill != null and active_skill.has_method("is_invulnerable"):
+		return bool(active_skill.is_invulnerable())
+	return false
+
 func can_cancel_current_action(intent_type: int, target_skill: Node = null) -> bool:
 	var active_skill := get_active_skill()
 	if active_skill != null:
@@ -1060,7 +1085,7 @@ func capture_inputs() -> void:
 
 func _flush_dodge_combo_grace() -> void:
 	if was_dodging and not controller.dodging:
-		if current_weapon != null and current_weapon.dodge_attack_animation != null:
+		if enable_dodge_attack and current_weapon != null and current_weapon.dodge_attack_animation != null:
 			dodge_attack_window_remaining = dodge_attack_buffer_time
 	was_dodging = controller.dodging
 	if dodge_preserves_combo and not controller.dodging:
@@ -1141,7 +1166,7 @@ func try_consume_buffered_intents(move_direction: Vector3) -> bool:
 				return true
 		else:
 			_consume_buffered_entry(attack_entry)
-			if dodge_attack_window_remaining > 0.0 and current_weapon != null and current_weapon.dodge_attack_animation != null:
+			if enable_dodge_attack and dodge_attack_window_remaining > 0.0 and current_weapon != null and current_weapon.dodge_attack_animation != null:
 				_start_dodge_attack()
 				return true
 			var next_stage: int = weapon.combo_index + 1 if combo_grace_remaining > 0.0 else 0
@@ -1582,21 +1607,24 @@ func _physics_process(delta: float) -> void:
 	var stage_elapsed: float = float(weapon.elapsed) - swing_started_at
 	if DisplayServer.get_name() != "headless" and controller.get_parent() != null:
 		if _is_zanbato_equipped():
-			# 斩马刀重斩视觉表现：第 2 段横斩破风残影、第 3 段过头重砸地面冷钢冲击环 + 方向推冲
+			# 斩马刀重斩视觉表现：第 2 段横斩破风残影、第 3 段过头重砸地面裂坑冲击波 + 扬尘碎石
 			if stage == 1 and not heavy_cue_fired and stage_elapsed >= 0.24:
 				heavy_cue_fired = true
 				CombatVFX.spawn_afterimage(controller.visual, controller.get_parent(),
 					Color(0.08, 0.09, 0.11), Color(0.84, 0.88, 0.94), 0.24, 2.5)
-			elif stage == 2 and not finisher_slam_fired and stage_elapsed >= 0.50:
+			elif stage == 2 and not finisher_slam_fired and stage_elapsed >= 0.49:
 				finisher_slam_fired = true
 				var fwd_lb: Vector3 = -controller.visual.global_basis.z
 				fwd_lb.y = 0.0
 				fwd_lb = fwd_lb.normalized() if fwd_lb.length_squared() > 0.001 else Vector3.FORWARD
-				var slam_lb: Vector3 = controller.global_position + fwd_lb * 1.45 + Vector3.UP * 0.08
-				CombatVFX.spawn_shock_ring(controller.get_parent(), slam_lb, Vector3.UP,
-					Color(0.74, 0.78, 0.86), Color(0.98, 0.98, 1.0), 4.2, 0.36)
-				if is_instance_valid(controller.camera_rig) and controller.camera_rig.has_method("impulse_shake"):
-					controller.camera_rig.impulse_shake(0.45, 0.20, fwd_lb * 0.14 + Vector3(0.0, -0.08, 0.0), 0.65)
+				_spawn_zanbato_finisher_slam_vfx(controller.get_parent(), controller.global_position, fwd_lb)
+				CombatSFX.play(self, &"attack_heavy_swing", 0.70, -1.5, 0.02)
+				CombatSFX.play(self, &"attack_hit_heavy", 0.74, -4.2, 0.02)
+				if is_instance_valid(controller.camera_rig):
+					if controller.camera_rig.has_method("impulse_shake"):
+						controller.camera_rig.impulse_shake(0.56, 0.22, fwd_lb * 0.12 + Vector3(0.0, -0.09, 0.0), 0.75)
+					if controller.camera_rig.has_method("impulse_fov"):
+						controller.camera_rig.impulse_fov(-2.0, 0.03, 0.18)
 		elif _is_long_blade_equipped():
 			# 长刀（太刀）灵动 4 段特效：第 2 段前踏破风残影、第 3 段旋身大横扫宽环、第 4 段居合收尾宽弧刀光
 			if stage == 1 and not heavy_cue_fired and stage_elapsed >= 0.16:
@@ -1679,3 +1707,180 @@ func _physics_process(delta: float) -> void:
 				weapon.sample(leftover)
 	else:
 		try_consume_buffered_intents(last_move_direction)
+
+func _spawn_zanbato_finisher_slam_vfx(host: Node, origin: Vector3, fwd: Vector3) -> void:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(host):
+		return
+	var slam_pt: Vector3 = origin + fwd * 1.55
+	var yaw_basis := Basis(Vector3.UP, atan2(-fwd.x, -fwd.z))
+
+	# 1. 程序化地面裂坑与碎裂石纹贴花（无任何方块体，瞬时余温闪光后迅速冷却为暗色裂岩并自然消散）
+	var crater := MeshInstance3D.new()
+	var crater_plane := PlaneMesh.new()
+	crater_plane.size = Vector2(5.4, 5.4)
+	crater.mesh = crater_plane
+	crater.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var crater_mat := ShaderMaterial.new()
+	crater_mat.shader = GROUND_CRATER_SLAM_SHADER
+	crater_mat.set_shader_parameter("progress", 0.0)
+	crater_mat.set_shader_parameter("ember_color", Color(1.0, 0.86, 0.56))
+	crater_mat.set_shader_parameter("core_color", Color(1.0, 0.98, 0.92))
+	crater.material_override = crater_mat
+	host.add_child(crater)
+	crater.global_transform = Transform3D(yaw_basis, slam_pt + Vector3.UP * 0.032)
+	crater.reset_physics_interpolation()
+	var c_tw := crater.create_tween()
+	c_tw.tween_method(func(v: float): crater_mat.set_shader_parameter("progress", v), 0.0, 1.0, 1.15)
+	c_tw.tween_callback(crater.queue_free)
+
+	# 2. 地面冷钢冲击气浪环（克制的 5.2m 地面扩散波，比直剑 3.9m 更有重武器分量，不越界成技能特效）
+	CombatVFX.spawn_shock_ring(host, slam_pt + Vector3.UP * 0.06, Vector3.UP,
+		Color(0.76, 0.82, 0.90), Color(1.0, 0.96, 0.88), 5.2, 0.34)
+
+	# 3. 贴地环形扬尘气浪（复用软深度混合体积烟尘着色器，呈现真实重劈震地扬尘）
+	var dust := CPUParticles3D.new()
+	dust.amount = 22
+	dust.lifetime = 0.56
+	dust.one_shot = true
+	dust.explosiveness = 0.94
+	dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var dust_quad := QuadMesh.new()
+	dust_quad.size = Vector2(1.15, 0.82)
+	dust.mesh = dust_quad
+	var dust_mat := ShaderMaterial.new()
+	dust_mat.shader = GROUND_DUST_SHADER
+	dust.material_override = dust_mat
+	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	dust.emission_ring_axis = Vector3.UP
+	dust.emission_ring_height = 0.05
+	dust.emission_ring_radius = 0.85
+	dust.emission_ring_inner_radius = 0.35
+	dust.direction = Vector3(1.0, 0.12, 0.0)
+	dust.spread = 180.0
+	dust.flatness = 0.88
+	dust.gravity = Vector3(0.0, 0.45, 0.0)
+	dust.initial_velocity_min = 1.6
+	dust.initial_velocity_max = 3.8
+	dust.damping_min = 3.2
+	dust.damping_max = 5.0
+	dust.scale_amount_min = 0.75
+	dust.scale_amount_max = 1.45
+	var dust_scale_curve := Curve.new()
+	dust_scale_curve.max_value = 2.0
+	dust_scale_curve.add_point(Vector2(0.0, 0.55))
+	dust_scale_curve.add_point(Vector2(0.32, 1.35))
+	dust_scale_curve.add_point(Vector2(1.0, 1.85))
+	dust.scale_amount_curve = dust_scale_curve
+	var dust_ramp := Gradient.new()
+	dust_ramp.offsets = PackedFloat32Array([0.0, 0.14, 0.52, 1.0])
+	dust_ramp.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 0.35),
+		Color(1.0, 1.0, 1.0, 0.82),
+		Color(1.0, 1.0, 1.0, 0.44),
+		Color(1.0, 1.0, 1.0, 0.0),
+	])
+	dust.color_ramp = dust_ramp
+	host.add_child(dust)
+	dust.global_position = slam_pt + Vector3.UP * 0.16
+	dust.emitting = true
+	var d_timer := host.get_tree().create_timer(dust.lifetime + 0.14)
+	d_timer.timeout.connect(func() -> void:
+		if is_instance_valid(dust):
+			dust.queue_free())
+
+	# 4. 崩飞碎石颗粒（低面数不规则岩石碎块 + 重力翻滚落地，强化实感）
+	var rocks := CPUParticles3D.new()
+	rocks.amount = 16
+	rocks.lifetime = 0.52
+	rocks.one_shot = true
+	rocks.explosiveness = 0.96
+	rocks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var rock_mesh := SphereMesh.new()
+	rock_mesh.radius = 0.055
+	rock_mesh.height = 0.085
+	rock_mesh.radial_segments = 5
+	rock_mesh.rings = 2
+	var rock_mat := StandardMaterial3D.new()
+	rock_mat.albedo_color = Color(0.24, 0.23, 0.21)
+	rock_mat.roughness = 0.92
+	rock_mat.metallic = 0.05
+	rock_mesh.material = rock_mat
+	rocks.mesh = rock_mesh
+	rocks.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	rocks.emission_ring_axis = Vector3.UP
+	rocks.emission_ring_height = 0.06
+	rocks.emission_ring_radius = 0.65
+	rocks.emission_ring_inner_radius = 0.15
+	rocks.direction = (Vector3.UP * 0.85 + fwd * 0.35).normalized()
+	rocks.spread = 56.0
+	rocks.gravity = Vector3(0.0, -18.0, 0.0)
+	rocks.initial_velocity_min = 3.2
+	rocks.initial_velocity_max = 6.8
+	rocks.angular_velocity_min = -420.0
+	rocks.angular_velocity_max = 420.0
+	rocks.scale_amount_min = 0.55
+	rocks.scale_amount_max = 1.45
+	var rock_scale_curve := Curve.new()
+	rock_scale_curve.add_point(Vector2(0.0, 1.0))
+	rock_scale_curve.add_point(Vector2(0.70, 0.92))
+	rock_scale_curve.add_point(Vector2(1.0, 0.0))
+	rocks.scale_amount_curve = rock_scale_curve
+	host.add_child(rocks)
+	rocks.global_position = slam_pt + Vector3.UP * 0.10
+	rocks.emitting = true
+	var r_timer := host.get_tree().create_timer(rocks.lifetime + 0.14)
+	r_timer.timeout.connect(func() -> void:
+		if is_instance_valid(rocks):
+			rocks.queue_free())
+
+	# 5. 刀锋劈地迸溅的细碎金钢火星
+	var sparks := GPUParticles3D.new()
+	sparks.amount = 18
+	sparks.lifetime = 0.32
+	sparks.one_shot = true
+	sparks.explosiveness = 0.96
+	sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var proc := ParticleProcessMaterial.new()
+	proc.direction = (fwd * 0.50 + Vector3.UP * 0.86).normalized()
+	proc.spread = 64.0
+	proc.initial_velocity_min = 3.6
+	proc.initial_velocity_max = 8.8
+	proc.gravity = Vector3(0.0, -13.0, 0.0)
+	proc.damping_min = 3.5
+	proc.damping_max = 6.5
+	proc.scale_min = 0.75
+	proc.scale_max = 1.35
+	proc.color = Color(1.0, 0.95, 0.84, 1.0)
+	sparks.process_material = proc
+	var spark_mesh := BoxMesh.new()
+	spark_mesh.size = Vector3(0.012, 0.012, 0.15)
+	var sp_mat := StandardMaterial3D.new()
+	sp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sp_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sp_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	sp_mat.albedo_color = Color(1.0, 0.95, 0.82, 0.90)
+	sp_mat.emission_enabled = true
+	sp_mat.emission = Color(1.0, 0.86, 0.54)
+	sp_mat.emission_energy_multiplier = 3.6
+	sp_mat.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
+	spark_mesh.material = sp_mat
+	sparks.draw_pass_1 = spark_mesh
+	sparks.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Y_TO_VELOCITY
+	host.add_child(sparks)
+	sparks.global_position = slam_pt + Vector3.UP * 0.09
+	sparks.emitting = true
+	var p_timer := host.get_tree().create_timer(sparks.lifetime + 0.12)
+	p_timer.timeout.connect(func() -> void:
+		if is_instance_valid(sparks):
+			sparks.queue_free())
+
+	# 6. 克制的落地瞬间暖钢反光点源
+	var flash := OmniLight3D.new()
+	flash.light_color = Color(1.0, 0.93, 0.78)
+	flash.light_energy = 2.6
+	flash.omni_range = 4.2
+	host.add_child(flash)
+	flash.global_position = slam_pt + Vector3.UP * 0.35
+	var f_tw := flash.create_tween()
+	f_tw.tween_property(flash, "light_energy", 0.0, 0.15).set_ease(Tween.EASE_OUT)
+	f_tw.tween_callback(flash.queue_free)

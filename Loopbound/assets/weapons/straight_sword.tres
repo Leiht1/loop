@@ -70,11 +70,7 @@ combo_swing_ends = PackedFloat32Array(0.42, 0.76, 1.18, 1.72, 3.44)
 combo_hit_windows = Array[Vector2]([Vector2(0.22, 0.36), Vector2(0.48, 0.66), Vector2(0.92, 1.12), Vector2(1.3, 1.56), Vector2(2.48, 2.84)])
 combo_damage_multipliers = PackedFloat32Array(1, 1, 1, 1.5, 2.2)
 skill_bindings = {
-"E": "res://scripts/combat/spin_slash.gd",
-"F": "res://scripts/combat/frost_sword_rain.gd",
-"G": "res://scripts/combat/moon_cleave.gd",
-"Q": "res://scripts/combat/dash_slash.gd",
-"R": "res://scripts/combat/energy_thrust.gd",
-"T": "res://scripts/combat/azure_dragon.gd",
-"V": "res://scripts/combat/phantom_blade_dance.gd"
+"Q": "res://scripts/combat/sword_pierce_lunge.gd",
+"E": "res://scripts/combat/swallow_return.gd",
+"R": "res://scripts/combat/blade_rain_dance.gd"
 }

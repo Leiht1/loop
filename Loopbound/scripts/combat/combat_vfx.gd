@@ -10,6 +10,8 @@ const WARMUP_SHADERS := [
 	preload("res://assets/vfx/common/afterimage_ghost.gdshader"),
 	preload("res://assets/vfx/common/slash_mark.gdshader"),
 	preload("res://assets/vfx/common/hit_flash.gdshader"),
+	preload("res://assets/vfx/common/ground_crater_slam.gdshader"),
+	preload("res://assets/vfx/dash_slash/ground_dust.gdshader"),
 	preload("res://assets/vfx/dash_slash/impact_burst.gdshader"),
 	preload("res://assets/vfx/dash_slash/dash_cone.gdshader"),
 	preload("res://assets/vfx/energy_thrust/plasma.gdshader"),

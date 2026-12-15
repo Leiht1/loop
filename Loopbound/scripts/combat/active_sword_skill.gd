@@ -9,6 +9,8 @@ signal ended(cast_id: int, physics_frame: int, elapsed: float)
 @export var cancel_profile: Resource
 ## 预留秘境技能附魔的元素属性（默认 &"none"，不影响现有特效）
 @export var element_type: StringName = &"none"
+## 技能期间短暂闪避无敌帧窗口（秒，x < y 时生效）
+@export var invulnerable_window: Vector2 = Vector2.ZERO
 
 var active := false
 var is_ultimate := false
@@ -63,6 +65,9 @@ func refresh_hit_confirm() -> void:
 
 func is_in_hyper_armor() -> bool:
 	return active and get_cancel_profile().has_hyper_armor(elapsed)
+
+func is_invulnerable() -> bool:
+	return active and invulnerable_window.y > invulnerable_window.x and elapsed >= invulnerable_window.x and elapsed <= invulnerable_window.y
 
 func _on_skill_hit_signal(_id: int, _frame: int, _elapsed: float, _target: Node3D, _position: Vector3) -> void:
 	if active:
