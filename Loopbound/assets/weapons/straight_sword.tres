@@ -1,0 +1,80 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/weapon_data.gd" id="1_weapon_data"]
+[ext_resource type="Script" path="res://scripts/combat/action_cancel_profile.gd" id="2_cancel_profile"]
+[ext_resource type="PackedScene" path="res://scenes/test/straight_sword_model.tscn" id="3_sword_scene"]
+
+[sub_resource type="Resource" id="Resource_stage0"]
+script = ExtResource("2_cancel_profile")
+dodge_cancel_at = 0.18
+skill_cancel_at = 0.32
+combo_cancel_at = 0.38
+move_cancel_at = 0.35
+allow_hit_confirm_cancel = false
+hyper_armor_window = Vector2(0, 0)
+
+[sub_resource type="Resource" id="Resource_stage1"]
+script = ExtResource("2_cancel_profile")
+dodge_cancel_at = 0.14
+skill_cancel_at = 0.24
+combo_cancel_at = 0.3
+move_cancel_at = 0.26
+allow_hit_confirm_cancel = false
+hyper_armor_window = Vector2(0, 0)
+
+[sub_resource type="Resource" id="Resource_stage2"]
+script = ExtResource("2_cancel_profile")
+dodge_cancel_at = 0.18
+skill_cancel_at = 0.34
+combo_cancel_at = 0.38
+move_cancel_at = 0.35
+allow_hit_confirm_cancel = false
+hyper_armor_window = Vector2(0, 0)
+
+[sub_resource type="Resource" id="Resource_stage3"]
+script = ExtResource("2_cancel_profile")
+dodge_cancel_at = 0.2
+skill_cancel_at = 0.38
+combo_cancel_at = 0.46
+move_cancel_at = 0.4
+allow_hit_confirm_cancel = false
+hyper_armor_window = Vector2(0, 0)
+
+[sub_resource type="Resource" id="Resource_stage4"]
+script = ExtResource("2_cancel_profile")
+dodge_cancel_at = 0.22
+skill_cancel_at = 1.12
+combo_cancel_at = inf
+move_cancel_at = 1.24
+allow_hit_confirm_cancel = false
+hyper_armor_window = Vector2(0, 0)
+
+[resource]
+script = ExtResource("1_weapon_data")
+weapon_id = &"straight_sword"
+display_name = "青冥直剑"
+weapon_scene = ExtResource("3_sword_scene")
+model_scale = Vector3(1, 1, 1)
+hand_offset_position = Vector3(-0.032, 0.07, -0.015)
+hand_offset_rotation_deg = Vector3(78, 90, 0)
+sprint_grip_enabled = true
+sprint_hand_offset_position = Vector3(-0.028, 0.068, 0.01)
+sprint_grip_rotation_deg = -38.0
+dodge_preserves_combo = true
+base_damage = 25.0
+hit_radius = 0.12
+blade_length = 0.8
+hit_center_y = 0.58
+combo_cancel_profiles = Array[ExtResource("2_cancel_profile")]([SubResource("Resource_stage0"), SubResource("Resource_stage1"), SubResource("Resource_stage2"), SubResource("Resource_stage3"), SubResource("Resource_stage4")])
+combo_swing_ends = PackedFloat32Array(0.42, 0.76, 1.18, 1.72, 3.44)
+combo_hit_windows = Array[Vector2]([Vector2(0.22, 0.36), Vector2(0.48, 0.66), Vector2(0.92, 1.12), Vector2(1.3, 1.56), Vector2(2.48, 2.84)])
+combo_damage_multipliers = PackedFloat32Array(1, 1, 1, 1.5, 2.2)
+skill_bindings = {
+"E": "res://scripts/combat/spin_slash.gd",
+"F": "res://scripts/combat/frost_sword_rain.gd",
+"G": "res://scripts/combat/moon_cleave.gd",
+"Q": "res://scripts/combat/dash_slash.gd",
+"R": "res://scripts/combat/energy_thrust.gd",
+"T": "res://scripts/combat/azure_dragon.gd",
+"V": "res://scripts/combat/phantom_blade_dance.gd"
+}

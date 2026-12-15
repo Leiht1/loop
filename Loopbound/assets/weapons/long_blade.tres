@@ -1,0 +1,95 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/weapon_data.gd" id="1_weapon_data"]
+[ext_resource type="Script" path="res://scripts/combat/action_cancel_profile.gd" id="2_cancel_profile"]
+[ext_resource type="PackedScene" path="res://scenes/test/long_blade_model.tscn" id="3_long_blade_scene"]
+[ext_resource type="Animation" path="res://assets/animations/long_blade/long_blade_katana_combo.tres" id="4_combo_anim"]
+[ext_resource type="Animation" path="res://assets/animations/long_blade/long_blade_gale_slash.tres" id="5_dodge_anim"]
+
+[sub_resource type="Resource" id="Resource_lb_stage0"]
+script = ExtResource("2_cancel_profile")
+dodge_cancel_at = 0.22
+skill_cancel_at = 0.24
+combo_cancel_at = 0.34
+move_cancel_at = 0.38
+allow_hit_confirm_cancel = false
+hyper_armor_window = Vector2(0, 0)
+
+[sub_resource type="Resource" id="Resource_lb_stage1"]
+script = ExtResource("2_cancel_profile")
+dodge_cancel_at = 0.24
+skill_cancel_at = 0.26
+combo_cancel_at = 0.36
+move_cancel_at = 0.40
+allow_hit_confirm_cancel = false
+hyper_armor_window = Vector2(0, 0)
+
+[sub_resource type="Resource" id="Resource_lb_stage2"]
+script = ExtResource("2_cancel_profile")
+dodge_cancel_at = 0.38
+skill_cancel_at = 0.40
+combo_cancel_at = 0.54
+move_cancel_at = 0.58
+allow_hit_confirm_cancel = false
+hyper_armor_window = Vector2(0, 0)
+
+[sub_resource type="Resource" id="Resource_lb_stage3"]
+script = ExtResource("2_cancel_profile")
+dodge_cancel_at = 0.44
+skill_cancel_at = 0.46
+combo_cancel_at = inf
+move_cancel_at = 0.60
+allow_hit_confirm_cancel = false
+hyper_armor_window = Vector2(0, 0)
+
+[sub_resource type="Resource" id="Resource_lb_dodge_atk"]
+script = ExtResource("2_cancel_profile")
+dodge_cancel_at = 0.24
+skill_cancel_at = 0.26
+combo_cancel_at = 0.30
+move_cancel_at = 0.34
+allow_hit_confirm_cancel = false
+hyper_armor_window = Vector2(0, 0)
+
+[resource]
+script = ExtResource("1_weapon_data")
+weapon_id = &"long_blade"
+display_name = "玄铁长刀"
+weapon_scene = ExtResource("3_long_blade_scene")
+model_scale = Vector3(1, 1, 1)
+hand_offset_position = Vector3(-0.036, 0.072, -0.018)
+hand_offset_rotation_deg = Vector3(76, 90, 0)
+sprint_grip_enabled = true
+sprint_hand_offset_position = Vector3(-0.034, 0.064, 0.022)
+sprint_grip_rotation_deg = -26.0
+dodge_preserves_combo = false
+base_damage = 25.0
+hit_radius = 0.24
+blade_length = 1.32
+hit_center_y = 0.74
+combo_animation = ExtResource("4_combo_anim")
+combo_cancel_profiles = Array[ExtResource("2_cancel_profile")]([SubResource("Resource_lb_stage0"), SubResource("Resource_lb_stage1"), SubResource("Resource_lb_stage2"), SubResource("Resource_lb_stage3")])
+combo_swing_ends = PackedFloat32Array(0.5, 1.0, 1.7, 2.7)
+combo_hit_windows = Array[Vector2]([Vector2(0.14, 0.36), Vector2(0.64, 0.9), Vector2(1.26, 1.58), Vector2(1.92, 2.26)])
+combo_damage_multipliers = PackedFloat32Array(1.0, 1.1, 1.4, 1.8)
+combo_stagger = PackedFloat32Array(0.18, 0.22, 0.3, 0.44)
+combo_knockback = PackedFloat32Array(0.95, 1.15, 1.65, 2.65)
+combo_hitstop = PackedFloat32Array(0.045, 0.05, 0.06, 0.075)
+combo_player_hitstop = PackedFloat32Array(0.045, 0.05, 0.06, 0.075)
+combo_lunge_windows = Array[Vector2]([Vector2(0.04, 0.22), Vector2(0.04, 0.26), Vector2(0.08, 0.38), Vector2(0.06, 0.34)])
+combo_lunge_speeds = PackedFloat32Array(2.0, 3.2, 2.6, 4.6)
+combo_tints = PackedColorArray(0.84, 0.94, 1, 1, 0.88, 0.96, 1, 1, 0.78, 0.92, 1, 1, 1, 0.94, 0.8, 1)
+dodge_attack_animation = ExtResource("5_dodge_anim")
+dodge_attack_duration = 0.5
+dodge_attack_hit_window = Vector2(0.08, 0.32)
+dodge_attack_damage_multiplier = 1.2
+dodge_attack_stagger = 0.24
+dodge_attack_knockback = 1.4
+dodge_attack_hitstop = 0.045
+dodge_attack_player_hitstop = 0.045
+dodge_attack_lunge_window = Vector2(0.02, 0.24)
+dodge_attack_lunge_speed = 5.2
+dodge_attack_cancel_profile = SubResource("Resource_lb_dodge_atk")
+skill_bindings = {
+"Q": "res://scripts/combat/long_blade_iai_dash.gd"
+}

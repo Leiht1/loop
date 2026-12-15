@@ -486,7 +486,8 @@ func start_domain(center: Vector3, launch_pos: Vector3) -> void:
 	# Launch takeoff frost ring under player's feet + domain opening shockwave
 	spawn_frost_ring(launch_pos + Vector3(0.0, 0.10, 0.0), 3.6, 0.42, 2.2)
 	spawn_frost_ring(center + Vector3(0.0, 0.10, 0.0), 11.5, 0.58, 2.0)
-	play_crystal_sfx(1.25, -9.0)
+	CombatSFX.play(self, &"dodge_qinggong", 0.96, -4.5, 0.03)
+	CombatSFX.play(self, &"ult_frost_sword_drop", 0.92, -5.0, 0.03)
 
 func step_domain(elapsed: float, _delta: float, caster_pos: Vector3) -> void:
 	if not active_domain or not is_instance_valid(domain_root):
@@ -570,8 +571,8 @@ func step_domain(elapsed: float, _delta: float, caster_pos: Vector3) -> void:
 						2.4 if idx < 4 else 1.85, 0.28, 1.65)
 				if elapsed - last_sword_sound_t >= (0.08 if idx < 4 else 0.055):
 					last_sword_sound_t = elapsed
-					var pitch := lerpf(1.25, 1.92, float(idx) / float(TOTAL_SWORDS))
-					play_crystal_sfx(pitch, -11.5 if idx >= 20 else -9.0)
+					var pitch := lerpf(0.92, 1.32, float(idx) / float(TOTAL_SWORDS))
+					CombatSFX.play(self, &"ult_frost_sword_drop", pitch, -8.5 if idx >= 20 else -6.0, 0.05)
 
 	# 7. Colossal 14.5m Frost Celestial Greatsword:
 	#    Buries 6.2m deep into bedrock on slam so the 4.6m winged guard (y~4.0m), 3D wrapped hilt (y~5.3m),
@@ -672,9 +673,9 @@ func trigger_greatsword_slam() -> void:
 	# Heavy 3D crystal & fractured stone debris erupting skyward around the buried colossal blade!
 	spawn_3d_ice_debris(domain_center + Vector3(0.0, 0.9, 0.0), 155, 3.2, 12.8)
 	spawn_glitter_shatter(domain_center + Vector3(0.0, 1.2, 0.0), 95, 4.5)
-	# Layered heavy sub-bass slam + sharp crystal impact crunch!
-	play_crystal_sfx(0.44, -0.5)
-	play_crystal_sfx(0.82, -3.5)
+	# Layered heavy greatsword bedrock slam + initial frost fracture!
+	CombatSFX.play(self, &"attack_hit_heavy", 0.72, -1.0, 0.02)
+	CombatSFX.play(self, &"ult_frost_shatter", 0.88, -4.0, 0.03)
 
 func trigger_collective_ice_explosion() -> void:
 	if is_instance_valid(snow_particles):
@@ -687,9 +688,9 @@ func trigger_collective_ice_explosion() -> void:
 	spawn_3d_ice_debris(domain_center + Vector3(0.0, 2.2, 0.0), 115, 2.2, 15.5)
 	# Glittering fine snow-glint mist burst
 	spawn_glitter_shatter(domain_center + Vector3(0.0, 1.4, 0.0), 140, 6.4)
-	# Layered heavy ice explosion + high crystal shatter sound
-	play_crystal_sfx(0.52, -1.5)
-	play_crystal_sfx(1.68, -4.5)
+	# Layered massive crystalline ice shatter explosion!
+	CombatSFX.play(self, &"ult_frost_shatter", 1.00, 0.0, 0.02)
+	CombatSFX.play(self, &"ult_frost_shatter", 0.76, -4.5, 0.02)
 
 func end_domain() -> void:
 	active_domain = false

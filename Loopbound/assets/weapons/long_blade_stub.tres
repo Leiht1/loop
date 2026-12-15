@@ -1,0 +1,57 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/weapon_data.gd" id="1_weapon_data"]
+[ext_resource type="Script" path="res://scripts/combat/action_cancel_profile.gd" id="2_cancel_profile"]
+[ext_resource type="PackedScene" path="res://scenes/test/straight_sword_model.tscn" id="3_blade_scene"]
+
+[sub_resource type="Resource" id="Resource_lb_stage0"]
+script = ExtResource("2_cancel_profile")
+dodge_cancel_at = 0.24
+skill_cancel_at = 0.36
+combo_cancel_at = 0.4
+move_cancel_at = 0.37
+allow_hit_confirm_cancel = false
+hyper_armor_window = Vector2(0, 0)
+
+[sub_resource type="Resource" id="Resource_lb_stage1"]
+script = ExtResource("2_cancel_profile")
+dodge_cancel_at = 0.2
+skill_cancel_at = 0.28
+combo_cancel_at = 0.32
+move_cancel_at = 0.29
+allow_hit_confirm_cancel = false
+hyper_armor_window = Vector2(0, 0)
+
+[sub_resource type="Resource" id="Resource_lb_stage2"]
+script = ExtResource("2_cancel_profile")
+dodge_cancel_at = 0.24
+skill_cancel_at = 0.38
+combo_cancel_at = inf
+move_cancel_at = 0.38
+allow_hit_confirm_cancel = false
+hyper_armor_window = Vector2(0, 0)
+
+[resource]
+script = ExtResource("1_weapon_data")
+weapon_id = &"long_blade"
+display_name = "长刀（占位）"
+weapon_scene = ExtResource("3_blade_scene")
+model_scale = Vector3(1.18, 1.35, 1.18)
+hand_offset_position = Vector3(-0.032, 0.074, -0.015)
+hand_offset_rotation_deg = Vector3(76, 90, 0)
+sprint_grip_enabled = false
+sprint_hand_offset_position = Vector3(-0.032, 0.074, -0.015)
+sprint_grip_rotation_deg = 76.0
+dodge_preserves_combo = false
+base_damage = 32.0
+hit_radius = 0.16
+blade_length = 1.08
+hit_center_y = 0.72
+combo_cancel_profiles = Array[ExtResource("2_cancel_profile")]([SubResource("Resource_lb_stage0"), SubResource("Resource_lb_stage1"), SubResource("Resource_lb_stage2")])
+combo_swing_ends = PackedFloat32Array(0.42, 0.76, 1.18)
+combo_hit_windows = Array[Vector2]([Vector2(0.22, 0.36), Vector2(0.48, 0.66), Vector2(0.92, 1.12)])
+combo_damage_multipliers = PackedFloat32Array(1.25, 1.35, 1.8)
+skill_bindings = {
+"Q": "res://scripts/combat/dash_slash.gd",
+"R": "res://scripts/combat/energy_thrust.gd"
+}

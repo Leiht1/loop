@@ -23,6 +23,12 @@ var scar_spawned := false
 @export_range(0.0, 6.0, 0.1) var knockback := 3.4
 @export_range(0.0, 0.6, 0.02) var stagger := 0.32
 
+func create_default_cancel_profile() -> Resource:
+	return CancelProfile.create(0.46, 0.50, 0.52, 0.54, false, Vector2.ZERO)
+
+func get_hitstop_remaining() -> float:
+	return impact_hold_remaining
+
 func install(owner_combat: Node, clips: AnimationPlayer) -> void:
 	var source := preload("res://assets/animations/DashSlashBake.glb").instantiate()
 	var source_player := source.get_node("AnimationPlayer") as AnimationPlayer
@@ -335,6 +341,7 @@ func try_cast(facing: Vector3) -> bool:
 	dash_start_pos = body.global_position
 	scar_spawned = false
 	effects.on_cast_start(body.global_position, direction)
+	CombatSFX.play(self, &"dodge_qinggong", 1.16, -6.0, 0.03)
 	return true
 
 func travel_at(time: float) -> float:
@@ -388,6 +395,7 @@ func step(delta: float) -> void:
 	if not scar_spawned and elapsed >= TRAVEL_END:
 		scar_spawned = true
 		effects.spawn_ground_scar(dash_start_pos, body.global_position, direction)
+		CombatSFX.play(self, &"skill_dash_slash", 1.0, -1.5, 0.03)
 	var step_time := next - elapsed
 	if step_time > 0.0:
 		advance_attack(step_time)
@@ -398,6 +406,17 @@ func step(delta: float) -> void:
 		effects.update_blade(false, false)
 		end_cast()
 		tree.advance(maxf(0.0, delta - held - step_time))
+
+func cancel(preserve_momentum := false, fadeout_time := 0.10) -> void:
+	if not active:
+		return
+	impact_hold_remaining = 0.0
+	effects.set_wake(direction, false)
+	effects.update_blade(false, false)
+	if not preserve_momentum:
+		body.velocity.x = 0.0
+		body.velocity.z = 0.0
+	end_cast(true, fadeout_time)
 
 func on_hit(target: Node3D, position: Vector3) -> void:
 	if active and not impact_hold_used:

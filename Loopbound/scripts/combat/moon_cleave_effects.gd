@@ -221,7 +221,7 @@ func start_cast(origin: Vector3, forward: Vector3) -> void:
 	# 4. Crisp steel-silver ground focus ring contracting under the crouched swordmaster
 	spawn_ring(origin + Vector3.UP * 0.08, Vector3.UP, ASH_GREY, SILVER_CORE, 4.4, 0.72)
 	setup_held_sword_aura()
-	play_sfx(0.62, -7.5)
+	CombatSFX.play(self, &"dodge_qinggong", 0.82, -7.0, 0.02)
 
 func launch_flash_cut(start_pos: Vector3, forward: Vector3) -> void:
 	if DisplayServer.get_name() == "headless" or not is_instance_valid(vfx_root):
@@ -264,7 +264,8 @@ func launch_flash_cut(start_pos: Vector3, forward: Vector3) -> void:
 	CombatVFX.spawn_slash_mark(vfx_root, start_pos + Vector3.UP * 1.15 + forward * 2.4, forward,
 		(right - Vector3.UP * 0.22).normalized(), SILVER_CORE, STEEL_SILVER, 2.6, 0.30)
 	spawn_ring(start_pos + Vector3.UP * 0.10, Vector3.UP, ASH_GREY, SILVER_CORE, 7.6, 0.42)
-	play_sfx(1.38, -2.0)
+	CombatSFX.play(self, &"skill_dash_slash", 0.92, -1.0, 0.02)
+	CombatSFX.play(self, &"attack_heavy_swing", 0.85, -3.5, 0.02)
 
 func open_space_rift(start_pos: Vector3, end_pos: Vector3, forward: Vector3) -> void:
 	if DisplayServer.get_name() == "headless" or not is_instance_valid(vfx_root) or rift_opened:
@@ -337,7 +338,7 @@ func trigger_sheathe_click() -> void:
 	if DisplayServer.get_name() == "headless" or sheathe_clicked:
 		return
 	sheathe_clicked = true
-	play_sfx(2.28, -2.0)
+	CombatSFX.play(self, &"ult_moon_sheathe", 1.00, -1.0, 0.015)
 	if is_instance_valid(vfx_root) and is_instance_valid(weapon):
 		var guard_pos := weapon.to_global(Vector3(0.0, 0.16, 0.0))
 		# Iconic razor-sharp pure silver-white 4-point anime sword-sheathe star glint!
@@ -394,9 +395,8 @@ func trigger_dimensional_shatter() -> void:
 		spawn_ring(Vector3(mid.x, rift_start.y + 0.12, mid.z), Vector3.UP,
 			ASH_GREY, STEEL_SILVER, 26.0, 0.72)
 
-	# Layered sub-bass dimensional collapse boom + crystalline mirror-glass shatter!
-	play_sfx(0.40, 0.0)
-	play_sfx(1.92, -1.8)
+	# Eastern resonant bronze gong + obsidian glass shatter + dimensional boom!
+	CombatSFX.play(self, &"ult_moon_shatter", 1.00, 0.5, 0.015)
 
 func step_effects(elapsed: float, delta: float, caster_pos: Vector3) -> void:
 	if not active_cast or DisplayServer.get_name() == "headless":
@@ -413,7 +413,7 @@ func step_effects(elapsed: float, delta: float, caster_pos: Vector3) -> void:
 			var gp := weapon.to_global(Vector3(0.0, 0.16, 0.0))
 			CombatVFX.spawn_slash_mark(vfx_root, gp, cast_dir, Vector3.RIGHT,
 				SILVER_CORE, STEEL_SILVER, 0.88, 0.18)
-			play_sfx(2.05, -5.0)
+			CombatSFX.play(self, &"ult_moon_sheathe", 1.12, -4.0, 0.015)
 
 	# 2. Giant Silver Sickle Crescent Moon crowning the midnight sky
 	if is_instance_valid(moon_quad) and moon_mat != null:

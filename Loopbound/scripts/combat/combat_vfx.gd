@@ -58,8 +58,13 @@ static func prebake_actor_ghost_meshes(actor_visual: Node3D, weapon: Node3D = nu
 		if not src.visible or src.mesh == null or src.mesh is QuadMesh:
 			continue
 		var is_wpn := (is_instance_valid(weapon) and weapon.is_ancestor_of(src))
-		if not is_wpn and src.get_parent() != null and src.get_parent().name == "StraightSword":
-			is_wpn = true
+		if not is_wpn:
+			var p := src.get_parent()
+			while p != null and p != actor_visual:
+				if p.name == "RightHandWeaponSocket" or p.name == "StraightSword":
+					is_wpn = true
+					break
+				p = p.get_parent()
 		var local_xform := inv_root * src.global_transform
 		if is_wpn:
 			for s in src.mesh.get_surface_count():

@@ -327,7 +327,7 @@ func start_cast(origin: Vector3, target_point: Vector3, forward: Vector3) -> voi
 	motes.global_position = origin + Vector3.UP * 0.9
 
 	setup_held_sword_aura()
-	play_sfx(0.58, -5.0)
+	CombatSFX.play(self, &"ult_moon_sheathe", 0.94, -6.0, 0.02)
 
 func build_dragon_assembly() -> void:
 	dragon_root = Node3D.new()
@@ -494,9 +494,9 @@ func trigger_impact_slam() -> void:
 	vfx_root.add_child(impact_light)
 	impact_light.global_position = impact_pos + Vector3.UP * 4.2
 
-	# Layered thunderous dragon impact boom + metallic jade resonance!
-	play_sfx(0.36, 0.5)
-	play_sfx(1.48, -2.2)
+	# Layered thunderous dragon roar + heavy earth-shattering slam!
+	CombatSFX.play(self, &"ult_dragon_roar_thunder", 0.88, 0.5, 0.02)
+	CombatSFX.play(self, &"attack_hit_heavy", 0.78, -2.0, 0.02)
 
 func trigger_aftershock_pulse(wave_idx: int) -> void:
 	if DisplayServer.get_name() == "headless" or not is_instance_valid(vfx_root):
@@ -504,7 +504,7 @@ func trigger_aftershock_pulse(wave_idx: int) -> void:
 	var r_size := 21.0 if wave_idx == 1 else 26.5
 	var c_ring := GOLD_COL if wave_idx == 1 else JADE_COL
 	spawn_ring(impact_pos + Vector3.UP * 0.14, Vector3.UP, c_ring, CLOUD_WHITE, r_size, 0.48)
-	play_sfx(0.52 + float(wave_idx) * 0.12, -2.5)
+	CombatSFX.play(self, &"attack_hit_heavy", 0.68 + float(wave_idx) * 0.08, -5.0, 0.02)
 
 func step_effects(elapsed: float, delta: float, caster_pos: Vector3) -> void:
 	if not active_cast or DisplayServer.get_name() == "headless":
@@ -555,15 +555,15 @@ func step_effects(elapsed: float, delta: float, caster_pos: Vector3) -> void:
 				ascent_ring_1_fired = true
 				spawn_cloud_ring(cast_origin + Vector3.UP * 1.2, Vector3.UP,
 					Vector3(0.75, 0.65, 0.75), Vector3(2.85, 1.10, 2.85), 0.95, 1.4)
-				play_sfx(0.86, -2.0)
+				CombatSFX.play(self, &"ult_dragon_roar_thunder", 1.04, -1.0, 0.02)
 			if not ascent_ring_2_fired and elapsed >= 1.52:
 				ascent_ring_2_fired = true
 				spawn_cloud_ring(h_pos, h_fwd, Vector3(0.55, 0.55, 0.55), Vector3(2.35, 1.0, 2.35), 0.85, -1.8)
-				play_sfx(1.05, -3.5)
+				CombatSFX.play(self, &"dodge_qinggong", 0.86, -3.5, 0.03)
 			if not dive_ring_fired and elapsed >= APEX_ROAR_END + 0.05:
 				dive_ring_fired = true
 				spawn_cloud_ring(h_pos, h_fwd, Vector3(0.70, 0.60, 0.70), Vector3(3.1, 1.15, 3.1), 0.78, 2.2)
-				play_sfx(1.32, -1.5)
+				CombatSFX.play(self, &"dodge_qinggong", 1.08, -2.5, 0.03)
 
 			# Meteor dive energy vortex cone wrapping head during Act 3 plunge!
 			if is_instance_valid(dive_cone_node) and dive_cone_mat != null:

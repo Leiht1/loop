@@ -40,7 +40,14 @@ func _ready() -> void:
 	corridor_query.shape = corridor_shape
 	corridor_query.collision_mask = 4
 
+func create_default_cancel_profile() -> Resource:
+	return CancelProfile.create(2.85, 2.95, 3.00, 2.85, false, Vector2(FLASH_START, SHATTER_TIME + 0.07))
+
+func get_hitstop_remaining() -> float:
+	return impact_hold_remaining
+
 func install(owner_combat: Node, clips: AnimationPlayer) -> void:
+	is_ultimate = true
 	ensure_input_action()
 	var clip := build_clip(owner_combat.skeleton)
 	install_skill(owner_combat, clips, clip, ACTION, "frost_sword_rain", Vector2(0.08, 0.24),
@@ -177,14 +184,18 @@ func step(delta: float) -> void:
 		effects.end_cast_effects()
 		end_cast(true)
 
-func cancel() -> void:
+func cancel(preserve_momentum := false, fadeout_time := 0.10) -> void:
 	if not active:
 		return
-	body.velocity = Vector3.ZERO
+	impact_hold_remaining = 0.0
+	if preserve_momentum:
+		body.velocity.y = 0.0
+	else:
+		body.velocity = Vector3.ZERO
 	if is_instance_valid(body.camera_rig) and body.camera_rig.has_method("clear_cinematic_framing"):
 		body.camera_rig.clear_cinematic_framing()
 	effects.end_cast_effects()
-	end_cast(false)
+	end_cast(true, fadeout_time)
 
 func scan_flash_cut_hits() -> void:
 	var world := body.get_world_3d()
@@ -210,6 +221,7 @@ func scan_flash_cut_hits() -> void:
 		if t_node.has_method("apply_hit_reaction"):
 			t_node.apply_hit_reaction(direction, 0.0, 0.035, MOON_TINT)
 		effects.mark_cut_target(t_node)
+		report_skill_hit(t_node, cut_damage)
 		hit.emit(cast_id, Engine.get_physics_frames(), elapsed, t_node, t_node.global_position + Vector3.UP * 1.15)
 		if impact_hold_remaining <= 0.0:
 			impact_hold_remaining = 0.034
@@ -241,6 +253,7 @@ func apply_dimensional_shatter_damage() -> bool:
 			var out_dir := Vector3(v.global_position.x - mid.x, 0.0, v.global_position.z - mid.z)
 			var push := out_dir.normalized() if out_dir.length_squared() > 0.04 else direction
 			v.apply_hit_reaction(push, shatter_knockback, 0.11, MOON_TINT)
+		report_skill_hit(v, shatter_damage)
 		hit.emit(cast_id, Engine.get_physics_frames(), elapsed, v, v.global_position + Vector3.UP * 1.2)
 	return not victims.is_empty()
 

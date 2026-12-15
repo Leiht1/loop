@@ -30,14 +30,10 @@ func _ready() -> void:
 	add_child(visual)
 	visual.top_level = true
 	visual.global_transform = Transform3D.IDENTITY
-	add_child(sound)
-	sound.stream = load("res://assets/animations/sword_hit.wav")
-	sound.volume_db = -12
 	weapon.hit_confirmed.connect(on_hit)
 
 func _exit_tree() -> void:
-	sound.stop()
-	sound.stream = null
+	pass
 
 func on_hit(hit_position: Vector3) -> void:
 	if DisplayServer.get_name() == "headless":
@@ -45,13 +41,11 @@ func on_hit(hit_position: Vector3) -> void:
 	var is_skill := weapon.attack_owner != null
 	var stage := clampi(weapon.combo_index, 0, 4)
 	if is_skill:
-		sound.pitch_scale = 0.78
-		sound.volume_db = -5.0
+		CombatSFX.play(self, &"attack_hit_heavy", 0.94, -3.0, 0.04)
+	elif stage <= 2:
+		CombatSFX.play(self, &"attack_hit_light", [1.06, 1.00, 0.94][stage], [-6.5, -5.8, -5.0][stage], 0.035)
 	else:
-		# Escalating steel weight: light crisp hits 1-3 -> deep heavy Hit 4 -> thunderous finisher Hit 5!
-		sound.pitch_scale = [1.08, 1.02, 0.95, 0.80, 0.64][stage]
-		sound.volume_db = [-11.5, -10.5, -9.5, -6.5, -3.5][stage]
-	sound.play()
+		CombatSFX.play(self, &"attack_hit_heavy", [1.00, 0.86][stage - 3], [-3.2, -1.2][stage - 3], 0.03)
 	if is_skill:
 		return
 	var parent := get_tree().current_scene if get_tree().current_scene != null else get_tree().root
@@ -148,30 +142,40 @@ func _process(delta: float) -> void:
 			ribbon.clear_surfaces()
 		return
 
+	var is_long_blade: bool = weapon.weapon_data != null and (weapon.weapon_data.weapon_id == &"long_blade" or weapon.weapon_data.weapon_id == &"zanbato")
 	var stage := clampi(weapon.combo_index, 0, 4)
 	var max_life: float = [0.115, 0.125, 0.155, 0.185, 0.235][stage]
 	var boost: float = [0.0, 0.05, 0.45, 0.95, 1.45][stage]
-	ribbon_mat.set_shader_parameter("stage_boost", boost)
-	if stage == 4:
-		ribbon_mat.set_shader_parameter("core_color", Color(1.0, 0.96, 0.80))
-		ribbon_mat.set_shader_parameter("edge_color", Color(1.0, 0.72, 0.22))
-		ribbon_mat.set_shader_parameter("emission_strength", 2.85)
-		ribbon_mat.set_shader_parameter("opacity_scale", 0.94)
-	elif stage == 3:
-		ribbon_mat.set_shader_parameter("core_color", Color(0.92, 0.98, 1.0))
-		ribbon_mat.set_shader_parameter("edge_color", Color(0.28, 0.82, 1.0))
-		ribbon_mat.set_shader_parameter("emission_strength", 2.45)
-		ribbon_mat.set_shader_parameter("opacity_scale", 0.88)
-	elif stage == 2:
-		ribbon_mat.set_shader_parameter("core_color", Color(0.94, 0.98, 1.0))
-		ribbon_mat.set_shader_parameter("edge_color", Color(0.42, 0.84, 1.0))
-		ribbon_mat.set_shader_parameter("emission_strength", 2.15)
-		ribbon_mat.set_shader_parameter("opacity_scale", 0.82)
+	if is_long_blade:
+		max_life = [0.16, 0.19, 0.24][clampi(stage, 0, 2)]
+		boost = [0.35, 0.75, 1.25][clampi(stage, 0, 2)]
+		ribbon_mat.set_shader_parameter("stage_boost", boost)
+		ribbon_mat.set_shader_parameter("core_color", Color(0.96, 0.98, 1.0))
+		ribbon_mat.set_shader_parameter("edge_color", Color(0.76, 0.82, 0.90))
+		ribbon_mat.set_shader_parameter("emission_strength", 2.15 + clampi(stage, 0, 2) * 0.35)
+		ribbon_mat.set_shader_parameter("opacity_scale", 0.86)
 	else:
-		ribbon_mat.set_shader_parameter("core_color", Color(0.95, 0.98, 1.0))
-		ribbon_mat.set_shader_parameter("edge_color", Color(0.58, 0.85, 0.98))
-		ribbon_mat.set_shader_parameter("emission_strength", 1.80)
-		ribbon_mat.set_shader_parameter("opacity_scale", 0.70)
+		ribbon_mat.set_shader_parameter("stage_boost", boost)
+		if stage == 4:
+			ribbon_mat.set_shader_parameter("core_color", Color(1.0, 0.96, 0.80))
+			ribbon_mat.set_shader_parameter("edge_color", Color(1.0, 0.72, 0.22))
+			ribbon_mat.set_shader_parameter("emission_strength", 2.85)
+			ribbon_mat.set_shader_parameter("opacity_scale", 0.94)
+		elif stage == 3:
+			ribbon_mat.set_shader_parameter("core_color", Color(0.92, 0.98, 1.0))
+			ribbon_mat.set_shader_parameter("edge_color", Color(0.28, 0.82, 1.0))
+			ribbon_mat.set_shader_parameter("emission_strength", 2.45)
+			ribbon_mat.set_shader_parameter("opacity_scale", 0.88)
+		elif stage == 2:
+			ribbon_mat.set_shader_parameter("core_color", Color(0.94, 0.98, 1.0))
+			ribbon_mat.set_shader_parameter("edge_color", Color(0.42, 0.84, 1.0))
+			ribbon_mat.set_shader_parameter("emission_strength", 2.15)
+			ribbon_mat.set_shader_parameter("opacity_scale", 0.82)
+		else:
+			ribbon_mat.set_shader_parameter("core_color", Color(0.95, 0.98, 1.0))
+			ribbon_mat.set_shader_parameter("edge_color", Color(0.58, 0.85, 0.98))
+			ribbon_mat.set_shader_parameter("emission_strength", 1.80)
+			ribbon_mat.set_shader_parameter("opacity_scale", 0.70)
 
 	for sample in samples:
 		sample[2] -= delta
@@ -179,12 +183,13 @@ func _process(delta: float) -> void:
 		samples.pop_front()
 
 	# Also paint the fiery spinning blade trail during Hit 5's double 360-degree spin!
-	var draw_trail: bool = weapon.active or (stage == 4 and float(weapon.elapsed) >= 1.92 and float(weapon.elapsed) <= 2.88)
+	var draw_trail: bool = weapon.active or (not is_long_blade and stage == 4 and float(weapon.elapsed) >= 1.92 and float(weapon.elapsed) <= 2.88)
 	if draw_trail:
 		var blade := weapon.get_global_transform_interpolated()
 		var inner := blade * Vector3(0.0, 0.20, 0.0)
 		var outer_ext: float = [0.0, 0.02, 0.11, 0.20, 0.30][stage]
-		var outer := blade * Vector3(0.0, 1.04 + outer_ext, 0.0)
+		var tip_y: float = maxf(1.04, float(weapon.blade_length) + 0.18) + outer_ext
+		var outer := blade * Vector3(0.0, tip_y, 0.0)
 		if has_prev_sample:
 			var tip_delta := outer - prev_tip
 			if tip_delta.length_squared() > 0.0001:

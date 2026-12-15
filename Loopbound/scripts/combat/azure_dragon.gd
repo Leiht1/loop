@@ -40,7 +40,14 @@ func _ready() -> void:
 	aoe_query.shape = aoe_shape
 	aoe_query.collision_mask = 4
 
+func create_default_cancel_profile() -> Resource:
+	return CancelProfile.create(3.30, 3.35, 3.38, 3.30, false, Vector2(SUMMON_END, AFTERSHOCK_2_TIME + 0.03))
+
+func get_hitstop_remaining() -> float:
+	return impact_hold_remaining
+
 func install(owner_combat: Node, clips: AnimationPlayer) -> void:
+	is_ultimate = true
 	ensure_input_action()
 	var clip := build_clip(owner_combat.skeleton)
 	install_skill(owner_combat, clips, clip, ACTION, "moon_cleave", Vector2(0.08, 0.24),
@@ -238,17 +245,21 @@ func step(delta: float) -> void:
 		effects.end_cast_effects()
 		end_cast(true)
 
-func cancel() -> void:
+func cancel(preserve_momentum := false, fadeout_time := 0.10) -> void:
 	if not active:
 		return
-	body.velocity = Vector3.ZERO
+	impact_hold_remaining = 0.0
+	if preserve_momentum:
+		body.velocity.y = 0.0
+	else:
+		body.velocity = Vector3.ZERO
 	body.collision_layer = saved_collision_layer
 	if not body.is_on_floor():
 		body.global_position = Vector3(body.global_position.x, impact_point.y, body.global_position.z)
 	if is_instance_valid(body.camera_rig) and body.camera_rig.has_method("clear_cinematic_framing"):
 		body.camera_rig.clear_cinematic_framing()
 	effects.end_cast_effects()
-	end_cast(false)
+	end_cast(true, fadeout_time)
 
 func apply_dragon_aoe(radius: float, dmg: float, stag: float, kb: float, hit_freeze: float) -> bool:
 	var world := body.get_world_3d()
@@ -274,6 +285,7 @@ func apply_dragon_aoe(radius: float, dmg: float, stag: float, kb: float, hit_fre
 			var out_v := Vector3(t_node.global_position.x - impact_point.x, 0.0, t_node.global_position.z - impact_point.z)
 			var push := out_v.normalized() if out_v.length_squared() > 0.04 else direction
 			t_node.apply_hit_reaction(push, kb, hit_freeze, DRAGON_TINT)
+		report_skill_hit(t_node, dmg)
 		hit.emit(cast_id, Engine.get_physics_frames(), elapsed, t_node, t_node.global_position + Vector3.UP * 1.2)
 		hit_any = true
 	return hit_any

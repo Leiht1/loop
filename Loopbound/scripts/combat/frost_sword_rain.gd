@@ -44,7 +44,14 @@ func _ready() -> void:
 	aoe_query.shape = aoe_shape
 	aoe_query.collision_mask = 4
 
+func create_default_cancel_profile() -> Resource:
+	return CancelProfile.create(3.96, 4.00, 4.02, 4.00, false, Vector2(0.0, LAND_TIME))
+
+func get_hitstop_remaining() -> float:
+	return impact_hold_remaining
+
 func install(owner_combat: Node, clips: AnimationPlayer) -> void:
+	is_ultimate = true
 	ensure_input_action()
 	var clip := build_clip(owner_combat.skeleton)
 	install_skill(owner_combat, clips, clip, ACTION, "energy_thrust", Vector2(0.08, 0.22),
@@ -191,12 +198,16 @@ func step(delta: float) -> void:
 		effects.end_domain()
 		end_cast(true)
 
-func cancel() -> void:
+func cancel(preserve_momentum := false, fadeout_time := 0.10) -> void:
 	if not active:
 		return
-	body.velocity = Vector3.ZERO
+	impact_hold_remaining = 0.0
+	if preserve_momentum:
+		body.velocity.y = 0.0
+	else:
+		body.velocity = Vector3.ZERO
 	effects.end_domain()
-	end_cast(false)
+	end_cast(true, fadeout_time)
 
 func apply_domain_damage(amount: float, stag: float, kb: float, hitstop: float,
 		rain_shake: float, _unused: float) -> bool:
@@ -227,6 +238,7 @@ func apply_domain_damage(amount: float, stag: float, kb: float, hitstop: float,
 			t_node.apply_hit_reaction(push_dir, kb, hitstop, FROST_TINT)
 		var hit_point := t_node.global_position + Vector3.UP * 1.15
 		effects.impact(hit_point, direction, Vector3.DOWN)
+		report_skill_hit(t_node, amount)
 		hit.emit(cast_id, Engine.get_physics_frames(), elapsed, t_node, hit_point)
 		hit_any = true
 	if hit_any and rain_shake > 0.0 and DisplayServer.get_name() != "headless" and is_instance_valid(body.camera_rig):

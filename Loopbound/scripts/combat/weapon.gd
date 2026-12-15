@@ -1,6 +1,7 @@
 extends Node3D
 signal hit_confirmed(position: Vector3)
 signal target_hit(target: Node3D, position: Vector3)
+signal hit_dealt(target: Node3D, position: Vector3, dealt_damage: float)
 var damage_scale := 1.0
 var hit_stagger := 0.0
 var hit_knockback := 0.0
@@ -13,6 +14,12 @@ signal attack_event(phase: String, attack_id: int)
 @export var damage := 25.0
 var hit_window := Vector2.ZERO
 @export var hit_radius := 0.12
+@export var blade_length := 0.8
+@export var hit_center_y := 0.58
+var weapon_data: WeaponData
+var model_node: Node3D
+var collider_node: CollisionShape3D
+var last_hit_damage := 0.0
 var elapsed := 0.0
 var hit_clock := 0.0
 var attacking := false
@@ -24,10 +31,55 @@ var query_shape := CapsuleShape3D.new()
 var query := PhysicsShapeQueryParameters3D.new()
 
 func _ready() -> void:
-	query_shape.radius = hit_radius
-	query_shape.height = 0.8 + hit_radius * 2.0
-	query.shape = query_shape
+	_rebuild_query_shape()
 	query.collision_mask = 4
+
+func _rebuild_query_shape() -> void:
+	query_shape = CapsuleShape3D.new()
+	query_shape.radius = hit_radius
+	query_shape.height = maxf(blade_length, hit_radius * 2.0) + hit_radius * 2.0
+	query.shape = query_shape
+
+func apply_weapon_data(data: WeaponData) -> Node3D:
+	finish()
+	weapon_data = data
+	collider_node = null
+	if is_instance_valid(model_node):
+		if model_node.get_parent() == self:
+			remove_child(model_node)
+		model_node.queue_free()
+	model_node = null
+
+	if data == null:
+		return null
+
+	damage = data.base_damage
+	hit_radius = data.hit_radius
+	blade_length = data.blade_length
+	hit_center_y = data.hit_center_y
+
+	if data.weapon_scene != null:
+		var inst := data.weapon_scene.instantiate()
+		if inst is Node3D:
+			model_node = inst as Node3D
+			model_node.scale = data.model_scale
+			add_child(model_node)
+			var shapes := model_node.find_children("*", "CollisionShape3D", true, false)
+			if not shapes.is_empty() and shapes[0] is CollisionShape3D:
+				collider_node = shapes[0] as CollisionShape3D
+				if collider_node.shape is CapsuleShape3D:
+					var cap := collider_node.shape as CapsuleShape3D
+					hit_radius = cap.radius
+					blade_length = maxf(0.1, cap.height - cap.radius * 2.0)
+				elif collider_node.shape is BoxShape3D:
+					var box := collider_node.shape as BoxShape3D
+					hit_radius = maxf(box.size.x, box.size.z) * 0.5
+					blade_length = box.size.y
+		elif inst != null:
+			inst.queue_free()
+
+	_rebuild_query_shape()
+	return model_node
 
 func begin(stage: int, window: Vector2, start_time := 0.0, multiplier := 1.0, source: CharacterBody3D = null,
 		stagger := 0.0, knockback := 0.0, hitstop := 0.0, tint := Color(1.0, 0.92, 0.72)) -> void:
@@ -76,7 +128,7 @@ func sample_pose(delta: float, strike_pose: Transform3D, hit_delta := -1.0) -> v
 		for step in range(steps + 1):
 			var sampled := previous_transform.interpolate_with(strike_pose, float(step) / steps)
 			query.transform = sampled
-			query.transform.origin = sampled * Vector3(0, 0.58, 0)
+			query.transform.origin = sampled * Vector3(0, hit_center_y, 0)
 			for result in get_world_3d().direct_space_state.intersect_shape(query):
 				var target: Object = result.collider
 				if target.has_method("receive_hit") and hit_clock >= hit_targets.get(target.get_instance_id(), -INF):
@@ -88,7 +140,9 @@ func sample_pose(delta: float, strike_pose: Transform3D, hit_delta := -1.0) -> v
 						if not get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
 							continue
 					hit_targets[target.get_instance_id()] = hit_clock + target_hit_interval if target_hit_interval > 0.0 else INF
-					target.receive_hit(damage * damage_scale)
+					var dealt := damage * damage_scale
+					last_hit_damage = dealt
+					target.receive_hit(dealt)
 					if hit_stagger > 0.0 and target.has_method("apply_stagger"):
 						target.apply_stagger(hit_stagger)
 					if target.has_method("apply_hit_reaction") and (hit_knockback > 0.0 or hit_hitstop > 0.0):
@@ -100,4 +154,5 @@ func sample_pose(delta: float, strike_pose: Transform3D, hit_delta := -1.0) -> v
 						target.apply_hit_reaction(impulse_dir.normalized(), hit_knockback, hit_hitstop, hit_tint)
 					hit_confirmed.emit(point)
 					target_hit.emit(target, point)
+					hit_dealt.emit(target, point, dealt)
 	previous_transform = strike_pose

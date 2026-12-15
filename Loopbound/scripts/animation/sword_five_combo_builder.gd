@@ -1,5 +1,7 @@
 extends RefCounted
 
+const CancelProfile = preload("res://scripts/combat/action_cancel_profile.gd")
+
 # 100% Motion-Captured 5-Hit Normal Sword Combo built directly from Sword_Combo.tres:
 # - Stage 0 (0.00..0.42s): Light 1 — original Sword_Combo [0.00..0.42s] (untouched)
 # - Stage 1 (0.42..0.76s): Light 2 — original Sword_Combo [0.42..0.76s] (untouched)
@@ -20,6 +22,21 @@ const TOTAL_LENGTH := 3.44
 # Exact 360.0-degree Hip-yaw matched mocap spin bounds in Sword_Combo.tres (yaw=+128 deg at both ends!)
 const SRC_SPIN_A := 0.967
 const SRC_SPIN_B := 1.307
+
+## 为直剑 5 段普攻构建统一的动作取消配置（单位：各段自身已播放秒数）：
+## - Stage 0 (0.00..0.42s, 长 0.42s, 命中 0.22..0.36s): 轻快起手，出伤中后期开放技能/移动软取消
+## - Stage 1 (0.42..0.76s, 长 0.34s, 命中 0.06..0.24s): 疾速二连，0.14s 可闪避，0.26s 可移动取消
+## - Stage 2 (0.76..1.18s, 长 0.42s, 命中 0.16..0.36s): 斜劈三段，0.35s 开放移动软取消
+## - Stage 3 (1.18..1.72s, 长 0.54s, 命中 0.12..0.38s): 重斩四段，0.38s 接技、0.40s 移动取消
+## - Stage 4 (1.72..3.44s, 长 1.72s, 命中 0.76..1.12s): 双旋终结，1.24s（收招起点，最后 ~28%）即可 WASD 软取消
+static func build_cancel_profiles() -> Array[Resource]:
+	return [
+		CancelProfile.create(0.18, 0.32, 0.38, 0.35, false, Vector2.ZERO),
+		CancelProfile.create(0.14, 0.24, 0.30, 0.26, false, Vector2.ZERO),
+		CancelProfile.create(0.18, 0.34, 0.38, 0.35, false, Vector2.ZERO),
+		CancelProfile.create(0.20, 0.38, 0.46, 0.40, false, Vector2.ZERO),
+		CancelProfile.create(0.22, 1.12, INF, 1.24, false, Vector2.ZERO),
+	]
 
 static func build_clip(base_combo: Animation, idle_clip: Animation, skeleton: Skeleton3D) -> Animation:
 	var clip := Animation.new()

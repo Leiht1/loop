@@ -236,7 +236,7 @@ func start_cast(origin: Vector3, center: Vector3, forward: Vector3, visual_node:
 	spawn_crimson_petals(arena_center + Vector3.UP * 2.2, 85, false)
 
 	setup_held_sword_aura()
-	play_sfx(0.68, -4.5)
+	CombatSFX.play(self, &"dodge_qinggong", 1.06, -4.5, 0.03)
 
 func spawn_six_phantom_clones() -> void:
 	if DisplayServer.get_name() == "headless" or clones_spawned or not is_instance_valid(vfx_root) or not is_instance_valid(actor_visual):
@@ -321,7 +321,7 @@ func spawn_six_phantom_clones() -> void:
 			pil.scale = Vector3(0.55, 0.82, 0.55)
 			vertex_pillars.append(pil)
 
-	play_sfx(1.52, -3.0)
+	CombatSFX.play(self, &"ult_phantom_slash", 1.04, -3.5, 0.03)
 
 func trigger_phantom_strike(strike_idx: int) -> void:
 	if DisplayServer.get_name() == "headless" or not is_instance_valid(vfx_root) or clone_nodes.size() < 6:
@@ -409,7 +409,7 @@ func trigger_phantom_strike(strike_idx: int) -> void:
 				dir_n, (right_n * cos(deg_to_rad(-tilt_deg)) + Vector3.UP * sin(deg_to_rad(-tilt_deg))).normalized(),
 				GOLD_COL, CRIMSON_COL, 1.85, 0.26)
 
-	play_sfx(1.38 + float(strike_idx) * 0.08, -2.8)
+	CombatSFX.play(self, &"ult_phantom_slash", 0.96 + float(strike_idx) * 0.04, -2.2, 0.04)
 
 func spawn_crimson_arc(pos: Vector3, yaw: float, roll_rad: float, s0: Vector3, s1: Vector3, dur: float, energy: float) -> void:
 	if slash_arc_mesh == null or not is_instance_valid(vfx_root):
@@ -536,7 +536,7 @@ func trigger_clones_converge(target_center: Vector3) -> void:
 			GOLD_COL, CRIMSON_COL, 2.4, 0.36)
 		CombatVFX.spawn_slash_mark(vfx_root, target_center, cast_dir, Vector3.UP,
 			HOT_WHITE, CRIMSON_COL, 1.9, 0.34)
-	play_sfx(0.82, -2.5)
+	CombatSFX.play(self, &"ult_moon_sheathe", 1.08, -3.5, 0.02)
 
 func trigger_crimson_finale() -> void:
 	if DisplayServer.get_name() == "headless":
@@ -585,9 +585,9 @@ func trigger_crimson_finale() -> void:
 		# 5. 190 True-3D Fluttering & Spiralling Crimson Maple/Blossom Petals (zero dead-petal updates!)
 		spawn_crimson_petals(arena_center + Vector3.UP * 1.4, 190, true)
 
-	# Heavy resonant crimson sword-saint finisher boom + sharp metallic ring!
-	play_sfx(0.40, 0.4)
-	play_sfx(2.10, -2.0)
+	# Heavy resonant crimson sword-saint finisher cleave + impact boom!
+	CombatSFX.play(self, &"attack_heavy_swing", 0.78, -1.0, 0.02)
+	CombatSFX.play(self, &"ult_moon_shatter", 1.06, 0.0, 0.02)
 
 func step_effects(elapsed: float, delta: float, caster_pos: Vector3) -> void:
 	if not active_cast or DisplayServer.get_name() == "headless":

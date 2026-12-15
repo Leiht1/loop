@@ -16,8 +16,12 @@ const DODGE_TURN_START := 0.54
 const DODGE_AFTERIMAGE_INTERVAL := 0.062
 const DODGE_GHOST_BODY := Color(0.28, 0.66, 0.90)
 const DODGE_GHOST_RIM := Color(0.90, 0.98, 1.0)
+const MOVE_CANCEL_BLEND_DURATION := 0.14
+const MOVE_CANCEL_INERTIA_RATE := 16.0
 var dodge_elapsed := 0.0
 var dodging := false
+var move_cancel_blend_remaining := 0.0
+var last_move_cancel_entry_speed := 0.0
 var dodge_direction := Vector3.ZERO
 var dodge_facing_before_roll := 0.0
 var dodge_roll_yaw := 0.0
@@ -51,6 +55,15 @@ func update_body_lean(target_pitch: float, target_roll: float, delta: float, rat
 	socket.rotation.x = visual_lean_pitch
 	socket.rotation.z = visual_lean_roll
 
+func on_move_cancel_from_combat(direction: Vector3) -> void:
+	# 惯性继承：切回移动时不强制清零水平速度，由后续帧平滑过渡至目标行走/奔跑速度
+	last_move_cancel_entry_speed = Vector2(velocity.x, velocity.z).length()
+	move_cancel_blend_remaining = MOVE_CANCEL_BLEND_DURATION
+	if animation_driver != null and animation_driver.has_method("prime_locomotion_blend"):
+		var target_speed := movement_speed() * direction.length()
+		var local_motion := direction.rotated(Vector3.UP, -visual.rotation.y) * target_speed
+		animation_driver.prime_locomotion_blend(locomotion_blend(local_motion), target_speed)
+
 func _physics_process(delta: float) -> void:
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
 	animation_driver.fast_strafe = false
@@ -60,49 +73,47 @@ func _physics_process(delta: float) -> void:
 		movement_yaw = dodge_facing_before_roll if dodging else visual.rotation.y
 	var direction := Vector3(input.x, 0, input.y).rotated(Vector3.UP, movement_yaw)
 	var sprinting := Input.is_action_pressed("sprint") and direction.length_squared() > 0.01
+	var skill_combat := get_node_or_null("Combat")
+	if skill_combat != null:
+		skill_combat.poll_and_arbitrate(direction)
+	elif Input.is_action_just_pressed("dodge") and not dodging and is_on_floor():
+		start_dodge(direction)
 	if not free_look:
 		update_facing(delta, direction, sprinting)
-	var skill_combat := get_node_or_null("Combat")
-	if skill_combat != null and skill_combat.dash_slash.active:
+	if dodging:
+		move_cancel_blend_remaining = 0.0
+		update_dodge(delta, direction)
+		prev_visual_yaw = visual.rotation.y
+		return
+	if skill_combat != null:
+		var active_skill: Node = skill_combat.get_active_skill()
+		if active_skill != null and "controls_motion" in active_skill and bool(active_skill.controls_motion):
+			move_cancel_blend_remaining = 0.0
+			update_body_lean(0.0, 0.0, delta, 20.0)
+			var freeze_anim: bool = "freeze_locomotion_anim" in active_skill and bool(active_skill.freeze_locomotion_anim)
+			animation_driver.update_motion(0.0 if freeze_anim else direction.length() * movement_speed(), delta)
+			prev_visual_yaw = visual.rotation.y
+			return
+	if skill_combat != null and skill_combat.dash_slash != null and skill_combat.dash_slash.active:
+		move_cancel_blend_remaining = 0.0
 		update_body_lean(0.0, 0.0, delta, 20.0)
 		animation_driver.update_motion(direction.length() * movement_speed(), delta)
 		prev_visual_yaw = visual.rotation.y
 		return
-	if Input.is_action_just_pressed("dodge") and not dodging and is_on_floor():
-		if combat_locked():
-			var combat := get_node("Combat")
-			var cancel_time: float = combat.spin_slash.DODGE_CANCEL_TIME if combat.spin_slash.active else combat.dodge_cancel_time
-			var attack_time: float = combat.spin_slash.elapsed if combat.spin_slash.active else combat.weapon.elapsed - combat.swing_started_at
-			if combat.energy_thrust.active:
-				attack_time = combat.energy_thrust.elapsed
-			if combat.frost_sword_rain.active:
-				cancel_time = combat.frost_sword_rain.DODGE_CANCEL_TIME
-				attack_time = combat.frost_sword_rain.elapsed
-			if combat.moon_cleave.active:
-				cancel_time = combat.moon_cleave.DODGE_CANCEL_TIME
-				attack_time = combat.moon_cleave.elapsed
-			if combat.azure_dragon.active:
-				cancel_time = combat.azure_dragon.DODGE_CANCEL_TIME
-				attack_time = combat.azure_dragon.elapsed
-			if combat.phantom_blade_dance.active:
-				cancel_time = combat.phantom_blade_dance.DODGE_CANCEL_TIME
-				attack_time = combat.phantom_blade_dance.elapsed
-			if attack_time >= cancel_time:
-				start_dodge(direction)
-		else:
-			start_dodge(direction)
-	if skill_combat != null:
-		skill_combat.update_skill_input()
-	if dodging:
-		update_dodge(delta, direction)
-		prev_visual_yaw = visual.rotation.y
-		return
-	if skill_combat != null and (skill_combat.dash_slash.active or skill_combat.frost_sword_rain.active or skill_combat.moon_cleave.active or skill_combat.azure_dragon.active or skill_combat.phantom_blade_dance.active):
+	if skill_combat != null and (
+		(skill_combat.frost_sword_rain != null and skill_combat.frost_sword_rain.active)
+		or (skill_combat.moon_cleave != null and skill_combat.moon_cleave.active)
+		or (skill_combat.azure_dragon != null and skill_combat.azure_dragon.active)
+		or (skill_combat.phantom_blade_dance != null and skill_combat.phantom_blade_dance.active)
+	):
+		move_cancel_blend_remaining = 0.0
 		update_body_lean(0.0, 0.0, delta, 20.0)
-		animation_driver.update_motion(0.0 if (skill_combat.frost_sword_rain.active or skill_combat.moon_cleave.active) else direction.length() * movement_speed(), delta)
+		var freeze_loco: bool = (skill_combat.frost_sword_rain != null and skill_combat.frost_sword_rain.active) or (skill_combat.moon_cleave != null and skill_combat.moon_cleave.active)
+		animation_driver.update_motion(0.0 if freeze_loco else direction.length() * movement_speed(), delta)
 		prev_visual_yaw = visual.rotation.y
 		return
 	if combat_locked():
+		move_cancel_blend_remaining = 0.0
 		update_body_lean(0.0, 0.0, delta, 18.0)
 		var target_vx := 0.0
 		var target_vz := 0.0
@@ -123,9 +134,17 @@ func _physics_process(delta: float) -> void:
 		prev_visual_yaw = visual.rotation.y
 		return
 	var speed := movement_speed()
-	var rate := acceleration if direction.length_squared() > 0 else deceleration
-	velocity.x = move_toward(velocity.x, direction.x * speed, rate * delta)
-	velocity.z = move_toward(velocity.z, direction.z * speed, rate * delta)
+	var target_vx := direction.x * speed
+	var target_vz := direction.z * speed
+	if move_cancel_blend_remaining > 0.0:
+		move_cancel_blend_remaining = maxf(0.0, move_cancel_blend_remaining - delta)
+		var blend_k := 1.0 - exp(-MOVE_CANCEL_INERTIA_RATE * delta)
+		velocity.x = lerpf(velocity.x, target_vx, blend_k)
+		velocity.z = lerpf(velocity.z, target_vz, blend_k)
+	else:
+		var rate := acceleration if direction.length_squared() > 0 else deceleration
+		velocity.x = move_toward(velocity.x, target_vx, rate * delta)
+		velocity.z = move_toward(velocity.z, target_vz, rate * delta)
 	if not is_on_floor():
 		velocity.y -= 9.8 * delta
 	move_and_slide()
@@ -212,6 +231,7 @@ func start_dodge(direction: Vector3) -> void:
 	dodge_brake_ring_fired = false
 	dodging = true
 	animation_driver.play_dodge(dodge_style)
+	CombatSFX.play(self, &"dodge_qinggong", 1.0, -3.5, 0.04)
 	if DisplayServer.get_name() != "headless":
 		var parent := get_parent()
 		if parent != null:

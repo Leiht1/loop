@@ -85,6 +85,22 @@ phantom_blade_dance={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":86)]
 }
+weapon_slot_1={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":49)]
+}
+weapon_slot_2={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":50)]
+}
+weapon_slot_3={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":51)]
+}
+weapon_cycle={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":4194306)]
+}
 camera_look={
 "deadzone": 0.2,
 "events": []
