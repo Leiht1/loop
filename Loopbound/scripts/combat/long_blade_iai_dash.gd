@@ -86,7 +86,10 @@ func _scan_iai_horizontal_cleave() -> void:
 		if t_node.has_method("apply_hit_reaction"):
 			t_node.apply_hit_reaction(direction, knockback, IMPACT_HOLD, STEEL_TINT)
 		var hit_point := t_node.global_position + Vector3.UP * 1.05
-		effects.impact(hit_point, direction, direction.cross(Vector3.UP))
+		if effects != null and effects.has_method("spawn_iai_impact"):
+			effects.spawn_iai_impact(hit_point, direction, direction.cross(Vector3.UP))
+		else:
+			effects.impact(hit_point, direction, direction.cross(Vector3.UP))
 		if not impact_hold_used:
 			impact_hold_used = true
 			impact_hold_remaining = IMPACT_HOLD

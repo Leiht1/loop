@@ -98,8 +98,11 @@ func try_cast(facing: Vector3) -> bool:
 	sweep_fired = false
 	impact_hold_remaining = 0.0
 	body.velocity = Vector3.ZERO
-	if effects != null and effects.has_method("set_blade_trail"):
-		effects.set_blade_trail(false)
+	if effects != null:
+		if "element_type" in effects:
+			effects.element_type = element_type
+		if effects.has_method("set_blade_trail"):
+			effects.set_blade_trail(false)
 	CombatSFX.play(self, &"ult_moon_sheathe", 0.80, -4.0, 0.02)
 	effects.spawn_charge_gather(body.global_position, 4.4, 0.40)
 	if DisplayServer.get_name() != "headless" and body.get_parent() != null:
@@ -177,7 +180,7 @@ func step(delta: float) -> void:
 	body.move_and_slide()
 
 	if effects != null and effects.has_method("set_blade_trail"):
-		effects.set_blade_trail(elapsed >= TRAIL_START and elapsed <= TRAIL_END, 0.30, 2.95, WARM_STEEL)
+		effects.set_blade_trail(elapsed >= TRAIL_START and elapsed <= TRAIL_END, 0.36, 4.5, Color(0.78, 0.70, 0.52))
 
 	if not sweep_fired and elapsed >= SWEEP_HIT_TIME:
 		sweep_fired = true

@@ -17,23 +17,24 @@ const ACTION := "swallow_return"
 const SWORD_COMBO := preload("res://assets/animations/Sword_Combo.tres")
 const BACK_FALLBACK := preload("res://assets/animations/Library_Back.tres")
 const WuxiaDodgeBuilder = preload("res://scripts/animation/wuxia_dodge_builder.gd")
-const ZANBATO_FX := preload("res://scripts/combat/zanbato_skill_effects.gd")
+const STRAIGHT_SWORD_FX := preload("res://scripts/vfx/straight_sword_skill_effects.gd")
+const VFX := preload("res://scripts/vfx/vfx_factory.gd")
 
-const DURATION := 1.06
+const DURATION := 1.32
 const SLASH_SRC_START := 0.42
 const SLASH_SRC_END := 0.75
-const SLASH_HIT_TIME := 0.22
-const RETREAT_START := 0.32
-const RETREAT_END := 0.88
-const AFTERIMAGE_TIMES := [0.36, 0.52, 0.68]
-const TRAIL_START := 0.06
-const TRAIL_END := 0.38
+const SLASH_HIT_TIME := 0.28
+const RETREAT_START := 0.40
+const RETREAT_END := 1.10
+const AFTERIMAGE_TIMES := [0.45, 0.66, 0.88]
+const TRAIL_START := 0.08
+const TRAIL_END := 0.48
 
-## 剑印独立时间轴（从 0.22s 留下剑印开始计时）
-const MARK_CHARGE_END := 0.52 ## 0.22 + 0.52 = 0.74s：开始球形环绕切割
+## 剑印独立时间轴（从 0.28s 留下剑印开始计时）
+const MARK_CHARGE_END := 0.62 ## 0.28 + 0.62 = 0.90s：开始球形环绕切割
 const SPHERE_TICK_COUNT := 5
-const SPHERE_TICK_INTERVAL := 0.14 ## 5 段切割跨越 0.52..1.08s（技能时间 0.74..1.30s）
-const MARK_FINAL_BURST_AGE := 1.24 ## 0.22 + 1.24 = 1.46s：终结大爆炸
+const SPHERE_TICK_INTERVAL := 0.17 ## 5 段切割跨越 0.62..1.30s（技能时间 0.90..1.58s）
+const MARK_FINAL_BURST_AGE := 1.52 ## 0.28 + 1.52 = 1.80s：终结大爆炸
 
 const STEEL_CORE := Color(0.96, 0.99, 1.0)
 const STEEL_EDGE := Color(0.76, 0.89, 1.0)
@@ -58,6 +59,8 @@ var slash_fired := false
 var retreat_sfx_fired := false
 var afterimages_fired := 0
 var impact_hold_remaining := 0.0
+## 明确区分本技能自带的“轻功后闪位移阶段”与玩家系统的闪避（controller.dodging）
+var is_skill_retreat_phase: bool = false
 
 var slash_shape := BoxShape3D.new()
 var slash_query := PhysicsShapeQueryParameters3D.new()
@@ -67,8 +70,7 @@ var burst_query := PhysicsShapeQueryParameters3D.new()
 ## 独立于技能 active 状态的悬停剑印记录（提前取消技能仍完整执行球形环绕切割与终结大爆炸）
 var _pending_marks: Array[Dictionary] = []
 
-static var _cached_sword_blade_mesh: ArrayMesh
-static var _cached_sword_guard_mesh: ArrayMesh
+static var _cached_cross_x_mesh: ArrayMesh
 static var _cached_flare_mesh: ArrayMesh
 static var _cached_orbit_arc_mesh: ArrayMesh
 static var _cached_shard_mesh: ArrayMesh
@@ -78,7 +80,7 @@ func _ready() -> void:
 	controls_motion = true
 	freeze_locomotion_anim = true
 	element_type = &"none"
-	invulnerable_window = Vector2(0.30, 0.78)
+	invulnerable_window = Vector2(0.38, 0.98)
 	slash_shape.size = Vector3(2.7, 2.3, 2.9)
 	slash_query.shape = slash_shape
 	slash_query.collision_mask = 4
@@ -87,21 +89,32 @@ func _ready() -> void:
 	burst_query.collision_mask = 4
 
 func _exit_tree() -> void:
+	# 强化闪避移交分身接棒时仅短暂换父节点，严禁销毁已种下的悬停剑印与多段剑气
+	if has_meta("_transferring_to_clone") and bool(get_meta("_transferring_to_clone")):
+		return
 	for entry in _pending_marks:
 		var root_node: Node = entry.get("node", null)
 		if is_instance_valid(root_node):
 			root_node.queue_free()
 	_pending_marks.clear()
 
+
+func is_in_skill_retreat() -> bool:
+	return active and is_skill_retreat_phase
+
+
+func has_pending_world_effects() -> bool:
+	return not _pending_marks.is_empty()
+
 func create_default_cancel_profile() -> Resource:
-	# 后撤滑步落地阶段（0.76s 起）同步开放闪避、技能与 WASD 移动软取消（保留惯性不刹死）
-	return CancelProfile.create(0.76, 0.76, 0.78, 0.76, false, Vector2.ZERO)
+	# 后撤滑步落地阶段（0.95s 起）同步开放闪避、技能与 WASD 移动软取消（保留惯性不刹死）
+	return CancelProfile.create(0.95, 0.95, 0.98, 0.95, false, Vector2.ZERO)
 
 func get_hitstop_remaining() -> float:
 	return impact_hold_remaining
 
 static func _build_swallow_return_clip(slash_src: Animation, skeleton: Skeleton3D) -> Animation:
-	var back_dur := 0.72
+	var back_dur := 0.90
 	var back_src: Animation = WuxiaDodgeBuilder.build_clip(back_dur, skeleton, "back") if skeleton != null else BACK_FALLBACK
 	var back_tracks := {}
 	for b_idx in range(back_src.get_track_count()):
@@ -138,10 +151,10 @@ static func _build_swallow_return_clip(slash_src: Animation, skeleton: Skeleton3
 		var has_prev_q := false
 		for s in range(steps + 1):
 			var dst_t := (float(s) / float(steps)) * DURATION
-			# 0.00..0.34s 近原速复用直剑上挑斩段；0.28..0.40s 顺滑过渡至轻功后滑步姿态并延续至落地收招
-			var blend := smoothstep(0.28, 0.40, dst_t) if has_back else 0.0
-			var t_slash := lerpf(SLASH_SRC_START, SLASH_SRC_END, clampf(dst_t / 0.34, 0.0, 1.0))
-			var t_back := clampf((dst_t - 0.28) / (DURATION - 0.28), 0.0, 1.0) * back_len
+			# 0.00..0.42s 舒展复用直剑上挑斩段；0.35..0.50s 顺滑过渡至轻功后滑步姿态并延续至落地收招
+			var blend := smoothstep(0.35, 0.50, dst_t) if has_back else 0.0
+			var t_slash := lerpf(SLASH_SRC_START, SLASH_SRC_END, clampf(dst_t / 0.42, 0.0, 1.0))
+			var t_back := clampf((dst_t - 0.35) / (DURATION - 0.35), 0.0, 1.0) * back_len
 			if t_type == Animation.TYPE_POSITION_3D:
 				var va: Vector3 = slash_src.position_track_interpolate(t_idx, t_slash)
 				var out_v := va
@@ -175,7 +188,7 @@ func install(owner_combat: Node, clips: AnimationPlayer) -> void:
 	is_ultimate = false
 	var skel: Skeleton3D = owner_combat.skeleton if "skeleton" in owner_combat else null
 	var clip := _build_swallow_return_clip(SWORD_COMBO, skel)
-	install_skill(owner_combat, clips, clip, ACTION, "combat", Vector2(0.05, 0.16), ZANBATO_FX)
+	install_skill(owner_combat, clips, clip, ACTION, "combat", Vector2(0.05, 0.16), STRAIGHT_SWORD_FX)
 
 func try_cast(facing: Vector3) -> bool:
 	if not begin_cast(facing, cooldown, Vector2(-1.0, -1.0), slash_multiplier, slash_stagger, slash_knockback, slash_hitstop, STEEL_CORE):
@@ -184,9 +197,13 @@ func try_cast(facing: Vector3) -> bool:
 	retreat_sfx_fired = false
 	afterimages_fired = 0
 	impact_hold_remaining = 0.0
+	is_skill_retreat_phase = false
 	body.velocity = Vector3.ZERO
-	if effects != null and effects.has_method("set_blade_trail"):
-		effects.set_blade_trail(false)
+	if effects != null:
+		if "element_type" in effects:
+			effects.element_type = element_type
+		if effects.has_method("set_blade_trail"):
+			effects.set_blade_trail(false)
 	CombatSFX.play(self, &"attack_light_swing", 1.10, -2.8, 0.02)
 	if effects != null and effects.has_method("spawn_step_dust"):
 		effects.spawn_step_dust(body.global_position, direction, false)
@@ -218,8 +235,13 @@ func _physics_process(delta: float) -> void:
 
 		# 终结大爆炸
 		if age >= MARK_FINAL_BURST_AGE:
+			var done_src_id: int = int(entry.get("source_cast_id", 0))
 			_detonate_sword_mark(entry)
 			_pending_marks.remove_at(i)
+			var owned_by_clone: bool = combat != null and (combat.is_in_group("shadow_clones") or combat.has_method("is_clone_active"))
+			if not active and done_src_id > 0 and not owned_by_clone:
+				if combat != null and combat.has_method("notify_cast_ended"):
+					combat.notify_cast_ended(done_src_id)
 
 func _apply_rising_slash_hit() -> bool:
 	var world := body.get_world_3d()
@@ -270,10 +292,11 @@ func step(delta: float) -> void:
 	if step_time > 0.0:
 		advance_attack(step_time)
 
-	# 1. 舒展位移驱动：0.04~0.26s 微步前踏挑斩；0.32~0.88s 轻功后滑步拉开 5.6m（对齐后向闪避距离）
-	if elapsed >= 0.04 and elapsed <= 0.26:
-		var u_fwd := clampf((elapsed - 0.04) / 0.22, 0.0, 1.0)
-		var fwd_spd := 4.2 * sin(u_fwd * PI)
+	# 1. 舒展位移驱动：0.05~0.33s 微步前踏挑斩；0.40~1.10s 技能自带轻功后滑步（与玩家闪避/强化闪避状态完全独立）
+	is_skill_retreat_phase = (elapsed >= RETREAT_START and elapsed <= RETREAT_END)
+	if elapsed >= 0.05 and elapsed <= 0.33:
+		var u_fwd := clampf((elapsed - 0.05) / 0.28, 0.0, 1.0)
+		var fwd_spd := 3.4 * sin(u_fwd * PI)
 		body.velocity.x = direction.x * fwd_spd
 		body.velocity.z = direction.z * fwd_spd
 	elif elapsed >= RETREAT_START and elapsed <= RETREAT_END:
@@ -291,16 +314,16 @@ func step(delta: float) -> void:
 	body.velocity.y = -6.0
 	body.move_and_slide()
 
-	# 2. 锐利银白上挑刀光拖尾
+	# 2. 锐利银白上挑刀光拖尾（新底座 slash_ribbon）
 	if effects != null and effects.has_method("set_blade_trail"):
-		effects.set_blade_trail(elapsed >= TRAIL_START and elapsed <= TRAIL_END, 0.24, 3.35, STEEL_EDGE)
+		effects.set_blade_trail(elapsed >= TRAIL_START and elapsed <= TRAIL_END, 0.20, 3.65)
 
-	# 3. 起手挑斩出伤（0.22s）+ 原地留下竖直悬停的【发光长剑印记】
+	# 3. 起手挑斩出伤（0.22s）+ 锐利银白上挑弧光 + 原地留下双层发光【十字交叉剑气（X 型）】
 	if not slash_fired and elapsed >= SLASH_HIT_TIME:
 		slash_fired = true
 		if effects != null and effects.has_method("spawn_slender_crescent"):
 			effects.spawn_slender_crescent(body.global_position, direction, -68.0,
-				Vector3(0.80, 0.58, 0.82), Vector3(1.52, 0.96, 1.48), 2.3, 0.30, 3.25, 1.06, false, 0)
+				Vector3(0.84, 0.62, 0.86), Vector3(1.58, 1.02, 1.54), 2.1, 0.26, 3.9, 1.08, true, 0)
 		var mark_pos := body.global_position + direction * 1.42 + Vector3.UP * 1.24
 		_plant_sword_mark(mark_pos, direction, cast_id)
 		var hit_any := _apply_rising_slash_hit()
@@ -325,6 +348,7 @@ func step(delta: float) -> void:
 
 	# 5. 自然收招
 	if elapsed >= DURATION:
+		is_skill_retreat_phase = false
 		if effects != null and effects.has_method("set_blade_trail"):
 			effects.set_blade_trail(false)
 		body.velocity = Vector3.ZERO
@@ -334,6 +358,7 @@ func step(delta: float) -> void:
 func cancel(preserve_momentum := false, fadeout_time := 0.10) -> void:
 	if not active:
 		return
+	is_skill_retreat_phase = false
 	impact_hold_remaining = 0.0
 	if effects != null and effects.has_method("set_blade_trail"):
 		effects.set_blade_trail(false)
@@ -345,7 +370,7 @@ func cancel(preserve_momentum := false, fadeout_time := 0.10) -> void:
 	end_cast(true, fadeout_time)
 
 # ==============================================================================
-# 悬停发光长剑印记 → 球形环绕多段剑气切割 → 终结大爆炸
+# 悬停双层发光十字交叉剑气（X 型）→ 球形环绕多段剑气切割 → 终结大爆炸
 # ==============================================================================
 
 func _plant_sword_mark(pos: Vector3, dir: Vector3, mark_cast_id: int) -> void:
@@ -353,146 +378,149 @@ func _plant_sword_mark(pos: Vector3, dir: Vector3, mark_cast_id: int) -> void:
 		"pos": pos,
 		"dir": dir,
 		"cast_id": mark_cast_id,
+		"source_cast_id": active_source_cast_id,
 		"age": 0.0,
 		"ticks_fired": 0,
 		"node": null,
-		"sword_body": null,
+		"x_pivot": null,
 		"guard_flares": [],
-		"star_core": null,
-		"mat": null,
+		"outer_mat": null,
+		"core_mat": null,
+		"flare_mat": null,
 		"light": null,
 	}
 	if DisplayServer.get_name() != "headless" and is_instance_valid(body) and body.get_parent() != null:
 		var host := body.get_parent()
 		var root := Node3D.new()
-		root.name = "SwallowReturnSwordMark"
+		root.name = "SwallowReturnCrossQiMark"
 		host.add_child(root)
 		var yaw := atan2(-dir.x, -dir.z)
 		root.global_transform = Transform3D(Basis(Vector3.UP, yaw), pos)
 		root.reset_physics_interpolation()
 
-		var sword_mat := StandardMaterial3D.new()
-		sword_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		sword_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		sword_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		sword_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		sword_mat.albedo_color = Color(0.95, 0.99, 1.0, 0.96)
-		sword_mat.emission_enabled = true
-		sword_mat.emission = Color(0.86, 0.96, 1.0)
-		sword_mat.emission_energy_multiplier = 4.8
+		# 双层溶解材质：
+		# 1) 外层：丝缕气浪溶解层（slash_ribbon.gdshader，冷钢丝缕 + 水墨暗边）
+		var outer_mat := VFX.create_slash_ribbon_material({
+			"element_type": element_type,
+			"streak_density": 16.0,
+			"streak_stretch": 1.85,
+			"flow_speed": 4.2,
+			"tail_fray": 1.35,
+			"razor_position": 0.50,
+			"razor_width": 0.11,
+			"core_hdr": 3.4,
+			"edge_hdr": 1.55,
+			"ink_edge_strength": 0.65,
+			"opacity_scale": 0.96,
+			"render_priority": 2,
+		})
+		# 2) 内层：高亮度白金核心溶解层（slash_ribbon_core.gdshader，高 HDR 锐利白金内芯）
+		var core_mat := VFX.create_slash_core_material({
+			"element_type": element_type,
+			"streak_density": 18.0,
+			"streak_stretch": 2.1,
+			"flow_speed": 6.0,
+			"core_hdr": 4.8,
+			"edge_hdr": 1.8,
+			"core_sharpness": 14.0,
+			"opacity_scale": 0.98,
+			"render_priority": 3,
+		})
 
-		# 1. 悬停发光长剑本体（剑身笔直向下指 + 菱形剑格 + 剑柄剑首，还原视频 00:02）
-		var sword_body := Node3D.new()
-		root.add_child(sword_body)
+		# 1. 双层 X 型十字交叉剑气本体（两条 ±44° 斜交剑气，正反/侧面皆呈立体锋利 X 剪影）
+		var x_pivot := Node3D.new()
+		root.add_child(x_pivot)
+		var x_mesh := _get_cross_slash_blade_mesh()
+		for blade_cfg in [
+			{"rot": Vector3(0.0, 0.0, deg_to_rad(44.0)), "scale": Vector3(1.18, 1.0, 1.0)},
+			{"rot": Vector3(0.0, 0.0, deg_to_rad(-44.0)), "scale": Vector3(1.18, 1.0, 1.0)},
+			{"rot": Vector3(0.0, PI * 0.5, deg_to_rad(44.0)), "scale": Vector3(0.92, 0.85, 0.85)},
+			{"rot": Vector3(0.0, PI * 0.5, deg_to_rad(-44.0)), "scale": Vector3(0.92, 0.85, 0.85)},
+		]:
+			var arm := Node3D.new()
+			arm.rotation = blade_cfg["rot"] as Vector3
+			arm.scale = blade_cfg["scale"] as Vector3
+			x_pivot.add_child(arm)
 
-		var blade_mi := MeshInstance3D.new()
-		blade_mi.mesh = _get_sword_blade_mesh()
-		blade_mi.material_override = sword_mat
-		blade_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		sword_body.add_child(blade_mi)
+			var outer_mi := MeshInstance3D.new()
+			outer_mi.mesh = x_mesh
+			outer_mi.material_override = outer_mat
+			outer_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			outer_mi.scale = Vector3(1.06, 1.48, 1.0)
+			arm.add_child(outer_mi)
 
-		var guard_mi := MeshInstance3D.new()
-		guard_mi.mesh = _get_sword_guard_mesh()
-		guard_mi.material_override = sword_mat
-		guard_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		guard_mi.position = Vector3(0.0, 0.42, 0.0)
-		sword_body.add_child(guard_mi)
+			var core_mi := MeshInstance3D.new()
+			core_mi.mesh = x_mesh
+			core_mi.material_override = core_mat
+			core_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			core_mi.scale = Vector3(1.0, 0.72, 1.0)
+			arm.add_child(core_mi)
 
-		# 剑柄（从护手向上延伸）与剑首菱晶
-		var hilt_mi := MeshInstance3D.new()
-		var hilt_cyl := CylinderMesh.new()
-		hilt_cyl.top_radius = 0.024
-		hilt_cyl.bottom_radius = 0.028
-		hilt_cyl.height = 0.34
-		hilt_cyl.radial_segments = 8
-		hilt_mi.mesh = hilt_cyl
-		hilt_mi.material_override = sword_mat
-		hilt_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		hilt_mi.position = Vector3(0.0, 0.61, 0.0)
-		sword_body.add_child(hilt_mi)
+		# 2. 交点中心的锐利十字星芒光针（增强中心聚能焦点）
+		var pal := VFX.get_element_palette(element_type)
+		var flare_mat := StandardMaterial3D.new()
+		flare_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		flare_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		flare_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		flare_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		flare_mat.albedo_color = Color(pal["core_color"].r, pal["core_color"].g, pal["core_color"].b, 0.95)
+		flare_mat.emission_enabled = true
+		flare_mat.emission = pal["core_color"]
+		flare_mat.emission_energy_multiplier = 4.6
 
-		var pommel_mi := MeshInstance3D.new()
-		var pommel_mesh := SphereMesh.new()
-		pommel_mesh.radius = 0.052
-		pommel_mesh.height = 0.11
-		pommel_mesh.radial_segments = 8
-		pommel_mesh.rings = 4
-		pommel_mi.mesh = pommel_mesh
-		pommel_mi.material_override = sword_mat
-		pommel_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		pommel_mi.position = Vector3(0.0, 0.80, 0.0)
-		sword_body.add_child(pommel_mi)
-
-		# 2. 剑格交汇处的十字星芒光针（还原视频 00:02~00:03 剑格处耀眼光芒）
 		var flares: Array[MeshInstance3D] = []
 		var flare_mesh := _get_flare_mesh()
-		var flare_center := Vector3(0.0, 0.42, 0.0)
 		for f_cfg in [
-			{"rot": Vector3(0.0, 0.0, 0.0), "scale": Vector3(1.15, 0.55, 0.55)},
-			{"rot": Vector3(0.0, 0.0, PI * 0.5), "scale": Vector3(0.95, 0.50, 0.50)},
-			{"rot": Vector3(0.0, PI * 0.5, 0.0), "scale": Vector3(1.15, 0.55, 0.55)},
+			{"rot": Vector3(0.0, 0.0, deg_to_rad(44.0)), "scale": Vector3(0.95, 0.34, 0.34)},
+			{"rot": Vector3(0.0, 0.0, deg_to_rad(-44.0)), "scale": Vector3(0.95, 0.34, 0.34)},
 		]:
 			var fm := MeshInstance3D.new()
 			fm.mesh = flare_mesh
-			fm.material_override = sword_mat
+			fm.material_override = flare_mat
 			fm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			fm.position = flare_center
 			fm.rotation = f_cfg["rot"] as Vector3
 			fm.scale = f_cfg["scale"] as Vector3
 			root.add_child(fm)
 			flares.append(fm)
 
-		# 3. 剑印中心爆发星核（蓄光与爆裂前急剧扩张发光）
-		var core := MeshInstance3D.new()
-		var core_sphere := SphereMesh.new()
-		core_sphere.radius = 0.12
-		core_sphere.height = 0.24
-		core_sphere.radial_segments = 14
-		core_sphere.rings = 8
-		core.mesh = core_sphere
-		core.material_override = sword_mat
-		core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		core.position = Vector3(0.0, 0.12, 0.0)
-		root.add_child(core)
-
-		# 4. 剑印周围悬浮散落的银白光屑
+		# 3. 剑气周围悬浮散落的银白细刃屑
 		var aura := CPUParticles3D.new()
-		aura.amount = 24
+		aura.amount = 22
 		aura.lifetime = 0.55
 		aura.one_shot = true
-		aura.explosiveness = 0.35
+		aura.explosiveness = 0.38
 		aura.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		aura.mesh = _get_shard_mesh()
-		aura.material_override = sword_mat
+		aura.material_override = flare_mat
 		aura.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-		aura.emission_box_extents = Vector3(0.28, 0.85, 0.28)
+		aura.emission_box_extents = Vector3(0.55, 0.65, 0.35)
 		aura.direction = Vector3.UP
 		aura.spread = 180.0
 		aura.gravity = Vector3(0.0, 0.35, 0.0)
-		aura.initial_velocity_min = 0.35
-		aura.initial_velocity_max = 1.65
-		aura.damping_min = 2.4
-		aura.damping_max = 4.2
-		aura.angular_velocity_min = -320.0
-		aura.angular_velocity_max = 320.0
-		aura.scale_amount_min = 0.28
-		aura.scale_amount_max = 0.65
+		aura.initial_velocity_min = 0.4
+		aura.initial_velocity_max = 1.8
+		aura.damping_min = 2.6
+		aura.damping_max = 4.4
+		aura.angular_velocity_min = -360.0
+		aura.angular_velocity_max = 360.0
+		aura.scale_amount_min = 0.25
+		aura.scale_amount_max = 0.60
 		root.add_child(aura)
 		aura.emitting = true
 
 		var glow := OmniLight3D.new()
-		glow.light_color = Color(0.88, 0.96, 1.0)
-		glow.light_energy = 3.0
-		glow.omni_range = 4.6
-		glow.position = Vector3(0.0, 0.20, 0.0)
+		glow.light_color = pal["core_color"]
+		glow.light_energy = 2.6
+		glow.omni_range = 4.4
 		root.add_child(glow)
 
-		root.scale = Vector3.ONE * 0.32
+		root.scale = Vector3.ONE * 0.38
 		entry["node"] = root
-		entry["sword_body"] = sword_body
+		entry["x_pivot"] = x_pivot
 		entry["guard_flares"] = flares
-		entry["star_core"] = core
-		entry["mat"] = sword_mat
+		entry["outer_mat"] = outer_mat
+		entry["core_mat"] = core_mat
+		entry["flare_mat"] = flare_mat
 		entry["light"] = glow
 	_pending_marks.append(entry)
 
@@ -500,51 +528,60 @@ func _update_sword_mark_visual(entry: Dictionary, age: float, dt: float) -> void
 	var root := entry.get("node", null) as Node3D
 	if not is_instance_valid(root):
 		return
-	var sword_body := entry.get("sword_body", null) as Node3D
-	var mat := entry.get("mat", null) as StandardMaterial3D
-	var core := entry.get("star_core", null) as MeshInstance3D
+	var x_pivot := entry.get("x_pivot", null) as Node3D
+	var outer_mat := entry.get("outer_mat", null) as ShaderMaterial
+	var core_mat := entry.get("core_mat", null) as ShaderMaterial
+	var flare_mat := entry.get("flare_mat", null) as StandardMaterial3D
 	var glow := entry.get("light", null) as OmniLight3D
 	var flares: Array = entry.get("guard_flares", [])
 
 	if age < MARK_CHARGE_END:
-		# 阶段 A：长剑印记凝形悬停 → 护手星芒剧烈蓄光
+		# 阶段 A：双层 X 型交叉剑气瞬间展开凝形 → 高频丝缕聚能蓄光
 		var p := clampf(age / MARK_CHARGE_END, 0.0, 1.0)
-		var s := lerpf(0.32, 1.06, smoothstep(0.0, 0.24, p))
+		var s := lerpf(0.38, 1.12, smoothstep(0.0, 0.22, p))
 		if p > 0.68:
 			var charge_u := (p - 0.68) / 0.32
-			s *= lerpf(1.0, 1.16, charge_u * charge_u)
+			s *= lerpf(1.0, 1.18, charge_u * charge_u)
 		root.scale = Vector3.ONE * s
-		if is_instance_valid(sword_body):
-			sword_body.rotation.y += dt * lerpf(0.6, 2.2, p)
-		if is_instance_valid(core):
-			core.scale = Vector3.ONE * lerpf(0.45, 2.4, smoothstep(0.55, 1.0, p))
+		if is_instance_valid(x_pivot):
+			x_pivot.rotation.y += dt * lerpf(0.35, 1.45, p)
+		if outer_mat != null:
+			outer_mat.set_shader_parameter("core_hdr", lerpf(3.2, 5.0, p))
+			outer_mat.set_shader_parameter("dissolve_progress", 0.0)
+		if core_mat != null:
+			core_mat.set_shader_parameter("core_hdr", lerpf(4.4, 7.6, p * p))
+			core_mat.set_shader_parameter("dissolve_progress", 0.0)
 		for fm in flares:
 			if is_instance_valid(fm):
-				var flare_boost := lerpf(0.85, 2.35, smoothstep(0.45, 1.0, p))
-				(fm as MeshInstance3D).scale = Vector3(1.15 * flare_boost, 0.55 * flare_boost, 0.55)
-		if mat != null:
-			mat.emission_energy_multiplier = lerpf(4.4, 9.2, p * p)
+				var flare_boost := lerpf(0.85, 1.95, smoothstep(0.45, 1.0, p))
+				(fm as MeshInstance3D).scale = Vector3(0.95 * flare_boost, 0.34 * flare_boost, 0.34)
+		if flare_mat != null:
+			flare_mat.emission_energy_multiplier = lerpf(4.0, 7.6, p * p)
 		if is_instance_valid(glow):
-			glow.light_energy = lerpf(2.8, 7.2, p)
+			glow.light_energy = lerpf(2.4, 5.8, p)
 	else:
-		# 阶段 B & C：球形环绕切割期间长剑印记高速共鸣自旋，终结爆裂前急剧向内坍缩聚能
+		# 阶段 B & C：球形环切共鸣自旋 → 爆裂前急剧坍缩并推动丝缕撕裂溶解
 		var p2 := clampf((age - MARK_CHARGE_END) / maxf(MARK_FINAL_BURST_AGE - MARK_CHARGE_END, 0.01), 0.0, 1.0)
-		var pinch := 1.0 - 0.28 * smoothstep(0.75, 1.0, p2)
-		var tremor := 0.035 * sin(age * 62.0)
-		root.scale = Vector3.ONE * (1.08 * pinch + tremor)
-		if is_instance_valid(sword_body):
-			sword_body.rotation.y += dt * lerpf(3.4, 9.5, p2)
-		if is_instance_valid(core):
-			var core_s := lerpf(1.6, 3.2, p2 * p2) + 0.22 * sin(age * 46.0)
-			core.scale = Vector3.ONE * core_s
+		var pinch := 1.0 - 0.30 * smoothstep(0.74, 1.0, p2)
+		var tremor := 0.04 * sin(age * 68.0)
+		root.scale = Vector3.ONE * (1.14 * pinch + tremor)
+		if is_instance_valid(x_pivot):
+			x_pivot.rotation.y += dt * lerpf(2.8, 8.2, p2)
+		var pre_dissolve := smoothstep(0.68, 1.0, p2) * 0.62
+		if outer_mat != null:
+			outer_mat.set_shader_parameter("core_hdr", lerpf(4.6, 6.2, p2))
+			outer_mat.set_shader_parameter("dissolve_progress", pre_dissolve)
+		if core_mat != null:
+			core_mat.set_shader_parameter("core_hdr", lerpf(6.2, 9.2, p2))
+			core_mat.set_shader_parameter("dissolve_progress", pre_dissolve * 0.55)
 		for fm in flares:
 			if is_instance_valid(fm):
-				var f_s := lerpf(1.6, 3.1, p2)
-				(fm as MeshInstance3D).scale = Vector3(1.15 * f_s, 0.48 * f_s, 0.48)
-		if mat != null:
-			mat.emission_energy_multiplier = lerpf(7.2, 12.0, p2)
+				var f_s := lerpf(1.4, 2.4, p2)
+				(fm as MeshInstance3D).scale = Vector3(0.95 * f_s, 0.32 * f_s, 0.32)
+		if flare_mat != null:
+			flare_mat.emission_energy_multiplier = lerpf(6.0, 9.6, p2)
 		if is_instance_valid(glow):
-			glow.light_energy = lerpf(5.4, 9.5, p2)
+			glow.light_energy = lerpf(4.6, 7.8, p2)
 
 func _fire_sphere_slash_tick(entry: Dictionary, tick_idx: int) -> void:
 	var pos: Vector3 = entry["pos"]
@@ -589,7 +626,7 @@ func _fire_sphere_slash_tick(entry: Dictionary, tick_idx: int) -> void:
 				var hit_point := t_node.global_position + Vector3.UP * (0.85 + 0.35 * sin(float(tick_idx) * 1.7))
 				if is_instance_valid(effects):
 					effects.impact(hit_point, sweep, sweep.cross(Vector3.UP).normalized())
-				report_skill_hit(t_node, dmg)
+				report_skill_hit(t_node, dmg, int(entry.get("source_cast_id", active_source_cast_id)))
 				hit.emit(mark_cast_id, Engine.get_physics_frames(), elapsed, t_node, hit_point)
 
 	# 3. 递增音高的清脆连切声效与微震动
@@ -608,12 +645,22 @@ func _spawn_sphere_orbit_pair_vfx(pos: Vector3, dir: Vector3, tick_idx: int) -> 
 	if not is_instance_valid(host):
 		return
 
-	# 首次爆发瞬间给一个冷银内爆光环（剑印发光炸开进入球形切割）
+	# 首次爆发瞬间释放空气冲击波环（新底座 shockwave_ring）
 	if tick_idx == 0:
-		CombatVFX.spawn_shock_ring(host, pos, Vector3.UP, STEEL_EDGE, STEEL_CORE, 3.6, 0.26)
-		CombatVFX.spawn_shock_ring(host, pos, dir, STEEL_EDGE, STEEL_CORE, 3.0, 0.24)
+		VFX.spawn_shockwave_ring(host, pos, Vector3.UP, 3.6, 0.26, {
+			"element_type": element_type,
+			"ring_thickness": 0.085,
+			"core_hdr": 4.0,
+			"ink_edge_strength": 0.54,
+		})
+		VFX.spawn_shockwave_ring(host, pos, dir, 3.0, 0.24, {
+			"element_type": element_type,
+			"ring_thickness": 0.085,
+			"core_hdr": 3.8,
+			"ink_edge_strength": 0.50,
+		})
 
-	# 预设 5 组不同球面倾角的双交错环绕切割轨（形成饱满立体的球形剑气斩阵）
+	# 预设 5 组不同球面倾角的双交错环绕切割轨（采用 slash_ribbon.gdshader 丝缕溶解刀光）
 	var tilt_pairs := [
 		[Vector3(16.0, 0.0, 28.0), Vector3(-22.0, 110.0, -34.0)],
 		[Vector3(48.0, 55.0, -18.0), Vector3(-52.0, 185.0, 24.0)],
@@ -636,16 +683,20 @@ func _spawn_sphere_orbit_pair_vfx(pos: Vector3, dir: Vector3, tick_idx: int) -> 
 		pivot.global_transform = Transform3D(tilt_basis, pos)
 		pivot.reset_physics_interpolation()
 
-		var arc_mat := StandardMaterial3D.new()
-		arc_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		arc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		arc_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		arc_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		arc_mat.vertex_color_use_as_albedo = true
-		arc_mat.albedo_color = Color(0.95, 0.99, 1.0, 0.96)
-		arc_mat.emission_enabled = true
-		arc_mat.emission = Color(0.84, 0.94, 1.0)
-		arc_mat.emission_energy_multiplier = 4.8
+		var arc_mat := VFX.create_slash_ribbon_material({
+			"element_type": element_type,
+			"streak_density": 17.0,
+			"streak_stretch": 1.85,
+			"flow_speed": 4.8,
+			"tail_fray": 1.35,
+			"razor_position": 0.50,
+			"razor_width": 0.085,
+			"core_hdr": 4.2,
+			"edge_hdr": 1.45,
+			"ink_edge_strength": 0.62,
+			"opacity_scale": 0.95,
+			"render_priority": 2,
+		})
 
 		var ribbon := MeshInstance3D.new()
 		ribbon.mesh = orbit_mesh
@@ -660,7 +711,7 @@ func _spawn_sphere_orbit_pair_vfx(pos: Vector3, dir: Vector3, tick_idx: int) -> 
 		var spin_span := spin_sign * deg_to_rad(250.0)
 		ribbon.rotation.y = start_yaw
 
-		var life := 0.34
+		var life := 0.36
 		var tw := pivot.create_tween()
 		tw.tween_method(func(u: float) -> void:
 			if not is_instance_valid(ribbon):
@@ -668,16 +719,15 @@ func _spawn_sphere_orbit_pair_vfx(pos: Vector3, dir: Vector3, tick_idx: int) -> 
 			var ease_u := 1.0 - pow(1.0 - u, 2.2)
 			ribbon.rotation.y = start_yaw + spin_span * ease_u
 			var cur_r := lerpf(base_r * 0.82, base_r * 1.18, ease_u)
-			ribbon.scale = Vector3(cur_r * (-1.0 if spin_sign > 0.0 else 1.0), cur_r * lerpf(1.15, 0.65, u), cur_r)
-			var alpha := sin(clampf(u, 0.0, 1.0) * PI)
-			alpha = clampf(pow(alpha, 0.55) * (1.0 - 0.35 * u), 0.0, 1.0)
-			arc_mat.albedo_color.a = alpha
-			arc_mat.emission_energy_multiplier = 5.2 * alpha
+			ribbon.scale = Vector3(cur_r * (-1.0 if spin_sign > 0.0 else 1.0), cur_r * lerpf(1.12, 0.60, u), cur_r)
+			arc_mat.set_shader_parameter("head_clip", clampf(u * 4.2, 0.25, 1.0))
+			arc_mat.set_shader_parameter("dissolve_progress", smoothstep(0.18, 1.0, u))
 		, 0.0, 1.0, life)
 		tw.tween_callback(pivot.queue_free)
 
 	# 每次环切飞溅细碎银白光片
 	var flicks := CPUParticles3D.new()
+	flicks.emitting = false
 	flicks.amount = 10
 	flicks.lifetime = 0.32
 	flicks.one_shot = true
@@ -707,8 +757,12 @@ func _spawn_sphere_orbit_pair_vfx(pos: Vector3, dir: Vector3, tick_idx: int) -> 
 	flicks.angular_velocity_max = 480.0
 	flicks.scale_amount_min = 0.35
 	flicks.scale_amount_max = 0.85
+	if host is Node3D:
+		flicks.position = (host as Node3D).to_local(pos)
 	host.add_child(flicks)
 	flicks.global_position = pos
+	flicks.reset_physics_interpolation()
+	flicks.restart()
 	flicks.emitting = true
 	var ft := host.get_tree().create_timer(flicks.lifetime + 0.12)
 	ft.timeout.connect(func() -> void:
@@ -760,7 +814,7 @@ func _detonate_sword_mark(entry: Dictionary) -> void:
 				var hit_point := t_node.global_position + Vector3.UP * 1.06
 				if is_instance_valid(effects):
 					effects.impact(hit_point, push_dir, (right + Vector3.UP * 0.50).normalized())
-				report_skill_hit(t_node, dmg)
+				report_skill_hit(t_node, dmg, int(entry.get("source_cast_id", active_source_cast_id)))
 				hit.emit(mark_cast_id, Engine.get_physics_frames(), elapsed, t_node, hit_point)
 
 	# 3. 终结大爆炸声效与镜头重击反馈
@@ -779,49 +833,47 @@ func _spawn_final_shatter_vfx(pos: Vector3, dir: Vector3) -> void:
 	if not is_instance_valid(host):
 		return
 
-	# A. 三道大尺度交错高速银白弧月剑气
+	# A. 三道大尺度交错高速银白丝缕弧月剑气
 	if is_instance_valid(effects) and effects.has_method("spawn_slender_crescent"):
 		var base_origin := Vector3(pos.x, pos.y - 1.0, pos.z) - dir * 0.65
-		effects.spawn_slender_crescent(base_origin, dir, 26.0,
-			Vector3(1.02, 0.72, 1.02), Vector3(2.65, 1.25, 2.55), 1.6, 0.36, 4.0, 1.0, false, 0)
-		effects.spawn_slender_crescent(base_origin, dir, -28.0,
-			Vector3(1.02, 0.72, 1.02), Vector3(2.65, 1.25, 2.55), 1.6, 0.36, 4.0, 1.0, false, 0)
-		effects.spawn_slender_crescent(base_origin, dir, 82.0,
-			Vector3(0.92, 0.66, 0.92), Vector3(2.30, 1.15, 2.25), 1.2, 0.32, 3.8, 1.0, false, 0)
+		effects.spawn_slender_crescent(base_origin, dir, 36.0,
+			Vector3(1.02, 0.72, 1.02), Vector3(2.65, 1.25, 2.55), 1.6, 0.34, 4.4, 1.0, true, 0)
+		effects.spawn_slender_crescent(base_origin, dir, -38.0,
+			Vector3(1.02, 0.72, 1.02), Vector3(2.65, 1.25, 2.55), 1.6, 0.34, 4.4, 1.0, true, 0)
+		effects.spawn_slender_crescent(base_origin, dir, 88.0,
+			Vector3(0.92, 0.66, 0.92), Vector3(2.30, 1.15, 2.25), 1.2, 0.30, 4.0, 1.0, true, 0)
 
-	# B. 球形三向大冲击光环
-	CombatVFX.spawn_shock_ring(host, pos, Vector3.UP, STEEL_EDGE, STEEL_CORE, 6.4, 0.36)
-	CombatVFX.spawn_shock_ring(host, pos, (dir * 0.6 + Vector3.UP * 0.8).normalized(), STEEL_EDGE, STEEL_CORE, 5.2, 0.30)
-	CombatVFX.spawn_shock_ring(host, pos, (-dir * 0.6 + Vector3.UP * 0.8).normalized(), STEEL_EDGE, STEEL_CORE, 4.6, 0.28)
+	# B. 三向空气冲击波环（新底座 shockwave_ring）
+	VFX.spawn_shockwave_ring(host, pos, Vector3.UP, 6.4, 0.34, {
+		"element_type": element_type,
+		"ring_thickness": 0.095,
+		"radial_streaks": 18.0,
+		"core_hdr": 4.6,
+		"ink_edge_strength": 0.58,
+	})
+	VFX.spawn_shockwave_ring(host, pos, (dir * 0.6 + Vector3.UP * 0.8).normalized(), 5.2, 0.30, {
+		"element_type": element_type,
+		"ring_thickness": 0.085,
+		"core_hdr": 4.2,
+		"ink_edge_strength": 0.54,
+	})
+	VFX.spawn_shockwave_ring(host, pos, (-dir * 0.6 + Vector3.UP * 0.8).normalized(), 4.6, 0.28, {
+		"element_type": element_type,
+		"ring_thickness": 0.085,
+		"core_hdr": 4.0,
+		"ink_edge_strength": 0.52,
+	})
 
-	# C. 瞬间膨胀消散的银白球形爆裂光壳
-	var shell := MeshInstance3D.new()
-	var shell_mesh := SphereMesh.new()
-	shell_mesh.radius = 0.85
-	shell_mesh.height = 1.70
-	shell_mesh.radial_segments = 24
-	shell_mesh.rings = 12
-	shell.mesh = shell_mesh
-	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var shell_mat := StandardMaterial3D.new()
-	shell_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	shell_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	shell_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	shell_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	shell_mat.albedo_color = Color(0.95, 0.99, 1.0, 0.72)
-	shell_mat.emission_enabled = true
-	shell_mat.emission = STEEL_CORE
-	shell_mat.emission_energy_multiplier = 5.5
-	shell.material_override = shell_mat
-	host.add_child(shell)
-	shell.global_position = pos
-	var sh_tw := shell.create_tween().set_parallel(true)
-	sh_tw.tween_property(shell, "scale", Vector3.ONE * 3.85, 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_EXPO)
-	sh_tw.tween_method(func(a: float) -> void:
-		shell_mat.albedo_color.a = a
-		shell_mat.emission_energy_multiplier = 5.5 * (a / 0.72)
-	, 0.72, 0.0, 0.24)
-	sh_tw.chain().tween_callback(shell.queue_free)
+	# C. 爆裂中心大尺度锐利星芒爆点（取代粗糙光球，保留高锐度切割星芒与飞溅火星）
+	var right_v := dir.cross(Vector3.UP).normalized()
+	VFX.spawn_hit_spark_burst(host, pos, dir, (right_v + Vector3.UP * 0.85).normalized(), 1.85, {
+		"element_type": element_type,
+		"slash_count": 3,
+		"duration": 0.26,
+		"spark_amount": 32,
+		"core_hdr": 6.4,
+		"light_energy": 4.8,
+	})
 
 	# D. 64 片锐利银白光刃碎片漫天炸裂并飘落（还原视频 00:04 ~ 00:05）
 	var shards := CPUParticles3D.new()
@@ -932,80 +984,45 @@ func _spawn_final_shatter_vfx(pos: Vector3, dir: Vector3) -> void:
 # 程序化几何体缓存（长剑印记 / 护手星芒 / 球面环绕剑气弧带 / 光刃碎片）
 # ==============================================================================
 
-static func _get_sword_blade_mesh() -> ArrayMesh:
-	if _cached_sword_blade_mesh != null:
-		return _cached_sword_blade_mesh
-	# 竖直长剑剑身（护手 y=+0.42 向下延展至锋锐剑尖 y=-1.06，四棱菱形截面，任意角度均锐利立体）
+static func _get_cross_slash_blade_mesh() -> ArrayMesh:
+	if _cached_cross_x_mesh != null:
+		return _cached_cross_x_mesh
+	# 细长微弧的 X 型交叉剑气单臂（沿 X 轴延展 -1.05..+1.05，带微曲刃弧与两端针尖收束，UV 严格对齐 slash_ribbon / slash_ribbon_core）
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var y_top := 0.42
-	var y_mid := -0.78
-	var y_tip := -1.08
-	var w_top := 0.072
-	var w_mid := 0.052
-	var d_top := 0.032
-	var d_mid := 0.022
+	const SEGS := 24
+	var half_len := 1.05
+	var max_half_w := 0.145
+	for i in range(SEGS):
+		var u0 := float(i) / float(SEGS)
+		var u1 := float(i + 1) / float(SEGS)
+		var x0 := lerpf(-half_len, half_len, u0)
+		var x1 := lerpf(-half_len, half_len, u1)
+		var env0 := pow(sin(u0 * PI), 0.62)
+		var env1 := pow(sin(u1 * PI), 0.62)
+		# 微曲优雅剑弧，避免机械直条
+		var arc0 := 0.075 * env0
+		var arc1 := 0.075 * env1
+		var w0 := max_half_w * env0
+		var w1 := max_half_w * env1
 
-	var ring_top := [
-		Vector3(w_top, y_top, 0.0),
-		Vector3(0.0, y_top, d_top),
-		Vector3(-w_top, y_top, 0.0),
-		Vector3(0.0, y_top, -d_top),
-	]
-	var ring_mid := [
-		Vector3(w_mid, y_mid, 0.0),
-		Vector3(0.0, y_mid, d_mid),
-		Vector3(-w_mid, y_mid, 0.0),
-		Vector3(0.0, y_mid, -d_mid),
-	]
-	var tip := Vector3(0.0, y_tip, 0.0)
-	var cap_top := Vector3(0.0, y_top, 0.0)
+		var p0_b := Vector3(x0, arc0 - w0, 0.0)
+		var p0_t := Vector3(x0, arc0 + w0, 0.0)
+		var p1_b := Vector3(x1, arc1 - w1, 0.0)
+		var p1_t := Vector3(x1, arc1 + w1, 0.0)
 
-	for i in range(4):
-		var nxt := (i + 1) % 4
-		# 剑身主段
-		st.add_vertex(ring_top[i])
-		st.add_vertex(ring_mid[i])
-		st.add_vertex(ring_mid[nxt])
-		st.add_vertex(ring_top[i])
-		st.add_vertex(ring_mid[nxt])
-		st.add_vertex(ring_top[nxt])
-		# 剑尖收敛锥面
-		st.add_vertex(ring_mid[i])
-		st.add_vertex(tip)
-		st.add_vertex(ring_mid[nxt])
-		# 顶部封口
-		st.add_vertex(cap_top)
-		st.add_vertex(ring_top[i])
-		st.add_vertex(ring_top[nxt])
-	st.generate_normals()
-	_cached_sword_blade_mesh = st.commit()
-	return _cached_sword_blade_mesh
+		var c0 := Color(1.0, 1.0, 1.0, clampf(env0 * 1.15, 0.05, 1.0))
+		var c1 := Color(1.0, 1.0, 1.0, clampf(env1 * 1.15, 0.05, 1.0))
 
-static func _get_sword_guard_mesh() -> ArrayMesh:
-	if _cached_sword_guard_mesh != null:
-		return _cached_sword_guard_mesh
-	# 锐利飞翼菱形剑格（横宽 0.56m，中央厚实、两端尖锐）
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var p_l := Vector3(-0.28, 0.0, 0.0)
-	var p_r := Vector3(0.28, 0.0, 0.0)
-	var p_u := Vector3(0.0, 0.068, 0.0)
-	var p_d := Vector3(0.0, -0.056, 0.0)
-	var p_f := Vector3(0.0, 0.0, 0.048)
-	var p_b := Vector3(0.0, 0.0, -0.048)
-	for tri in [
-		[p_l, p_u, p_f], [p_u, p_r, p_f],
-		[p_r, p_d, p_f], [p_d, p_l, p_f],
-		[p_u, p_l, p_b], [p_r, p_u, p_b],
-		[p_d, p_r, p_b], [p_l, p_d, p_b],
-	]:
-		st.add_vertex(tri[0])
-		st.add_vertex(tri[1])
-		st.add_vertex(tri[2])
-	st.generate_normals()
-	_cached_sword_guard_mesh = st.commit()
-	return _cached_sword_guard_mesh
+		st.set_color(c0); st.set_uv(Vector2(u0, 0.0)); st.add_vertex(p0_b)
+		st.set_color(c0); st.set_uv(Vector2(u0, 1.0)); st.add_vertex(p0_t)
+		st.set_color(c1); st.set_uv(Vector2(u1, 1.0)); st.add_vertex(p1_t)
+
+		st.set_color(c0); st.set_uv(Vector2(u0, 0.0)); st.add_vertex(p0_b)
+		st.set_color(c1); st.set_uv(Vector2(u1, 1.0)); st.add_vertex(p1_t)
+		st.set_color(c1); st.set_uv(Vector2(u1, 0.0)); st.add_vertex(p1_b)
+	_cached_cross_x_mesh = st.commit()
+	return _cached_cross_x_mesh
 
 static func _get_flare_mesh() -> ArrayMesh:
 	if _cached_flare_mesh != null:
@@ -1082,20 +1099,20 @@ static func _get_orbit_arc_mesh() -> ArrayMesh:
 		var col_edge0 := Color(0.74, 0.90, 1.0, head0 * 0.22)
 		var col_edge1 := Color(0.74, 0.90, 1.0, head1 * 0.22)
 
-		# 上半曲面
-		st.set_color(col_edge0); st.add_vertex(top0)
-		st.set_color(col_mid0); st.add_vertex(mid0)
-		st.set_color(col_mid1); st.add_vertex(mid1)
-		st.set_color(col_edge0); st.add_vertex(top0)
-		st.set_color(col_mid1); st.add_vertex(mid1)
-		st.set_color(col_edge1); st.add_vertex(top1)
-		# 下半曲面
-		st.set_color(col_mid0); st.add_vertex(mid0)
-		st.set_color(col_edge0); st.add_vertex(bot0)
-		st.set_color(col_edge1); st.add_vertex(bot1)
-		st.set_color(col_mid0); st.add_vertex(mid0)
-		st.set_color(col_edge1); st.add_vertex(bot1)
-		st.set_color(col_mid1); st.add_vertex(mid1)
+		# 上半曲面（UV.x 沿弧长 0..1，UV.y 从上刃 0.0 到高能中脊 0.5，对齐 slash_ribbon）
+		st.set_color(col_mid0); st.set_uv(Vector2(u0, 0.0)); st.add_vertex(top0)
+		st.set_color(col_mid0); st.set_uv(Vector2(u0, 0.5)); st.add_vertex(mid0)
+		st.set_color(col_mid1); st.set_uv(Vector2(u1, 0.5)); st.add_vertex(mid1)
+		st.set_color(col_mid0); st.set_uv(Vector2(u0, 0.0)); st.add_vertex(top0)
+		st.set_color(col_mid1); st.set_uv(Vector2(u1, 0.5)); st.add_vertex(mid1)
+		st.set_color(col_mid1); st.set_uv(Vector2(u1, 0.0)); st.add_vertex(top1)
+		# 下半曲面（UV.y 从中脊 0.5 到下刃 1.0）
+		st.set_color(col_mid0); st.set_uv(Vector2(u0, 0.5)); st.add_vertex(mid0)
+		st.set_color(col_mid0); st.set_uv(Vector2(u0, 1.0)); st.add_vertex(bot0)
+		st.set_color(col_mid1); st.set_uv(Vector2(u1, 1.0)); st.add_vertex(bot1)
+		st.set_color(col_mid0); st.set_uv(Vector2(u0, 0.5)); st.add_vertex(mid0)
+		st.set_color(col_mid1); st.set_uv(Vector2(u1, 1.0)); st.add_vertex(bot1)
+		st.set_color(col_mid1); st.set_uv(Vector2(u1, 0.5)); st.add_vertex(mid1)
 	st.generate_normals()
 	_cached_orbit_arc_mesh = st.commit()
 	return _cached_orbit_arc_mesh

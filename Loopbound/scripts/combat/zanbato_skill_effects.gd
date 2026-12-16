@@ -7,55 +7,55 @@ extends Node3D
 ## - 裂地重砸多层次特效（竖直单刃劈地月牙 + 7.6m 裂坑贴花 + 刀痕地裂 + 碎岩 + 扬尘 + 火星）
 ## - 360° 断浪横扫特效（大弧面刀罡环 + 飞白破风弯刃 + 贴地气刃风环 + 卷尘火星）
 
-const LIGHT_SLASH_SHADER := preload("res://assets/vfx/common/light_slash.gdshader")
-const CRESCENT_SHADER := preload("res://assets/vfx/moon_cleave/crescent_wave.gdshader")
-const CRESCENT_GLB := preload("res://assets/vfx/moon_cleave/moon_crescent_wave.glb")
+const VFX := preload("res://scripts/vfx/vfx_factory.gd")
 const WIND_BLADE_SHADER := preload("res://assets/vfx/spin_slash/wind_blade.gdshader")
 const GROUND_RING_SHADER := preload("res://assets/vfx/spin_slash/ground_ring.gdshader")
 const GROUND_CRATER_SHADER := preload("res://assets/vfx/common/ground_crater_slam.gdshader")
 const GROUND_SCAR_SHADER := preload("res://assets/vfx/dash_slash/ground_scar.gdshader")
 const GROUND_DUST_SHADER := preload("res://assets/vfx/dash_slash/ground_dust.gdshader")
 
-const SILVER_CORE := Color(0.97, 0.98, 1.0)
-const STEEL_EDGE := Color(0.66, 0.72, 0.80)
-const WARM_STEEL := Color(0.96, 0.92, 0.82)
+const SILVER_CORE := Color(1.0, 0.95, 0.84)
+const STEEL_EDGE := Color(0.56, 0.60, 0.68)
+const WARM_STEEL := Color(0.78, 0.70, 0.52)
 
 var weapon: Node3D
-var crescent_mesh: Mesh
+var element_type: StringName = &"none"
 var wind_blade_mesh: ArrayMesh
-var sweep_arc_mesh: ArrayMesh
 
-# 实时世界空间刀锋拖尾丝带
+# 实时世界空间厚重刀锋拖尾丝带（新底座 slash_ribbon + 柔和弧形样条重建）
 var ribbon := ImmediateMesh.new()
 var ribbon_visual: MeshInstance3D
 var ribbon_mat: ShaderMaterial
 var trail_active := false
-var trail_life := 0.24
+var trail_life := 0.28
+var trail_dissolve := 0.0
 var trail_samples: Array = []
-var prev_base := Vector3.ZERO
-var prev_tip := Vector3.ZERO
-var has_prev_sample := false
+var _elem_trail_emit_timer: float = 0.0
 
-# 活跃的运动中大弧形刀罡 / 破风弯刃 / 地面气环
-var active_waves: Array[Dictionary] = []
+# 活跃的破风弯刃 / 瞬态节点
 var active_blades: Array[Dictionary] = []
 var active_nodes: Array[Node] = []
 
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	crescent_mesh = _extract_first_mesh(CRESCENT_GLB)
 	wind_blade_mesh = _build_wind_blade_mesh()
-	sweep_arc_mesh = _build_heavy_arc_mesh(240.0, 1.45, 3.15)
 
-	ribbon_mat = ShaderMaterial.new()
-	ribbon_mat.shader = LIGHT_SLASH_SHADER
-	ribbon_mat.set_shader_parameter("core_color", SILVER_CORE)
-	ribbon_mat.set_shader_parameter("edge_color", STEEL_EDGE)
-	ribbon_mat.set_shader_parameter("emission_strength", 2.65)
-	ribbon_mat.set_shader_parameter("opacity_scale", 0.92)
-	ribbon_mat.set_shader_parameter("stage_boost", 0.85)
-	ribbon_mat.render_priority = 2
+	ribbon_mat = VFX.create_slash_ribbon_material({
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"streak_density": 9.0,
+		"streak_stretch": 1.18,
+		"flow_speed": 2.3,
+		"tail_fray": 1.38,
+		"razor_position": 0.85,
+		"razor_width": 0.096,
+		"core_hdr": 3.85,
+		"edge_hdr": 1.52,
+		"ink_edge_strength": 0.82,
+		"opacity_scale": 0.96,
+		"render_priority": 2,
+	})
 
 	ribbon_visual = MeshInstance3D.new()
 	ribbon_visual.mesh = ribbon
@@ -66,6 +66,8 @@ func _ready() -> void:
 	ribbon_visual.global_transform = Transform3D.IDENTITY
 
 func _exit_tree() -> void:
+	if has_meta("_transferring_to_clone") and bool(get_meta("_transferring_to_clone")):
+		return
 	clear_active_vfx()
 
 func _get_world_host() -> Node:
@@ -139,14 +141,10 @@ func _track_transient(node: Node, lifetime: float) -> void:
 
 func clear_active_vfx() -> void:
 	trail_active = false
-	has_prev_sample = false
+	trail_dissolve = 0.0
 	trail_samples.clear()
 	if ribbon.get_surface_count() > 0:
 		ribbon.clear_surfaces()
-	for entry in active_waves:
-		if is_instance_valid(entry.node):
-			entry.node.queue_free()
-	active_waves.clear()
 	for entry in active_blades:
 		if is_instance_valid(entry.node):
 			entry.node.queue_free()
@@ -156,20 +154,24 @@ func clear_active_vfx() -> void:
 			n.queue_free()
 	active_nodes.clear()
 
-func set_blade_trail(enabled: bool, life := 0.24, emission := 2.65, edge_col := STEEL_EDGE) -> void:
+func set_blade_trail(enabled: bool, life := 0.28, core_hdr := 3.9, edge_col: Color = Color(-1, -1, -1),
+		deflect_gold := false) -> void:
 	trail_active = enabled
 	trail_life = life
-	if not enabled:
-		has_prev_sample = false
-	elif ribbon_mat != null:
-		ribbon_mat.set_shader_parameter("emission_strength", emission)
-		ribbon_mat.set_shader_parameter("edge_color", edge_col)
+	if enabled and ribbon_mat != null:
+		trail_dissolve = 0.0
+		var pal := VFX.get_deflect_gold_palette() if deflect_gold else VFX.get_weapon_palette(&"zanbato", element_type)
+		ribbon_mat.set_shader_parameter("core_color", pal["core_color"])
+		ribbon_mat.set_shader_parameter("edge_color", edge_col if edge_col.r >= 0.0 else pal["edge_color"])
+		ribbon_mat.set_shader_parameter("ink_edge_color", pal["ink_edge_color"])
+		ribbon_mat.set_shader_parameter("core_hdr", core_hdr)
+		ribbon_mat.set_shader_parameter("edge_hdr", 2.5 if deflect_gold else 1.52)
+		ribbon_mat.set_shader_parameter("dissolve_progress", 0.0)
 
 func _process(delta: float) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	_update_blade_ribbon(delta)
-	_update_active_waves(delta)
 	_update_active_blades(delta)
 
 func _update_blade_ribbon(delta: float) -> void:
@@ -179,77 +181,31 @@ func _update_blade_ribbon(delta: float) -> void:
 		trail_samples.pop_front()
 
 	if trail_active and is_instance_valid(weapon):
+		trail_dissolve = 0.0
 		var blade := weapon.get_global_transform_interpolated()
-		var inner := blade * Vector3(0.0, 0.14, 0.0)
-		var tip_y := maxf(0.95, float(weapon.blade_length) + 0.24)
+		# 斩马刀超厚重宽幅采样：内沿逼近握柄、外沿强势延展
+		var inner := blade * Vector3(0.0, -0.05, 0.0)
+		var tip_y := maxf(1.85, float(weapon.blade_length) + 0.50)
 		var outer := blade * Vector3(0.0, tip_y, 0.0)
-		if has_prev_sample:
-			var mid_in := prev_base.lerp(inner, 0.5)
-			var mid_out := prev_tip.lerp(outer, 0.5)
-			var mid_dir := mid_out - mid_in
-			if mid_dir.length_squared() > 0.001:
-				mid_out = mid_in + mid_dir.normalized() * inner.distance_to(outer)
-			trail_samples.append([mid_in, mid_out, trail_life - delta * 0.5, trail_life])
 		trail_samples.append([inner, outer, trail_life, trail_life])
-		prev_base = inner
-		prev_tip = outer
-		has_prev_sample = true
+		if element_type == &"fire" or element_type == &"lightning":
+			_elem_trail_emit_timer -= delta
+			if _elem_trail_emit_timer <= 0.0:
+				_elem_trail_emit_timer = 0.075
+				var host: Node = _get_world_host()
+				if host != null:
+					VFX.spawn_element_accent_particles(host, outer, (outer - inner).normalized(), element_type, 0.95, false)
 	else:
-		has_prev_sample = false
+		_elem_trail_emit_timer = 0.0
+		if not trail_samples.is_empty():
+			# 溶解速率偏慢（0.62x）体现重刀千钧沉重拖曳感
+			trail_dissolve = clampf(trail_dissolve + (delta * 0.62) / maxf(trail_life, 0.08), 0.0, 1.0)
+		else:
+			trail_dissolve = 0.0
 
-	ribbon.clear_surfaces()
-	if trail_samples.size() < 2:
-		return
-	var count := trail_samples.size()
-	ribbon.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in range(1, count):
-		var a = trail_samples[i - 1]
-		var b = trail_samples[i]
-		var u0 := float(i - 1) / float(count - 1)
-		var u1 := float(i) / float(count - 1)
-		var a0 := clampf(a[2] / a[3], 0.0, 1.0)
-		var a1 := clampf(b[2] / b[3], 0.0, 1.0)
-		var c0 := Color(1.0, 1.0, 1.0, a0)
-		var c1 := Color(1.0, 1.0, 1.0, a1)
-		ribbon.surface_set_color(c0)
-		ribbon.surface_set_uv(Vector2(u0, 0.0))
-		ribbon.surface_add_vertex(a[0])
-		ribbon.surface_set_color(c0)
-		ribbon.surface_set_uv(Vector2(u0, 1.0))
-		ribbon.surface_add_vertex(a[1])
-		ribbon.surface_set_color(c1)
-		ribbon.surface_set_uv(Vector2(u1, 1.0))
-		ribbon.surface_add_vertex(b[1])
-
-		ribbon.surface_set_color(c0)
-		ribbon.surface_set_uv(Vector2(u0, 0.0))
-		ribbon.surface_add_vertex(a[0])
-		ribbon.surface_set_color(c1)
-		ribbon.surface_set_uv(Vector2(u1, 1.0))
-		ribbon.surface_add_vertex(b[1])
-		ribbon.surface_set_color(c1)
-		ribbon.surface_set_uv(Vector2(u1, 0.0))
-		ribbon.surface_add_vertex(b[0])
-	ribbon.surface_end()
-
-func _update_active_waves(delta: float) -> void:
-	for i in range(active_waves.size() - 1, -1, -1):
-		var e := active_waves[i]
-		e.age += delta
-		var p: float = e.age / e.duration
-		if p >= 1.0 or not is_instance_valid(e.node):
-			if is_instance_valid(e.node):
-				e.node.queue_free()
-			active_waves.remove_at(i)
-			continue
-		var ease_p := 1.0 - pow(1.0 - p, 2.2)
-		var pos: Vector3 = e.origin + e.vel * (e.travel * ease_p)
-		var rot_basis: Basis = e.basis
-		if absf(e.spin_rad) > 0.001:
-			rot_basis = Basis(Vector3.UP, e.spin_rad * ease_p) * e.basis
-		var scl: Vector3 = e.start_scale.lerp(e.end_scale, ease_p)
-		e.node.global_transform = Transform3D(rot_basis.scaled_local(scl), pos)
-		e.mat.set_shader_parameter("progress", p)
+	if ribbon_mat != null:
+		ribbon_mat.set_shader_parameter("dissolve_progress", trail_dissolve)
+	VFX.rebuild_smooth_arc_ribbon(ribbon, trail_samples, 8, 3, 0.08)
 
 func _update_active_blades(delta: float) -> void:
 	for i in range(active_blades.size() - 1, -1, -1):
@@ -273,9 +229,10 @@ func _update_active_blades(delta: float) -> void:
 		e.node.global_transform = Transform3D(basis.scaled_local(Vector3(e.scale * stretch, e.scale, e.scale * stretch)), pos)
 
 # ==============================================================================
-# 通用命中反馈：单方向冷钢锋芒 + 金属火星（拒绝 X 交叉贴图）
+# 通用命中反馈：重型暖白金星芒爆点 + 定向飞溅碎石 + 预留元素粒子位
 # ==============================================================================
-func impact(position: Vector3, direction: Vector3, sweep: Vector3) -> void:
+func impact(position: Vector3, direction: Vector3, sweep: Vector3, burst_scale := 1.42,
+		deflect_gold := false) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var host := _get_world_host()
@@ -283,12 +240,147 @@ func impact(position: Vector3, direction: Vector3, sweep: Vector3) -> void:
 		return
 	var axis := sweep.normalized() if sweep.length_squared() > 0.001 else Vector3.RIGHT
 	var fwd := direction.normalized() if direction.length_squared() > 0.001 else Vector3.FORWARD
-	CombatVFX.spawn_slash_mark(host, position, fwd, axis, SILVER_CORE, STEEL_EDGE, 1.05, 0.20)
-	_spawn_steel_sparks(host, position, (axis * 0.65 + Vector3.UP * 0.35).normalized(), 24, 0.32, 4.5, 11.0)
-	_spawn_flash_light(host, position, WARM_STEEL, 3.0, 4.2, 0.14)
+	var params := {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"deflect_gold": deflect_gold,
+		"slash_count": 3,
+		"duration": 0.28 if deflect_gold else 0.24,
+		"spark_amount": 36 if deflect_gold else 28,
+		"core_hdr": 7.6 if deflect_gold else 6.2,
+		"edge_hdr": 2.6 if deflect_gold else 1.8,
+		"ink_edge_strength": 0.64 if deflect_gold else 0.70,
+		"light_energy": 4.2 if deflect_gold else 3.4,
+	}
+	if not deflect_gold:
+		params["edge_color"] = VFX.ZANBATO_GOLD_EDGE_COLOR if element_type == &"none" else VFX.get_element_palette(element_type)["edge_color"]
+	VFX.spawn_hit_spark_burst(host, position, fwd, axis, burst_scale, params)
+	VFX.spawn_rock_debris(host, position, (fwd * 0.6 + axis * 0.4).normalized(), 16 if deflect_gold else 12, 1.05 if deflect_gold else 0.92)
 
 # ==============================================================================
-# 通用辅助：踏步扬尘 / 拖刀火星 / 地面风环 / 金属火星 / 点光
+# 斩马刀精准弹反反击「金岳·崩山反震」：白金鎏金厚重垂直刀罡 + 多层鎏金裂地冲击波环 + 碎石粒子
+# ==============================================================================
+func spawn_deflect_gold_earth_slam(origin: Vector3, forward: Vector3) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var host := _get_world_host()
+	if host == null:
+		return
+	var fwd := Vector3(forward.x, 0.0, forward.z).normalized()
+	if fwd.is_zero_approx():
+		fwd = Vector3.FORWARD
+	var yaw := atan2(-fwd.x, -fwd.z)
+	var yaw_basis := Basis(Vector3.UP, yaw)
+	var slam_pt := origin + fwd * 1.65
+
+	# 1. 白金鎏金厚重垂直劈地光柱 + 竖直双层厚重刀罡
+	VFX.spawn_vertical_cleave_pillar(host, slam_pt + Vector3.UP * 0.05, fwd, 6.8, 1.85, 0.48, {
+		"weapon_style": &"zanbato",
+		"deflect_gold": true,
+		"core_hdr": 6.4,
+		"edge_hdr": 2.55,
+		"ink_edge_strength": 0.68,
+	})
+	var v_basis := yaw_basis * Basis(Vector3.FORWARD, deg_to_rad(90.0))
+	VFX.spawn_arc_slash(host, slam_pt + Vector3.UP * 1.35, v_basis, {
+		"weapon_style": &"zanbato",
+		"deflect_gold": true,
+		"arc_deg": 182.0,
+		"inner_radius": 0.68,
+		"outer_radius": 2.85,
+		"start_scale": Vector3(0.92, 1.0, 0.92),
+		"end_scale": Vector3(1.58, 1.0, 1.66),
+		"travel_dist": 2.4,
+		"travel_dir": fwd,
+		"duration": 0.48,
+		"dissolve_delay": 0.28,
+		"streak_density": 10.0,
+		"tail_fray": 1.50,
+		"razor_width": 0.112,
+		"core_hdr": 6.2,
+		"edge_hdr": 2.5,
+		"ink_edge_strength": 0.72,
+		"dual_layer": true,
+	})
+
+	# 2. 鎏金破碎岩石弹坑贴花 + 前向鎏金劈地裂痕
+	var crater := MeshInstance3D.new()
+	var crater_plane := PlaneMesh.new()
+	crater_plane.size = Vector2(7.8, 7.8)
+	crater.mesh = crater_plane
+	crater.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var crater_mat := ShaderMaterial.new()
+	crater_mat.shader = GROUND_CRATER_SHADER
+	crater_mat.set_shader_parameter("progress", 0.0)
+	crater_mat.set_shader_parameter("ember_color", VFX.DEFLECT_GOLD_EDGE_COLOR)
+	crater_mat.set_shader_parameter("core_color", VFX.DEFLECT_GOLD_CORE_COLOR)
+	crater.material_override = crater_mat
+	host.add_child(crater)
+	crater.global_transform = Transform3D(yaw_basis, slam_pt + Vector3.UP * 0.036)
+	crater.reset_physics_interpolation()
+	var c_tw := crater.create_tween()
+	c_tw.tween_method(func(v: float): crater_mat.set_shader_parameter("progress", v), 0.0, 1.0, 1.45)
+	c_tw.tween_callback(crater.queue_free)
+
+	var scar := MeshInstance3D.new()
+	var scar_plane := PlaneMesh.new()
+	scar_plane.size = Vector2(1.75, 5.6)
+	scar.mesh = scar_plane
+	scar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var scar_mat := ShaderMaterial.new()
+	scar_mat.shader = GROUND_SCAR_SHADER
+	scar_mat.set_shader_parameter("progress", 0.0)
+	scar_mat.set_shader_parameter("glow_color", Color(1.0, 0.84, 0.34, 1.0))
+	scar.material_override = scar_mat
+	host.add_child(scar)
+	scar.global_transform = Transform3D(yaw_basis, slam_pt + fwd * 1.45 + Vector3.UP * 0.044)
+	scar.reset_physics_interpolation()
+	var s_tw := scar.create_tween()
+	s_tw.tween_method(func(v: float): scar_mat.set_shader_parameter("progress", v), 0.0, 1.0, 1.15)
+	s_tw.tween_callback(scar.queue_free)
+
+	# 3. 多层鎏金裂地冲击波环（外环 8.2m / 中环 5.6m / 内环 3.4m）
+	VFX.spawn_shockwave_ring(host, slam_pt + Vector3.UP * 0.08, Vector3.UP, 8.2, 0.46, {
+		"deflect_gold": true,
+		"ring_thickness": 0.13,
+		"radial_streaks": 20.0,
+		"core_hdr": 5.8,
+		"edge_hdr": 2.45,
+		"ink_edge_strength": 0.62,
+	})
+	VFX.spawn_shockwave_ring(host, slam_pt + Vector3.UP * 0.15, Vector3.UP, 5.6, 0.36, {
+		"deflect_gold": true,
+		"ring_thickness": 0.115,
+		"radial_streaks": 16.0,
+		"core_hdr": 6.2,
+		"edge_hdr": 2.55,
+		"ink_edge_strength": 0.58,
+	})
+	VFX.spawn_shockwave_ring(host, slam_pt + Vector3.UP * 0.24, Vector3.UP, 3.4, 0.26, {
+		"deflect_gold": true,
+		"ring_thickness": 0.095,
+		"radial_streaks": 14.0,
+		"core_hdr": 5.2,
+		"edge_hdr": 2.25,
+		"ink_edge_strength": 0.52,
+	})
+
+	# 4. 砸地中心白金重星芒 + 双层金色十字星芒 + 崩飞碎石粒子 + 浓密环形扬尘
+	VFX.spawn_hit_spark_burst(host, slam_pt + Vector3.UP * 0.40, Vector3.UP, fwd, 1.80, {
+		"deflect_gold": true,
+		"slash_count": 3,
+		"duration": 0.30,
+		"spark_amount": 38,
+		"core_hdr": 7.8,
+		"edge_hdr": 2.65,
+		"light_energy": 4.8,
+	})
+	VFX.spawn_deflect_gold_dual_starburst(host, slam_pt + Vector3.UP * 0.55, fwd, 1.32)
+	VFX.spawn_rock_debris(host, slam_pt + Vector3.UP * 0.14, Vector3.UP, 32, 1.42, 82.0)
+	VFX.spawn_ground_dust_burst(host, slam_pt + Vector3.UP * 0.18, fwd, 28, 1.20, 5.0, 1.65, true)
+
+# ==============================================================================
+# 通用辅助：踏步扬尘 / 连续拖刀擦地火星与贴地气浪 / 跃起蓄力金色星芒 / 蓄力聚风
 # ==============================================================================
 func spawn_step_dust(origin: Vector3, forward: Vector3, drag_sparks := false) -> void:
 	if DisplayServer.get_name() == "headless":
@@ -299,11 +391,71 @@ func spawn_step_dust(origin: Vector3, forward: Vector3, drag_sparks := false) ->
 	var fwd := Vector3(forward.x, 0.0, forward.z).normalized()
 	if fwd.is_zero_approx():
 		fwd = Vector3.FORWARD
-	_spawn_ground_dust(host, origin + Vector3.UP * 0.12, 10, 0.42, 0.45, 2.2, 0.85)
+	VFX.spawn_ground_dust_burst(host, origin + Vector3.UP * 0.12, fwd, 10, 0.50, 2.4, 0.92, true)
 	if drag_sparks:
-		var right := fwd.cross(Vector3.UP).normalized()
-		_spawn_steel_sparks(host, origin + right * 0.45 - fwd * 0.35 + Vector3.UP * 0.10,
-			(-fwd * 0.72 + Vector3.UP * 0.55 + right * 0.25).normalized(), 14, 0.26, 2.8, 6.8)
+		spawn_drag_spark_tick(origin, fwd)
+
+func spawn_drag_spark_tick(origin: Vector3, forward: Vector3) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var host := _get_world_host()
+	if host == null:
+		return
+	var fwd := Vector3(forward.x, 0.0, forward.z).normalized()
+	if fwd.is_zero_approx():
+		fwd = Vector3.FORWARD
+	var right := fwd.cross(Vector3.UP).normalized()
+
+	# 脚下气浪环与扬尘严格居中在角色正脚下微偏后，不再偏右
+	var foot_pt := origin - fwd * 0.22 + Vector3.UP * 0.08
+	# 拖刀火星优先锚定真实刀尖投影，否则落在角色中轴略偏后位置
+	var spark_pt := origin + right * 0.14 - fwd * 0.32 + Vector3.UP * 0.08
+	if is_instance_valid(weapon):
+		var tip_world := weapon.get_global_transform_interpolated() * Vector3(0.0, float(weapon.blade_length), 0.0)
+		var lateral_off := (tip_world - origin).dot(right)
+		if absf(lateral_off) < 0.75:
+			spark_pt = Vector3(tip_world.x, origin.y + 0.08, tip_world.z)
+
+	_spawn_steel_sparks(host, spark_pt, (-fwd * 0.80 + Vector3.UP * 0.52).normalized(), 12, 0.28, 3.2, 8.0, 30.0)
+	VFX.spawn_shockwave_ring(host, foot_pt + Vector3.UP * 0.03, Vector3.UP, 1.55, 0.20, {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"ring_thickness": 0.09,
+		"core_hdr": 3.0,
+		"ink_edge_strength": 0.62,
+		"opacity_scale": 0.72,
+	})
+	VFX.spawn_ground_dust_burst(host, foot_pt, -fwd, 6, 0.34, 2.2, 0.75, false)
+
+func spawn_leap_charge_glint(origin: Vector3, forward: Vector3) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var host := _get_world_host()
+	if host == null:
+		return
+	var fwd := Vector3(forward.x, 0.0, forward.z).normalized()
+	if fwd.is_zero_approx():
+		fwd = Vector3.FORWARD
+	# 跃起蓄力高举重刀处闪出明显暖金色/白金十字星芒提示
+	var glint_pt := origin + Vector3.UP * 2.15 + fwd * 0.15
+	VFX.spawn_star_glint(host, glint_pt, 1.48, 0.30, {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"edge_color": VFX.ZANBATO_GOLD_EDGE_COLOR if element_type == &"none" else VFX.get_element_palette(element_type)["edge_color"],
+		"ray_count": 3,
+		"tilt_deg": 0.0,
+		"core_hdr": 6.8,
+		"ink_edge_strength": 0.66,
+		"light_energy": 4.0,
+	})
+	VFX.spawn_shockwave_ring(host, glint_pt, Vector3.UP, 2.6, 0.26, {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"edge_color": VFX.ZANBATO_GOLD_EDGE_COLOR if element_type == &"none" else VFX.get_element_palette(element_type)["edge_color"],
+		"ring_thickness": 0.08,
+		"core_hdr": 4.2,
+		"ink_edge_strength": 0.60,
+	})
 
 func spawn_charge_gather(origin: Vector3, radius := 3.6, duration := 0.38) -> void:
 	if DisplayServer.get_name() == "headless":
@@ -312,10 +464,17 @@ func spawn_charge_gather(origin: Vector3, radius := 3.6, duration := 0.38) -> vo
 	if host == null:
 		return
 	_spawn_ground_wind_ring(host, origin + Vector3.UP * 0.05, radius, duration, 0.85, 0.25)
-	_spawn_ground_dust(host, origin + Vector3.UP * 0.14, 14, duration, 0.85, 2.0, 1.0)
+	VFX.spawn_shockwave_ring(host, origin + Vector3.UP * 0.12, Vector3.UP, radius * 0.92, duration, {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"ring_thickness": 0.10,
+		"core_hdr": 3.8,
+		"ink_edge_strength": 0.68,
+	})
+	VFX.spawn_ground_dust_burst(host, origin + Vector3.UP * 0.14, Vector3.FORWARD, 14, 0.85, 2.2, 1.05, true)
 
 # ==============================================================================
-# Q 霸王突冲：单刃巨型弧形刀罡（绝无 X 交叉，贴合重刀挥斩平面的大月牙）
+# Q 霸王突冲：厚重双层冷钢暗金斜撩刀弧 + 水平空气压缩环 + 碎石火星
 # ==============================================================================
 func spawn_charge_crescent_arc(origin: Vector3, forward: Vector3) -> void:
 	if DisplayServer.get_name() == "headless":
@@ -327,79 +486,63 @@ func spawn_charge_crescent_arc(origin: Vector3, forward: Vector3) -> void:
 	if fwd.is_zero_approx():
 		fwd = Vector3.FORWARD
 	var yaw := atan2(-fwd.x, -fwd.z)
-	var slash_origin := origin + Vector3.UP * 1.02 + fwd * 0.75
+	var slash_origin := origin + Vector3.UP * 1.02 + fwd * 0.55
 
-	# 1. 主体：单刃巨型冷钢弧形月牙刀罡（微微倾斜 11° 贴合重刀横撩弧面）
-	var main_mesh: Mesh = crescent_mesh if crescent_mesh != null else sweep_arc_mesh
-	if main_mesh != null:
-		var wmat := ShaderMaterial.new()
-		wmat.shader = CRESCENT_SHADER
-		wmat.set_shader_parameter("progress", 0.0)
-		wmat.set_shader_parameter("intensity", 3.35)
-		wmat.render_priority = 2
-		var wnode := MeshInstance3D.new()
-		wnode.mesh = main_mesh
-		wnode.material_override = wmat
-		wnode.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		host.add_child(wnode)
-		var w_basis := Basis(Vector3.UP, yaw) * Basis(Vector3.FORWARD, deg_to_rad(11.0))
-		var start_scl := Vector3(1.25, 0.95, 1.20)
-		var end_scl := Vector3(2.35, 1.35, 2.05)
-		wnode.global_transform = Transform3D(w_basis.scaled_local(start_scl), slash_origin)
-		wnode.reset_physics_interpolation()
-		active_waves.append({
-			"node": wnode,
-			"mat": wmat,
-			"origin": slash_origin,
-			"vel": fwd,
-			"travel": 4.4,
-			"basis": w_basis,
-			"spin_rad": 0.0,
-			"start_scale": start_scl,
-			"end_scale": end_scl,
-			"age": 0.0,
-			"duration": 0.44,
-		})
+	# 1. 主体：厚重双层冷钢暗金斜撩重斩刀弧（slash_ribbon + slash_ribbon_core）
+	var w_basis := Basis(Vector3.UP, yaw) * Basis(Vector3.FORWARD, deg_to_rad(14.0))
+	VFX.spawn_arc_slash(host, slash_origin, w_basis, {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"edge_color": VFX.ZANBATO_GOLD_EDGE_COLOR if element_type == &"none" else VFX.get_element_palette(element_type)["edge_color"],
+		"arc_deg": 195.0,
+		"inner_radius": 0.72,
+		"outer_radius": 2.85,
+		"start_scale": Vector3(0.84, 1.0, 0.84),
+		"end_scale": Vector3(1.56, 1.0, 1.48),
+		"travel_dist": 3.4,
+		"travel_dir": fwd,
+		"spin_deg": -24.0,
+		"duration": 0.44,
+		"dissolve_delay": 0.28,
+		"streak_density": 9.5,
+		"streak_stretch": 1.25,
+		"tail_fray": 1.46,
+		"razor_position": 0.86,
+		"razor_width": 0.102,
+		"core_hdr": 4.9,
+		"edge_hdr": 1.72,
+		"ink_edge_strength": 0.84,
+		"dual_layer": true,
+	})
 
-	# 2. 紧贴刀刃外沿的单层细锐破风弧带（同向、同倾角强化单刃锋利度，绝不交叉）
-	if sweep_arc_mesh != null:
-		var amat := ShaderMaterial.new()
-		amat.shader = CRESCENT_SHADER
-		amat.set_shader_parameter("progress", 0.0)
-		amat.set_shader_parameter("intensity", 2.55)
-		amat.render_priority = 3
-		var anode := MeshInstance3D.new()
-		anode.mesh = sweep_arc_mesh
-		anode.material_override = amat
-		anode.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		host.add_child(anode)
-		var a_basis := Basis(Vector3.UP, yaw) * Basis(Vector3.FORWARD, deg_to_rad(11.0))
-		var a_start := Vector3(0.88, 1.0, 0.88)
-		var a_end := Vector3(1.42, 1.0, 1.38)
-		anode.global_transform = Transform3D(a_basis.scaled_local(a_start), origin + Vector3.UP * 1.00 + fwd * 0.35)
-		anode.reset_physics_interpolation()
-		active_waves.append({
-			"node": anode,
-			"mat": amat,
-			"origin": origin + Vector3.UP * 1.00 + fwd * 0.35,
-			"vel": fwd,
-			"travel": 1.85,
-			"basis": a_basis,
-			"spin_rad": deg_to_rad(-28.0),
-			"start_scale": a_start,
-			"end_scale": a_end,
-			"age": 0.0,
-			"duration": 0.34,
-		})
+	# 2. 双层水平空气压缩环（新底座 shockwave_ring）
+	VFX.spawn_shockwave_ring(host, origin + Vector3.UP * 0.98 + fwd * 1.05, Vector3.UP, 5.4, 0.34, {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"edge_color": VFX.ZANBATO_GOLD_EDGE_COLOR if element_type == &"none" else VFX.get_element_palette(element_type)["edge_color"],
+		"ring_thickness": 0.11,
+		"radial_streaks": 16.0,
+		"core_hdr": 4.6,
+		"ink_edge_strength": 0.70,
+	})
+	VFX.spawn_shockwave_ring(host, origin + Vector3.UP * 0.12 + fwd * 1.20, Vector3.UP, 4.6, 0.32, {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"ring_thickness": 0.10,
+		"core_hdr": 3.8,
+		"ink_edge_strength": 0.66,
+	})
 
-	# 3. 贴地前推气浪、弧形扬尘与迸溅冷钢火星
-	_spawn_ground_wind_ring(host, origin + Vector3.UP * 0.05 + fwd * 1.10, 5.2, 0.36, 0.90, 0.55)
-	_spawn_ground_dust(host, origin + Vector3.UP * 0.16 + fwd * 1.25, 18, 0.50, 0.95, 3.6, 1.25)
+	# 3. 贴地气环、前推扬尘、碎石与冷钢火星
+	_spawn_ground_wind_ring(host, origin + Vector3.UP * 0.05 + fwd * 1.10, 5.4, 0.38, 0.92, 0.55)
+	VFX.spawn_ground_dust_burst(host, origin + Vector3.UP * 0.16 + fwd * 1.25, fwd, 18, 0.95, 3.8, 1.32, false)
+	VFX.spawn_rock_debris(host, origin + Vector3.UP * 0.16 + fwd * 1.35, fwd, 14, 1.0)
 	_spawn_steel_sparks(host, slash_origin + fwd * 0.65, (fwd * 0.82 + Vector3.UP * 0.35).normalized(), 26, 0.36, 4.5, 11.5)
-	_spawn_flash_light(host, slash_origin + fwd * 0.5, SILVER_CORE, 3.2, 5.2, 0.16)
+	_spawn_flash_light(host, slash_origin + fwd * 0.5, SILVER_CORE, 3.4, 5.6, 0.18)
+	VFX.spawn_element_accent_particles(host, slash_origin + fwd * 0.8, fwd, element_type, 1.4)
 
 # ==============================================================================
-# E 裂地重砸：竖直单刃劈地月牙 + 7.6m 裂岩弹坑 + 前向刀痕裂隙 + 碎石飞溅 + 强扬尘
+# E 裂地重砸：厚重竖直劈地弧光 + 三层扩散 shockwave_ring + 裂纹贴花 + 碎石扬尘 + 重星芒
 # ==============================================================================
 func spawn_earth_slam_vfx(origin: Vector3, forward: Vector3) -> void:
 	if DisplayServer.get_name() == "headless":
@@ -414,39 +557,31 @@ func spawn_earth_slam_vfx(origin: Vector3, forward: Vector3) -> void:
 	var yaw_basis := Basis(Vector3.UP, yaw)
 	var slam_pt := origin + fwd * 1.65
 
-	# 1. 竖直劈落的单刃冷钢月牙刀罡（沿正下方劈进地表并向前犁出气浪）
-	if crescent_mesh != null:
-		var vmat := ShaderMaterial.new()
-		vmat.shader = CRESCENT_SHADER
-		vmat.set_shader_parameter("progress", 0.0)
-		vmat.set_shader_parameter("intensity", 3.4)
-		vmat.render_priority = 2
-		var vnode := MeshInstance3D.new()
-		vnode.mesh = crescent_mesh
-		vnode.material_override = vmat
-		vnode.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		host.add_child(vnode)
-		var v_basis := yaw_basis * Basis(Vector3.FORWARD, deg_to_rad(90.0))
-		var v_origin := slam_pt + Vector3.UP * 1.15
-		var v_start := Vector3(1.10, 0.85, 1.15)
-		var v_end := Vector3(2.05, 1.25, 2.25)
-		vnode.global_transform = Transform3D(v_basis.scaled_local(v_start), v_origin)
-		vnode.reset_physics_interpolation()
-		active_waves.append({
-			"node": vnode,
-			"mat": vmat,
-			"origin": v_origin,
-			"vel": fwd,
-			"travel": 3.4,
-			"basis": v_basis,
-			"spin_rad": 0.0,
-			"start_scale": v_start,
-			"end_scale": v_end,
-			"age": 0.0,
-			"duration": 0.42,
-		})
+	# 1. 竖直劈落厚重双层冷钢暗金刀罡（slash_ribbon）
+	var v_basis := yaw_basis * Basis(Vector3.FORWARD, deg_to_rad(90.0))
+	VFX.spawn_arc_slash(host, slam_pt + Vector3.UP * 1.25, v_basis, {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"edge_color": VFX.ZANBATO_GOLD_EDGE_COLOR if element_type == &"none" else VFX.get_element_palette(element_type)["edge_color"],
+		"arc_deg": 176.0,
+		"inner_radius": 0.68,
+		"outer_radius": 2.65,
+		"start_scale": Vector3(0.88, 1.0, 0.88),
+		"end_scale": Vector3(1.52, 1.0, 1.62),
+		"travel_dist": 2.8,
+		"travel_dir": fwd,
+		"duration": 0.44,
+		"dissolve_delay": 0.28,
+		"streak_density": 9.5,
+		"tail_fray": 1.48,
+		"razor_width": 0.105,
+		"core_hdr": 5.0,
+		"edge_hdr": 1.75,
+		"ink_edge_strength": 0.84,
+		"dual_layer": true,
+	})
 
-	# 2. 7.6m 程序化破碎岩石弹坑贴花（冷钢余辉瞬间冷却为暗黑裂石）
+	# 2. 7.6m 程序化破碎岩石弹坑贴花
 	var crater := MeshInstance3D.new()
 	var crater_plane := PlaneMesh.new()
 	crater_plane.size = Vector2(7.6, 7.6)
@@ -455,47 +590,79 @@ func spawn_earth_slam_vfx(origin: Vector3, forward: Vector3) -> void:
 	var crater_mat := ShaderMaterial.new()
 	crater_mat.shader = GROUND_CRATER_SHADER
 	crater_mat.set_shader_parameter("progress", 0.0)
-	crater_mat.set_shader_parameter("ember_color", Color(0.86, 0.90, 0.96))
+	crater_mat.set_shader_parameter("ember_color", WARM_STEEL)
 	crater_mat.set_shader_parameter("core_color", SILVER_CORE)
 	crater.material_override = crater_mat
 	host.add_child(crater)
 	crater.global_transform = Transform3D(yaw_basis, slam_pt + Vector3.UP * 0.035)
 	crater.reset_physics_interpolation()
 	var c_tw := crater.create_tween()
-	c_tw.tween_method(func(v: float): crater_mat.set_shader_parameter("progress", v), 0.0, 1.0, 1.35)
+	c_tw.tween_method(func(v: float): crater_mat.set_shader_parameter("progress", v), 0.0, 1.0, 1.45)
 	c_tw.tween_callback(crater.queue_free)
 
-	# 3. 前向锯齿状刀锋劈地裂痕（纯冷钢银白，无元素色）
+	# 3. 前向锯齿状刀锋劈地裂痕
 	var scar := MeshInstance3D.new()
 	var scar_plane := PlaneMesh.new()
-	scar_plane.size = Vector2(1.45, 5.2)
+	scar_plane.size = Vector2(1.55, 5.4)
 	scar.mesh = scar_plane
 	scar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var scar_mat := ShaderMaterial.new()
 	scar_mat.shader = GROUND_SCAR_SHADER
 	scar_mat.set_shader_parameter("progress", 0.0)
-	scar_mat.set_shader_parameter("glow_color", Color(0.82, 0.88, 0.96, 1.0))
+	scar_mat.set_shader_parameter("glow_color", Color(0.95, 0.88, 0.72, 1.0))
 	scar.material_override = scar_mat
 	host.add_child(scar)
 	scar.global_transform = Transform3D(yaw_basis, slam_pt + fwd * 1.45 + Vector3.UP * 0.042)
 	scar.reset_physics_interpolation()
 	var s_tw := scar.create_tween()
-	s_tw.tween_method(func(v: float): scar_mat.set_shader_parameter("progress", v), 0.0, 1.0, 1.05)
+	s_tw.tween_method(func(v: float): scar_mat.set_shader_parameter("progress", v), 0.0, 1.0, 1.15)
 	s_tw.tween_callback(scar.queue_free)
 
-	# 4. 贴地双层冷钢冲击波 + 飞白破风气环
-	CombatVFX.spawn_shock_ring(host, slam_pt + Vector3.UP * 0.07, Vector3.UP, STEEL_EDGE, SILVER_CORE, 7.2, 0.42)
-	CombatVFX.spawn_shock_ring(host, slam_pt + Vector3.UP * 0.12, Vector3.UP, WARM_STEEL, SILVER_CORE, 4.4, 0.30)
-	_spawn_ground_wind_ring(host, slam_pt + Vector3.UP * 0.055, 7.4, 0.50, 1.0, 0.75)
+	# 4. 多层扩散 shockwave_ring 地面冲击波（重压外环 + 暖金压缩中环 + 贴地疾波内环）
+	VFX.spawn_shockwave_ring(host, slam_pt + Vector3.UP * 0.08, Vector3.UP, 7.8, 0.44, {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"ring_thickness": 0.125,
+		"radial_streaks": 18.0,
+		"core_hdr": 4.8,
+		"ink_edge_strength": 0.74,
+	})
+	VFX.spawn_shockwave_ring(host, slam_pt + Vector3.UP * 0.14, Vector3.UP, 5.2, 0.34, {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"edge_color": VFX.ZANBATO_GOLD_EDGE_COLOR if element_type == &"none" else VFX.get_element_palette(element_type)["edge_color"],
+		"ring_thickness": 0.11,
+		"radial_streaks": 14.0,
+		"core_hdr": 5.2,
+		"ink_edge_strength": 0.68,
+	})
+	VFX.spawn_shockwave_ring(host, slam_pt + Vector3.UP * 0.22, Vector3.UP, 3.2, 0.24, {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"ring_thickness": 0.095,
+		"core_hdr": 4.4,
+		"ink_edge_strength": 0.62,
+	})
+	_spawn_ground_wind_ring(host, slam_pt + Vector3.UP * 0.055, 7.6, 0.52, 1.0, 0.78)
 
-	# 5. 浓密环形扬尘 + 28 块翻滚碎岩 + 36 道劈地火星 + 点光爆闪
-	_spawn_ground_dust(host, slam_pt + Vector3.UP * 0.18, 28, 0.68, 1.15, 4.8, 1.65)
-	_spawn_flying_rocks(host, slam_pt + Vector3.UP * 0.12, fwd, 28)
-	_spawn_steel_sparks(host, slam_pt + Vector3.UP * 0.12, (Vector3.UP * 0.85 + fwd * 0.35).normalized(), 36, 0.42, 4.6, 12.2)
-	_spawn_flash_light(host, slam_pt + Vector3.UP * 0.45, WARM_STEEL, 4.2, 6.8, 0.20)
+	# 5. 砸地中心重型星芒爆点 + 浓密环形扬尘 + 向上飞溅碎石 + 火星
+	VFX.spawn_hit_spark_burst(host, slam_pt + Vector3.UP * 0.35, Vector3.UP, fwd, 1.68, {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"edge_color": VFX.ZANBATO_GOLD_EDGE_COLOR if element_type == &"none" else VFX.get_element_palette(element_type)["edge_color"],
+		"slash_count": 3,
+		"duration": 0.26,
+		"spark_amount": 30,
+		"core_hdr": 6.4,
+		"light_energy": 4.4,
+	})
+	VFX.spawn_ground_dust_burst(host, slam_pt + Vector3.UP * 0.18, fwd, 28, 1.15, 4.8, 1.65, true)
+	VFX.spawn_rock_debris(host, slam_pt + Vector3.UP * 0.14, Vector3.UP, 28, 1.35, 78.0)
+	_spawn_steel_sparks(host, slam_pt + Vector3.UP * 0.12, (Vector3.UP * 0.85 + fwd * 0.35).normalized(), 32, 0.42, 4.6, 12.2)
+	VFX.spawn_element_accent_particles(host, slam_pt + Vector3.UP * 0.25, Vector3.UP, element_type, 1.7)
 
 # ==============================================================================
-# R 断浪横扫：360° 超大范围单面重型月牙刀罡 + 飞白破风弯刃 + 贴地旋风气环
+# R 断浪横扫：330°~360° 超厚重双层环形气浪刀带 + 强空气扭曲波纹 + 全周向气尘外推
 # ==============================================================================
 func spawn_whirl_cleave_vfx(origin: Vector3, forward: Vector3) -> void:
 	if DisplayServer.get_name() == "headless":
@@ -509,40 +676,34 @@ func spawn_whirl_cleave_vfx(origin: Vector3, forward: Vector3) -> void:
 	var yaw := atan2(-fwd.x, -fwd.z)
 	var center := origin + Vector3.UP * 0.98
 
-	# 1. 主 240°~360° 重型大弧面冷钢刀罡（随旋身高速扫过整圈并向外扩张至 4.8m 半径）
-	if sweep_arc_mesh != null:
-		for layer in 2:
-			var am := ShaderMaterial.new()
-			am.shader = CRESCENT_SHADER
-			am.set_shader_parameter("progress", 0.0)
-			am.set_shader_parameter("intensity", 3.5 if layer == 0 else 2.4)
-			am.render_priority = 2 + layer
-			var an := MeshInstance3D.new()
-			an.mesh = sweep_arc_mesh
-			an.material_override = am
-			an.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			host.add_child(an)
-			var base_rot := Basis(Vector3.UP, yaw + (0.0 if layer == 0 else PI * 0.85)) * Basis(Vector3.FORWARD, deg_to_rad(5.0 if layer == 0 else -6.0))
-			var s_scl := Vector3(0.95, 1.0, 0.95) if layer == 0 else Vector3(0.82, 1.0, 0.82)
-			var e_scl := Vector3(1.62, 1.0, 1.62) if layer == 0 else Vector3(1.48, 1.0, 1.48)
-			var h_off := Vector3.UP * (0.0 if layer == 0 else 0.14)
-			an.global_transform = Transform3D(base_rot.scaled_local(s_scl), center + h_off)
-			an.reset_physics_interpolation()
-			active_waves.append({
-				"node": an,
-				"mat": am,
-				"origin": center + h_off,
-				"vel": Vector3.ZERO,
-				"travel": 0.0,
-				"basis": base_rot,
-				"spin_rad": -TAU * 0.95,
-				"start_scale": s_scl,
-				"end_scale": e_scl,
-				"age": 0.0,
-				"duration": 0.46 if layer == 0 else 0.40,
-			})
+	# 1. 双层 330° 超厚重环形气浪刀带（slash_ribbon + slash_ribbon_core，高速旋扫一整圈并扩张至 4.8m 半径）
+	for layer in 2:
+		var base_rot := Basis(Vector3.UP, yaw + (0.0 if layer == 0 else PI * 0.85)) * Basis(Vector3.FORWARD, deg_to_rad(5.0 if layer == 0 else -7.0))
+		VFX.spawn_arc_slash(host, center + Vector3.UP * (0.0 if layer == 0 else 0.16), base_rot, {
+			"weapon_style": &"zanbato",
+			"element_type": element_type,
+			"edge_color": VFX.ZANBATO_GOLD_EDGE_COLOR if (layer == 0 and element_type == &"none") else VFX.get_weapon_palette(&"zanbato", element_type)["edge_color"],
+			"arc_deg": 330.0 if layer == 0 else 285.0,
+			"inner_radius": 1.15 if layer == 0 else 1.45,
+			"outer_radius": 3.10 if layer == 0 else 2.85,
+			"start_scale": Vector3(0.92, 1.0, 0.92) if layer == 0 else Vector3(0.84, 1.0, 0.84),
+			"end_scale": Vector3(1.62, 1.0, 1.62) if layer == 0 else Vector3(1.48, 1.0, 1.48),
+			"spin_deg": -340.0 if layer == 0 else -300.0,
+			"duration": 0.52 if layer == 0 else 0.46,
+			"dissolve_delay": 0.34,
+			"head_sweep_speed": 5.5,
+			"streak_density": 9.5,
+			"streak_stretch": 1.25,
+			"tail_fray": 1.52,
+			"razor_position": 0.86,
+			"razor_width": 0.108 if layer == 0 else 0.088,
+			"core_hdr": 5.0 if layer == 0 else 3.8,
+			"edge_hdr": 1.75 if layer == 0 else 1.45,
+			"ink_edge_strength": 0.86,
+			"dual_layer": layer == 0,
+		})
 
-	# 2. 4 道外溢飞白破风弯刃（复用 spin_slash 高精度风刃着色器，纯墨白冷钢无元素色）
+	# 2. 4 道外溢飞白破风弯刃
 	if wind_blade_mesh != null:
 		for i in 4:
 			var a := yaw + float(i) * (TAU * 0.25)
@@ -579,16 +740,40 @@ func spawn_whirl_cleave_vfx(origin: Vector3, forward: Vector3) -> void:
 			bnode.reset_physics_interpolation()
 			active_blades.append(entry)
 
-	# 3. 贴地大尺度飞白旋风气环 + 双层冷钢扩散波 + 环形扬尘 + 切线火星
-	_spawn_ground_wind_ring(host, origin + Vector3.UP * 0.055, 8.8, 0.56, 1.0, 1.0)
-	CombatVFX.spawn_shock_ring(host, center, Vector3.UP, STEEL_EDGE, SILVER_CORE, 7.6, 0.38)
-	CombatVFX.spawn_shock_ring(host, origin + Vector3.UP * 0.14, Vector3.UP, WARM_STEEL, SILVER_CORE, 6.4, 0.34)
-	_spawn_ground_dust(host, origin + Vector3.UP * 0.16, 26, 0.60, 1.45, 4.6, 1.50)
+	# 3. 强空气扭曲波纹（三层 shockwave_ring）+ 全周向气尘外推 + 碎石火星
+	VFX.spawn_shockwave_ring(host, center, Vector3.UP, 8.2, 0.42, {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"ring_thickness": 0.125,
+		"radial_streaks": 22.0,
+		"core_hdr": 4.8,
+		"ink_edge_strength": 0.74,
+	})
+	VFX.spawn_shockwave_ring(host, origin + Vector3.UP * 0.14, Vector3.UP, 6.6, 0.36, {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"edge_color": VFX.ZANBATO_GOLD_EDGE_COLOR if element_type == &"none" else VFX.get_element_palette(element_type)["edge_color"],
+		"ring_thickness": 0.11,
+		"radial_streaks": 18.0,
+		"core_hdr": 5.0,
+		"ink_edge_strength": 0.68,
+	})
+	VFX.spawn_shockwave_ring(host, center + Vector3.UP * 0.25, Vector3.UP, 4.6, 0.28, {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"ring_thickness": 0.09,
+		"core_hdr": 4.2,
+		"ink_edge_strength": 0.64,
+	})
+	_spawn_ground_wind_ring(host, origin + Vector3.UP * 0.055, 9.0, 0.56, 1.0, 1.0)
+	VFX.spawn_ground_dust_burst(host, origin + Vector3.UP * 0.16, fwd, 30, 1.55, 5.2, 1.58, true)
+	VFX.spawn_rock_debris(host, origin + Vector3.UP * 0.14, Vector3.UP, 18, 1.05, 130.0)
 	_spawn_steel_sparks(host, center, Vector3.UP * 0.25 + fwd * 0.4, 34, 0.40, 5.2, 12.6, 180.0)
-	_spawn_flash_light(host, center, SILVER_CORE, 3.8, 6.5, 0.18)
+	_spawn_flash_light(host, center, SILVER_CORE, 3.8, 6.8, 0.20)
+	VFX.spawn_element_accent_particles(host, center, fwd, element_type, 1.6)
 
 # ==============================================================================
-# F 断空霸斩（终极技）：彻底摒弃矩形 BoxMesh，改用巨型竖直月牙刀罡 + 裂地刀痕 + 碎岩二段爆破
+# F 断空霸斩（终极技）：高空下劈光柱 + 巨型双层刀罡 + 巨型裂地冲击波 + 重型星芒爆点
 # ==============================================================================
 func spawn_sky_breaker_takeoff(origin: Vector3, forward: Vector3) -> void:
 	if DisplayServer.get_name() == "headless":
@@ -596,8 +781,15 @@ func spawn_sky_breaker_takeoff(origin: Vector3, forward: Vector3) -> void:
 	var host := _get_world_host()
 	if host == null:
 		return
+	VFX.spawn_shockwave_ring(host, origin + Vector3.UP * 0.10, Vector3.UP, 5.0, 0.36, {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"ring_thickness": 0.10,
+		"core_hdr": 4.0,
+		"ink_edge_strength": 0.68,
+	})
 	_spawn_ground_wind_ring(host, origin + Vector3.UP * 0.05, 5.2, 0.40, 0.90, 0.45)
-	_spawn_ground_dust(host, origin + Vector3.UP * 0.14, 18, 0.48, 0.90, 3.4, 1.20)
+	VFX.spawn_ground_dust_burst(host, origin + Vector3.UP * 0.14, forward, 18, 0.90, 3.6, 1.25, true)
 	var fwd := Vector3(forward.x, 0.0, forward.z).normalized()
 	if fwd.is_zero_approx():
 		fwd = Vector3.FORWARD
@@ -609,11 +801,26 @@ func spawn_sky_breaker_charge(origin: Vector3) -> void:
 	var host := _get_world_host()
 	if host == null:
 		return
-	# 凌空聚势双层冷钢风环（光源置于角色头顶上方外部，避免从胸腔内部照透背部衣物）
-	CombatVFX.spawn_shock_ring(host, origin + Vector3.UP * 0.25, Vector3.UP, STEEL_EDGE, WARM_STEEL, 4.6, 0.48)
+	# 凌空高举蓄势：明显暖白金十字星芒 + 双层聚气压缩环
+	VFX.spawn_star_glint(host, origin + Vector3.UP * 2.25, 1.65, 0.42, {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"edge_color": VFX.ZANBATO_GOLD_EDGE_COLOR if element_type == &"none" else VFX.get_element_palette(element_type)["edge_color"],
+		"ray_count": 3,
+		"core_hdr": 7.0,
+		"ink_edge_strength": 0.66,
+		"light_energy": 4.2,
+	})
+	VFX.spawn_shockwave_ring(host, origin + Vector3.UP * 0.25, Vector3.UP, 5.0, 0.44, {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"edge_color": VFX.ZANBATO_GOLD_EDGE_COLOR if element_type == &"none" else VFX.get_element_palette(element_type)["edge_color"],
+		"ring_thickness": 0.105,
+		"core_hdr": 4.6,
+		"ink_edge_strength": 0.68,
+	})
 	_spawn_ground_wind_ring(host, origin + Vector3.UP * 0.08, 5.8, 0.62, 0.92, 0.65)
 	_spawn_steel_sparks(host, origin + Vector3.UP * 0.20, Vector3.UP, 18, 0.50, 1.8, 4.8, 140.0)
-	_spawn_flash_light(host, origin + Vector3.UP * 2.55, SILVER_CORE, 1.8, 5.5, 0.42)
 
 func spawn_sky_breaker_wave(origin: Vector3, forward: Vector3, is_detonation := false) -> void:
 	if DisplayServer.get_name() == "headless":
@@ -626,221 +833,141 @@ func spawn_sky_breaker_wave(origin: Vector3, forward: Vector3, is_detonation := 
 		fwd = Vector3.FORWARD
 	var yaw := atan2(-fwd.x, -fwd.z)
 	var yaw_basis := Basis(Vector3.UP, yaw)
+	var det_center := origin + fwd * (4.4 if is_detonation else 2.2)
+	var edge_col: Color = VFX.ZANBATO_GOLD_EDGE_COLOR if element_type == &"none" else VFX.get_element_palette(element_type)["edge_color"]
 
-	if not is_detonation:
-		# 第 1 段：凌空劈下巨型竖直单刃月牙刀罡（3D 弯月曲面，彻底告别矩形墙体！）
-		var wave_start := origin + fwd * 1.45 + Vector3.UP * 1.95
-		var main_mesh: Mesh = crescent_mesh if crescent_mesh != null else sweep_arc_mesh
-		if main_mesh != null:
-			var wmat := ShaderMaterial.new()
-			wmat.shader = CRESCENT_SHADER
-			wmat.set_shader_parameter("progress", 0.0)
-			wmat.set_shader_parameter("intensity", 3.85)
-			wmat.render_priority = 2
-			var wnode := MeshInstance3D.new()
-			wnode.mesh = main_mesh
-			wnode.material_override = wmat
-			wnode.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			host.add_child(wnode)
-			# 竖直劈斩平面（略带 6° 自然手腕斜角）
-			var w_basis := yaw_basis * Basis(Vector3.FORWARD, deg_to_rad(86.0))
-			var s_scl := Vector3(2.25, 1.35, 2.10)
-			var e_scl := Vector3(3.65, 1.95, 3.45)
-			wnode.global_transform = Transform3D(w_basis.scaled_local(s_scl), wave_start)
-			wnode.reset_physics_interpolation()
-			active_waves.append({
-				"node": wnode,
-				"mat": wmat,
-				"origin": wave_start,
-				"vel": fwd,
-				"travel": 8.6,
-				"basis": w_basis,
-				"spin_rad": 0.0,
-				"start_scale": s_scl,
-				"end_scale": e_scl,
-				"age": 0.0,
-				"duration": 0.56,
-			})
+	# 1. 高空下劈光柱（双层暖白金核心 + 冷钢玄墨丝缕光柱，从高空劈落至砸击中心）
+	VFX.spawn_vertical_cleave_pillar(host, origin + fwd * 2.4 + Vector3.UP * 0.05, fwd, 8.2, 2.05, 0.46, {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"edge_color": edge_col,
+		"core_hdr": 5.4,
+		"ink_edge_strength": 0.76,
+	})
 
-		# 贴地随行的横向破风月牙副弧（强化纵劈贴地犁开的压迫感）
-		if sweep_arc_mesh != null:
-			var gmat := ShaderMaterial.new()
-			gmat.shader = CRESCENT_SHADER
-			gmat.set_shader_parameter("progress", 0.0)
-			gmat.set_shader_parameter("intensity", 2.65)
-			gmat.render_priority = 3
-			var gnode := MeshInstance3D.new()
-			gnode.mesh = sweep_arc_mesh
-			gnode.material_override = gmat
-			gnode.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			host.add_child(gnode)
-			var g_origin := origin + fwd * 1.2 + Vector3.UP * 0.24
-			var g_start := Vector3(0.95, 1.0, 1.15)
-			var g_end := Vector3(1.85, 1.0, 2.05)
-			gnode.global_transform = Transform3D(yaw_basis.scaled_local(g_start), g_origin)
-			gnode.reset_physics_interpolation()
-			active_waves.append({
-				"node": gnode,
-				"mat": gmat,
-				"origin": g_origin,
-				"vel": fwd,
-				"travel": 7.2,
-				"basis": yaw_basis,
-				"spin_rad": 0.0,
-				"start_scale": g_start,
-				"end_scale": g_end,
-				"age": 0.0,
-				"duration": 0.52,
-			})
+	# 2. 巨型竖直下劈月牙刀罡 + 贴地横向破风余波（双层 slash_ribbon）
+	VFX.spawn_arc_slash(host, origin + fwd * 1.65 + Vector3.UP * 1.95,
+		yaw_basis * Basis(Vector3.FORWARD, deg_to_rad(88.0)), {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"edge_color": edge_col,
+		"arc_deg": 182.0,
+		"inner_radius": 0.95,
+		"outer_radius": 3.45,
+		"start_scale": Vector3(1.12, 1.0, 1.08),
+		"end_scale": Vector3(1.92, 1.0, 1.85),
+		"travel_dist": 6.4,
+		"travel_dir": fwd,
+		"duration": 0.52,
+		"dissolve_delay": 0.30,
+		"streak_density": 10.5,
+		"tail_fray": 1.56,
+		"razor_width": 0.112,
+		"core_hdr": 5.4,
+		"edge_hdr": 1.85,
+		"ink_edge_strength": 0.86,
+		"dual_layer": true,
+	})
+	VFX.spawn_arc_slash(host, det_center + Vector3.UP * 0.34, yaw_basis, {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"arc_deg": 220.0,
+		"inner_radius": 1.10,
+		"outer_radius": 3.20,
+		"start_scale": Vector3(0.95, 1.0, 0.95),
+		"end_scale": Vector3(1.85, 1.0, 1.72),
+		"travel_dist": 3.8,
+		"travel_dir": fwd,
+		"duration": 0.46,
+		"dissolve_delay": 0.26,
+		"streak_density": 9.5,
+		"razor_width": 0.095,
+		"core_hdr": 4.4,
+		"ink_edge_strength": 0.78,
+		"dual_layer": false,
+	})
 
-		# 前向 9.6m 巨型冷钢劈地刀痕裂隙
-		var scar := MeshInstance3D.new()
-		var scar_plane := PlaneMesh.new()
-		scar_plane.size = Vector2(2.15, 9.6)
-		scar.mesh = scar_plane
-		scar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var scar_mat := ShaderMaterial.new()
-		scar_mat.shader = GROUND_SCAR_SHADER
-		scar_mat.set_shader_parameter("progress", 0.0)
-		scar_mat.set_shader_parameter("glow_color", Color(0.90, 0.94, 1.0, 1.0))
-		scar.material_override = scar_mat
-		host.add_child(scar)
-		scar.global_transform = Transform3D(yaw_basis, origin + fwd * 5.0 + Vector3.UP * 0.045)
-		scar.reset_physics_interpolation()
-		var s_tw := scar.create_tween()
-		s_tw.tween_method(func(v: float): scar_mat.set_shader_parameter("progress", v), 0.0, 1.0, 1.25)
-		s_tw.tween_callback(scar.queue_free)
+	# 3. 前向 9.6m 巨型劈地刀痕裂隙 + 双裂岩弹坑
+	var det_scar := MeshInstance3D.new()
+	var det_scar_plane := PlaneMesh.new()
+	det_scar_plane.size = Vector2(2.30, 9.6)
+	det_scar.mesh = det_scar_plane
+	det_scar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var det_scar_mat := ShaderMaterial.new()
+	det_scar_mat.shader = GROUND_SCAR_SHADER
+	det_scar_mat.set_shader_parameter("progress", 0.0)
+	det_scar_mat.set_shader_parameter("glow_color", Color(0.98, 0.91, 0.76, 1.0))
+	det_scar.material_override = det_scar_mat
+	host.add_child(det_scar)
+	det_scar.global_transform = Transform3D(yaw_basis, origin + fwd * 5.0 + Vector3.UP * 0.045)
+	det_scar.reset_physics_interpolation()
+	var ds_tw := det_scar.create_tween()
+	ds_tw.tween_method(func(v: float): det_scar_mat.set_shader_parameter("progress", v), 0.0, 1.0, 1.40)
+	ds_tw.tween_callback(det_scar.queue_free)
 
-		CombatVFX.spawn_shock_ring(host, origin + fwd * 2.4 + Vector3.UP * 0.12, Vector3.UP, STEEL_EDGE, SILVER_CORE, 6.2, 0.42)
-		_spawn_ground_wind_ring(host, origin + fwd * 2.2 + Vector3.UP * 0.055, 7.6, 0.48, 0.95, 0.75)
-		_spawn_ground_dust(host, origin + fwd * 3.0 + Vector3.UP * 0.18, 24, 0.58, 1.35, 4.8, 1.50)
-		_spawn_steel_sparks(host, origin + fwd * 2.6 + Vector3.UP * 0.9, (fwd * 0.85 + Vector3.UP * 0.42).normalized(), 34, 0.42, 5.5, 13.5)
-		_spawn_flash_light(host, origin + fwd * 2.8 + Vector3.UP * 1.4, SILVER_CORE, 4.4, 8.5, 0.20)
-	else:
-		# 第 2 段：刀罡沿裂隙轰然二段破空爆裂（竖直大月牙余波 + 双重裂岩弹坑 + 破风弯刃 + 碎石雨）
-		var det_center := origin + fwd * 4.8
-		if crescent_mesh != null:
-			for cfg: Array in [
-				[90.0, Vector3(2.45, 1.55, 2.35), Vector3(4.35, 2.25, 3.95), 0.48, 4.2, 1.75],
-				[0.0, Vector3(1.90, 0.95, 1.80), Vector3(3.80, 1.30, 3.20), 0.44, 3.1, 0.32],
-			]:
-				var d_roll: float = float(cfg[0])
-				var d_start: Vector3 = cfg[1]
-				var d_end: Vector3 = cfg[2]
-				var d_dur: float = float(cfg[3])
-				var d_intensity: float = float(cfg[4])
-				var d_y: float = float(cfg[5])
-				var dmat := ShaderMaterial.new()
-				dmat.shader = CRESCENT_SHADER
-				dmat.set_shader_parameter("progress", 0.0)
-				dmat.set_shader_parameter("intensity", d_intensity)
-				dmat.render_priority = 3
-				var dnode := MeshInstance3D.new()
-				dnode.mesh = crescent_mesh
-				dnode.material_override = dmat
-				dnode.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				host.add_child(dnode)
-				var d_basis := yaw_basis * Basis(Vector3.FORWARD, deg_to_rad(d_roll))
-				var d_origin: Vector3 = det_center + Vector3.UP * d_y
-				dnode.global_transform = Transform3D(d_basis.scaled_local(d_start), d_origin)
-				dnode.reset_physics_interpolation()
-				active_waves.append({
-					"node": dnode,
-					"mat": dmat,
-					"origin": d_origin,
-					"vel": fwd,
-					"travel": 4.2,
-					"basis": d_basis,
-					"spin_rad": 0.0,
-					"start_scale": d_start,
-					"end_scale": d_end,
-					"age": 0.0,
-					"duration": d_dur,
-				})
+	for dist_m: float in [2.8, 6.2]:
+		var c_pt: Vector3 = origin + fwd * dist_m
+		var crater := MeshInstance3D.new()
+		var plane := PlaneMesh.new()
+		var sz := 7.0 if dist_m < 4.5 else 8.0
+		plane.size = Vector2(sz, sz)
+		crater.mesh = plane
+		crater.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var cmat := ShaderMaterial.new()
+		cmat.shader = GROUND_CRATER_SHADER
+		cmat.set_shader_parameter("progress", 0.0)
+		cmat.set_shader_parameter("ember_color", WARM_STEEL)
+		cmat.set_shader_parameter("core_color", SILVER_CORE)
+		crater.material_override = cmat
+		host.add_child(crater)
+		crater.global_transform = Transform3D(yaw_basis, c_pt + Vector3.UP * 0.036)
+		crater.reset_physics_interpolation()
+		var c_tw := crater.create_tween()
+		c_tw.tween_method(func(v: float): cmat.set_shader_parameter("progress", v), 0.0, 1.0, 1.50)
+		c_tw.tween_callback(crater.queue_free)
 
-		# 前向 9.6m 巨型冷钢劈地刀痕裂隙
-		var det_scar := MeshInstance3D.new()
-		var det_scar_plane := PlaneMesh.new()
-		det_scar_plane.size = Vector2(2.25, 9.6)
-		det_scar.mesh = det_scar_plane
-		det_scar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var det_scar_mat := ShaderMaterial.new()
-		det_scar_mat.shader = GROUND_SCAR_SHADER
-		det_scar_mat.set_shader_parameter("progress", 0.0)
-		det_scar_mat.set_shader_parameter("glow_color", Color(0.92, 0.95, 1.0, 1.0))
-		det_scar.material_override = det_scar_mat
-		host.add_child(det_scar)
-		det_scar.global_transform = Transform3D(yaw_basis, origin + fwd * 5.0 + Vector3.UP * 0.045)
-		det_scar.reset_physics_interpolation()
-		var ds_tw := det_scar.create_tween()
-		ds_tw.tween_method(func(v: float): det_scar_mat.set_shader_parameter("progress", v), 0.0, 1.0, 1.35)
-		ds_tw.tween_callback(det_scar.queue_free)
-
-		# 沿刀罡路径炸开两座冷钢裂岩弹坑
-		for dist_m: float in [3.2, 6.4]:
-			var c_pt: Vector3 = origin + fwd * dist_m
-			var crater := MeshInstance3D.new()
-			var plane := PlaneMesh.new()
-			var sz := 6.8 if dist_m < 5.0 else 7.8
-			plane.size = Vector2(sz, sz)
-			crater.mesh = plane
-			crater.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var cmat := ShaderMaterial.new()
-			cmat.shader = GROUND_CRATER_SHADER
-			cmat.set_shader_parameter("progress", 0.0)
-			cmat.set_shader_parameter("ember_color", WARM_STEEL)
-			cmat.set_shader_parameter("core_color", SILVER_CORE)
-			crater.material_override = cmat
-			host.add_child(crater)
-			crater.global_transform = Transform3D(yaw_basis, c_pt + Vector3.UP * 0.036)
-			crater.reset_physics_interpolation()
-			var c_tw := crater.create_tween()
-			c_tw.tween_method(func(v: float): cmat.set_shader_parameter("progress", v), 0.0, 1.0, 1.45)
-			c_tw.tween_callback(crater.queue_free)
-
-		# 4 道外扩飞白破风弯刃
-		if wind_blade_mesh != null:
-			for i in 4:
-				var a := yaw + float(i) * (TAU * 0.25) + 0.35
-				var bmat := ShaderMaterial.new()
-				bmat.shader = WIND_BLADE_SHADER
-				bmat.set_shader_parameter("progress", 0.0)
-				bmat.set_shader_parameter("energy", 4.2)
-				bmat.render_priority = 3
-				var bnode := MeshInstance3D.new()
-				bnode.mesh = wind_blade_mesh
-				bnode.material_override = bmat
-				bnode.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				host.add_child(bnode)
-				var entry := {
-					"node": bnode,
-					"mat": bmat,
-					"origin": det_center,
-					"angle": a,
-					"height": 0.70 + float(i % 2) * 0.55,
-					"radius": 1.4,
-					"scale": 1.55,
-					"age": 0.0,
-					"duration": 0.46,
-					"speed_out": 7.6,
-					"spin_rate": 6.2,
-					"rise": 1.1,
-					"tilt": deg_to_rad(-14.0 + float(i) * 8.0),
-					"roll": deg_to_rad(randf_range(-10.0, 10.0)),
-				}
-				var init_r := Vector3(cos(a), 0.0, sin(a))
-				var init_p: Vector3 = det_center + init_r * entry.radius + Vector3.UP * entry.height
-				var init_b := Basis(Vector3.UP, -a) * Basis(Vector3.RIGHT, entry.tilt) * Basis(Vector3.FORWARD, entry.roll)
-				bnode.global_transform = Transform3D(init_b.scaled_local(Vector3(entry.scale * 0.90, entry.scale, entry.scale * 0.90)), init_p)
-				bnode.reset_physics_interpolation()
-				active_blades.append(entry)
-
-		CombatVFX.spawn_shock_ring(host, det_center + Vector3.UP * 0.14, Vector3.UP, WARM_STEEL, SILVER_CORE, 9.2, 0.48)
-		_spawn_ground_wind_ring(host, det_center + Vector3.UP * 0.06, 9.6, 0.58, 1.0, 1.0)
-		_spawn_ground_dust(host, det_center + Vector3.UP * 0.20, 32, 0.72, 1.85, 5.6, 1.85)
-		_spawn_flying_rocks(host, det_center + Vector3.UP * 0.14, fwd, 34)
-		_spawn_steel_sparks(host, det_center + Vector3.UP * 0.35, (Vector3.UP * 0.85 + fwd * 0.35).normalized(), 44, 0.48, 5.2, 14.5, 82.0)
-		_spawn_flash_light(host, det_center + Vector3.UP * 0.95, WARM_STEEL, 5.2, 10.5, 0.24)
+	# 4. 巨型多层裂地冲击波（shockwave_ring）+ 重型星芒爆点 + 碎石雨 + 全场扬尘
+	VFX.spawn_shockwave_ring(host, det_center + Vector3.UP * 0.14, Vector3.UP, 9.8, 0.50, {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"edge_color": edge_col,
+		"ring_thickness": 0.135,
+		"radial_streaks": 22.0,
+		"core_hdr": 5.4,
+		"ink_edge_strength": 0.78,
+	})
+	VFX.spawn_shockwave_ring(host, origin + fwd * 2.4 + Vector3.UP * 0.18, Vector3.UP, 6.8, 0.40, {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"ring_thickness": 0.115,
+		"radial_streaks": 18.0,
+		"core_hdr": 5.0,
+		"ink_edge_strength": 0.72,
+	})
+	VFX.spawn_shockwave_ring(host, det_center + Vector3.UP * 1.10, fwd, 5.2, 0.34, {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"edge_color": edge_col,
+		"ring_thickness": 0.10,
+		"core_hdr": 4.8,
+		"cone_depth": 0.95,
+		"advance_dist": 2.4,
+	})
+	VFX.spawn_hit_spark_burst(host, origin + fwd * 2.4 + Vector3.UP * 0.65, Vector3.UP, fwd, 2.15, {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"edge_color": edge_col,
+		"slash_count": 3,
+		"duration": 0.32,
+		"spark_amount": 42,
+		"core_hdr": 7.0,
+		"light_energy": 5.6,
+	})
+	_spawn_ground_wind_ring(host, det_center + Vector3.UP * 0.06, 9.6, 0.58, 1.0, 1.0)
+	VFX.spawn_ground_dust_burst(host, det_center + Vector3.UP * 0.20, fwd, 34, 1.95, 5.8, 1.90, true)
+	VFX.spawn_rock_debris(host, det_center + Vector3.UP * 0.16, (Vector3.UP * 0.8 + fwd * 0.4).normalized(), 34, 1.55, 84.0)
+	_spawn_steel_sparks(host, det_center + Vector3.UP * 0.35, (Vector3.UP * 0.85 + fwd * 0.35).normalized(), 40, 0.48, 5.2, 14.5, 82.0)
+	VFX.spawn_element_accent_particles(host, det_center + Vector3.UP * 0.5, fwd, element_type, 2.0)
 
 func _spawn_ground_wind_ring(host: Node, at: Vector3, size_m: float, duration: float, intensity := 0.95, finisher := 0.5) -> void:
 	var ring := MeshInstance3D.new()
@@ -867,6 +994,7 @@ func _spawn_ground_wind_ring(host: Node, at: Vector3, size_m: float, duration: f
 
 func _spawn_ground_dust(host: Node, at: Vector3, amount: int, lifetime: float, ring_r: float, vel_max: float, scale_max: float) -> void:
 	var dust := CPUParticles3D.new()
+	dust.emitting = false
 	dust.amount = amount
 	dust.lifetime = lifetime
 	dust.one_shot = true
@@ -908,13 +1036,18 @@ func _spawn_ground_dust(host: Node, at: Vector3, amount: int, lifetime: float, r
 		Color(1.0, 1.0, 1.0, 0.0),
 	])
 	dust.color_ramp = ramp
+	if host is Node3D:
+		dust.position = (host as Node3D).to_local(at)
 	host.add_child(dust)
 	dust.global_position = at
+	dust.reset_physics_interpolation()
+	dust.restart()
 	dust.emitting = true
 	_track_transient(dust, lifetime + 0.14)
 
 func _spawn_flying_rocks(host: Node, at: Vector3, fwd: Vector3, amount: int) -> void:
 	var rocks := CPUParticles3D.new()
+	rocks.emitting = false
 	rocks.amount = amount
 	rocks.lifetime = 0.62
 	rocks.one_shot = true
@@ -950,14 +1083,19 @@ func _spawn_flying_rocks(host: Node, at: Vector3, fwd: Vector3, amount: int) -> 
 	curve.add_point(Vector2(0.72, 0.92))
 	curve.add_point(Vector2(1.0, 0.0))
 	rocks.scale_amount_curve = curve
+	if host is Node3D:
+		rocks.position = (host as Node3D).to_local(at)
 	host.add_child(rocks)
 	rocks.global_position = at
+	rocks.reset_physics_interpolation()
+	rocks.restart()
 	rocks.emitting = true
 	_track_transient(rocks, rocks.lifetime + 0.14)
 
 func _spawn_steel_sparks(host: Node, at: Vector3, dir: Vector3, amount: int, lifetime: float,
 		vel_min: float, vel_max: float, spread := 64.0) -> void:
 	var sparks := GPUParticles3D.new()
+	sparks.emitting = false
 	sparks.amount = amount
 	sparks.lifetime = lifetime
 	sparks.one_shot = true
@@ -973,7 +1111,10 @@ func _spawn_steel_sparks(host: Node, at: Vector3, dir: Vector3, amount: int, lif
 	proc.damping_max = 6.5
 	proc.scale_min = 0.75
 	proc.scale_max = 1.45
-	proc.color = Color(0.98, 0.97, 0.92, 1.0)
+	var pal: Dictionary = VFX.get_weapon_palette(&"zanbato", element_type)
+	var p_core: Color = pal["core_color"] as Color
+	var p_edge: Color = pal["edge_color"] as Color
+	proc.color = p_core
 	sparks.process_material = proc
 	var spark_mesh := BoxMesh.new()
 	spark_mesh.size = Vector3(0.014, 0.014, 0.18)
@@ -981,16 +1122,20 @@ func _spawn_steel_sparks(host: Node, at: Vector3, dir: Vector3, amount: int, lif
 	sp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sp_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	sp_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	sp_mat.albedo_color = Color(0.98, 0.97, 0.92, 0.94)
+	sp_mat.albedo_color = Color(p_core.r, p_core.g, p_core.b, 0.94)
 	sp_mat.emission_enabled = true
-	sp_mat.emission = WARM_STEEL
+	sp_mat.emission = WARM_STEEL if element_type == &"none" else p_edge
 	sp_mat.emission_energy_multiplier = 3.8
 	sp_mat.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
 	spark_mesh.material = sp_mat
 	sparks.draw_pass_1 = spark_mesh
 	sparks.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Y_TO_VELOCITY
+	if host is Node3D:
+		sparks.position = (host as Node3D).to_local(at)
 	host.add_child(sparks)
 	sparks.global_position = at
+	sparks.reset_physics_interpolation()
+	sparks.restart()
 	sparks.emitting = true
 	_track_transient(sparks, lifetime + 0.12)
 
@@ -1010,7 +1155,7 @@ func _spawn_flash_light(host: Node, at: Vector3, col: Color, energy: float, rng:
 # ==============================================================================
 func spawn_slender_crescent(origin: Vector3, forward: Vector3, roll_deg := 10.0,
 		start_scale := Vector3(0.95, 0.72, 0.95), end_scale := Vector3(1.85, 1.05, 1.75),
-		travel := 4.2, duration := 0.38, intensity := 3.1, y_offset := 1.02,
+		travel := 4.2, duration := 0.38, intensity := 3.8, y_offset := 1.02,
 		with_ground_ring := true, sickle_count := 0) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
@@ -1022,34 +1167,22 @@ func spawn_slender_crescent(origin: Vector3, forward: Vector3, roll_deg := 10.0,
 		fwd = Vector3.FORWARD
 	var yaw := atan2(-fwd.x, -fwd.z)
 	var slash_origin := origin + Vector3.UP * y_offset + fwd * 0.65
-	var main_mesh: Mesh = crescent_mesh if crescent_mesh != null else sweep_arc_mesh
-	if main_mesh != null:
-		var wmat := ShaderMaterial.new()
-		wmat.shader = CRESCENT_SHADER
-		wmat.set_shader_parameter("progress", 0.0)
-		wmat.set_shader_parameter("intensity", intensity)
-		wmat.render_priority = 2
-		var wnode := MeshInstance3D.new()
-		wnode.mesh = main_mesh
-		wnode.material_override = wmat
-		wnode.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		host.add_child(wnode)
-		var w_basis := Basis(Vector3.UP, yaw) * Basis(Vector3.FORWARD, deg_to_rad(roll_deg))
-		wnode.global_transform = Transform3D(w_basis.scaled_local(start_scale), slash_origin)
-		wnode.reset_physics_interpolation()
-		active_waves.append({
-			"node": wnode,
-			"mat": wmat,
-			"origin": slash_origin,
-			"vel": fwd,
-			"travel": travel,
-			"basis": w_basis,
-			"spin_rad": 0.0,
-			"start_scale": start_scale,
-			"end_scale": end_scale,
-			"age": 0.0,
-			"duration": duration,
-		})
+	var w_basis := Basis(Vector3.UP, yaw) * Basis(Vector3.FORWARD, deg_to_rad(roll_deg))
+	VFX.spawn_arc_slash(host, slash_origin, w_basis, {
+		"weapon_style": &"zanbato",
+		"element_type": element_type,
+		"arc_deg": 176.0,
+		"inner_radius": 0.78,
+		"outer_radius": 2.35,
+		"start_scale": start_scale,
+		"end_scale": end_scale,
+		"travel_dist": travel,
+		"travel_dir": fwd,
+		"duration": duration,
+		"core_hdr": intensity,
+		"ink_edge_strength": 0.80,
+		"dual_layer": true,
+	})
 	if sickle_count > 0 and wind_blade_mesh != null:
 		for i in sickle_count:
 			var a := yaw + (float(i) - float(sickle_count - 1) * 0.5) * 0.95

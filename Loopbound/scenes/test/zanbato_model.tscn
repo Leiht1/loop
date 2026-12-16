@@ -1,76 +1,7 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=2 format=3]
 
-[sub_resource type="StandardMaterial3D" id="Mat_DarkWrap"]
-albedo_color = Color(0.11, 0.115, 0.13, 1)
-metallic = 0.18
-roughness = 0.72
-
-[sub_resource type="StandardMaterial3D" id="Mat_HeavyIron"]
-albedo_color = Color(0.19, 0.205, 0.23, 1)
-metallic = 0.86
-roughness = 0.36
-
-[sub_resource type="StandardMaterial3D" id="Mat_ColdSteel"]
-albedo_color = Color(0.74, 0.78, 0.84, 1)
-metallic = 0.94
-roughness = 0.2
-
-[sub_resource type="StandardMaterial3D" id="Mat_SteelEdge"]
-albedo_color = Color(0.88, 0.91, 0.96, 1)
-metallic = 0.97
-roughness = 0.12
-
-[sub_resource type="CylinderMesh" id="Mesh_LongHilt"]
-top_radius = 0.022
-bottom_radius = 0.02
-height = 0.62
-radial_segments = 12
-
-[sub_resource type="BoxMesh" id="Mesh_Pommel"]
-size = Vector3(0.056, 0.06, 0.056)
-
-[sub_resource type="BoxMesh" id="Mesh_Guard"]
-size = Vector3(0.068, 0.036, 0.17)
-
-[sub_resource type="BoxMesh" id="Mesh_BladeSpine"]
-size = Vector3(0.024, 1.32, 0.072)
-
-[sub_resource type="PrismMesh" id="Mesh_BladeEdge"]
-left_to_right = 0.5
-size = Vector3(0.016, 1.32, 0.048)
-
-[sub_resource type="PrismMesh" id="Mesh_BladeTip"]
-left_to_right = 0.0
-size = Vector3(0.022, 0.24, 0.11)
+[ext_resource type="PackedScene" path="res://assets/weapons/zanbato.glb" id="1"]
 
 [node name="ZanbatoModel" type="Node3D"]
 
-[node name="LongHilt" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.18, 0)
-mesh = SubResource("Mesh_LongHilt")
-surface_material_override/0 = SubResource("Mat_DarkWrap")
-
-[node name="Pommel" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
-mesh = SubResource("Mesh_Pommel")
-surface_material_override/0 = SubResource("Mat_HeavyIron")
-
-[node name="HeavyGuard" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.14, 0)
-mesh = SubResource("Mesh_Guard")
-surface_material_override/0 = SubResource("Mat_HeavyIron")
-
-[node name="BladeSpine" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.81, -0.014)
-mesh = SubResource("Mesh_BladeSpine")
-surface_material_override/0 = SubResource("Mat_ColdSteel")
-
-[node name="BladeEdge" type="MeshInstance3D" parent="."]
-transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0, 0.81, 0.044)
-mesh = SubResource("Mesh_BladeEdge")
-surface_material_override/0 = SubResource("Mat_SteelEdge")
-
-[node name="BladeTip" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.59, 0.004)
-mesh = SubResource("Mesh_BladeTip")
-surface_material_override/0 = SubResource("Mat_SteelEdge")
+[node name="FantasyZanbato" parent="." instance=ExtResource("1")]

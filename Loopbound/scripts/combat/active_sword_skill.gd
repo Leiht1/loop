@@ -20,6 +20,8 @@ var freeze_locomotion_anim := false
 var cooldown_remaining := 0.0
 var elapsed := 0.0
 var cast_id := 0
+static var _global_source_cast_seq: int = 0
+var active_source_cast_id: int = 0
 var direction := Vector3.ZERO
 var hit_pending := false
 var hit_confirmed := false
@@ -35,13 +37,16 @@ var request_path: String
 
 func set_element_type(new_element: StringName) -> void:
 	element_type = new_element if new_element != &"" else &"none"
+	if is_instance_valid(effects) and "element_type" in effects:
+		effects.set("element_type", element_type)
 
 func get_skill_id() -> StringName:
 	return StringName(action) if not action.is_empty() else StringName(name)
 
-func report_skill_hit(target: Node, damage: float) -> void:
+func report_skill_hit(target: Node, damage: float, override_source_cast_id: int = 0) -> void:
 	if combat != null and combat.has_method("notify_hit_landed"):
-		combat.notify_hit_landed(target, damage, element_type, true, get_skill_id())
+		var src_id: int = override_source_cast_id if override_source_cast_id > 0 else active_source_cast_id
+		combat.notify_hit_landed(target, damage, element_type, true, get_skill_id(), src_id)
 
 func create_default_cancel_profile() -> Resource:
 	return CancelProfile.new()
@@ -84,6 +89,23 @@ func rebind_weapon(new_weapon: Node3D) -> void:
 		weapon.target_hit.connect(on_hit)
 	if is_instance_valid(effects):
 		effects.weapon = weapon
+
+
+func rebind_host_for_clone(clone_actor: CharacterBody3D, clone_weapon: Node3D, clone_tree: AnimationTree) -> void:
+	combat = clone_actor
+	body = clone_actor
+	tree = clone_tree
+	rebind_weapon(clone_weapon)
+	if is_instance_valid(effects):
+		if effects.get_parent() != clone_actor:
+			effects.set_meta("_transferring_to_clone", true)
+			if effects.get_parent() != null:
+				effects.get_parent().remove_child(effects)
+			clone_actor.add_child(effects)
+			effects.remove_meta("_transferring_to_clone")
+		effects.weapon = clone_weapon
+		if "element_type" in effects:
+			effects.element_type = element_type
 
 func install_skill(owner_combat: Node, clips: AnimationPlayer, clip: Animation, skill_action: String,
 		base_node: String, blend: Vector2, effect_script: Script) -> void:
@@ -146,8 +168,12 @@ func begin_cast(facing: Vector3, cooldown: float, window: Vector2, multiplier: f
 	hit_pending = false
 	hit_confirmed = false
 	cast_id += 1
+	_global_source_cast_seq += 1
+	active_source_cast_id = _global_source_cast_seq
 	active = true
 	cooldown_remaining = cooldown
+	if is_instance_valid(effects) and "element_type" in effects:
+		effects.set("element_type", element_type)
 	if one_shot_node != null:
 		one_shot_node.fadeout_time = default_fadeout_time
 	tree.set("parameters/idle_variation/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
@@ -180,6 +206,13 @@ func end_cast(fade := false, custom_fadeout := -1.0) -> void:
 		tree.set(request_path, AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT if fade
 			else AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
 	ended.emit(cast_id, Engine.get_physics_frames(), elapsed)
+	# 本体技能自然收招或被取消时立刻通知清除该次释放绑定的敌人头顶印记；
+	# 若该技能已移交右键分身（combat 为 ShadowCloneActor），则由分身延展至 0.8s 残影余韵结束后统一清除。
+	var is_owned_by_clone: bool = combat != null and (combat.is_in_group("shadow_clones") or combat.has_method("is_clone_active"))
+	var has_world_fx: bool = has_method("has_pending_world_effects") and bool(call("has_pending_world_effects"))
+	if not is_owned_by_clone and not has_world_fx and not (has_meta("_transferring_to_clone") and bool(get_meta("_transferring_to_clone"))):
+		if active_source_cast_id > 0 and combat != null and combat.has_method("notify_cast_ended"):
+			combat.notify_cast_ended(active_source_cast_id)
 
 func cancel(preserve_momentum := false, fadeout_time := 0.10) -> void:
 	if not active:

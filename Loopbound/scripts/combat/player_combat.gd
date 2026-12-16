@@ -4,16 +4,40 @@ const SwordFiveComboBuilder = preload("res://scripts/animation/sword_five_combo_
 const LongBladeComboBuilder = preload("res://scripts/animation/long_blade_combo_builder.gd")
 const CancelProfile = preload("res://scripts/combat/action_cancel_profile.gd")
 const WeaponDataScript = preload("res://scripts/combat/weapon_data.gd")
+const ShadowCloneActorScript = preload("res://scripts/combat/shadow_clone_actor.gd")
+const VFXFactory = preload("res://scripts/vfx/vfx_factory.gd")
 const GROUND_CRATER_SLAM_SHADER := preload("res://assets/vfx/common/ground_crater_slam.gdshader")
 const GROUND_DUST_SHADER := preload("res://assets/vfx/dash_slash/ground_dust.gdshader")
+const CRESCENT_WAVE_SHADER := preload("res://assets/vfx/moon_cleave/crescent_wave.gdshader")
 
 const DEFAULT_STRAIGHT_SWORD_PATH := "res://assets/weapons/straight_sword.tres"
 const DEFAULT_LONG_BLADE_PATH := "res://assets/weapons/long_blade.tres"
 const DEFAULT_ZANBATO_PATH := "res://assets/weapons/zanbato.tres"
 const DEFAULT_LONG_BLADE_STUB_PATH := "res://assets/weapons/long_blade_stub.tres"
+const DEFAULT_DEFLECT_SCRIPT_PATH := "res://scripts/combat/straight_sword_deflect.gd"
+
+const DEFLECT_BASE_COOLDOWN := 0.9
+const DEFLECT_WINDOW_DURATION := 0.22
+const DEFLECT_COUNTER_INVULN_DURATION := 0.45
+const DEFLECT_CLASH_HITSTOP := 0.11
+const ENHANCED_DODGE_COOLDOWN: float = 5.0
+const ENHANCED_DODGE_EARLY_SKILL_CANCEL_AT: float = 0.14
+const OVERLOAD_RESONANCE_RADIUS: float = 3.8
+const OVERLOAD_RESONANCE_DAMAGE: float = 260.0
+const OVERLOAD_RESONANCE_HITSTOP: float = 0.090
+const OVERLOAD_RESONANCE_STAGGER: float = 0.85
+const OVERLOAD_RESONANCE_KNOCKBACK: float = 4.2
+const OVERLOAD_RESONANCE_POSTURE_DAMAGE: float = 55.0
 
 signal weapon_equipped(weapon_data: WeaponData)
 signal hit_landed(target: Node, damage: float, element_type: StringName, is_skill: bool, skill_id: StringName)
+signal deflect_started()
+signal deflect_succeeded(attacker: Node, clash_point: Vector3, is_projectile: bool)
+signal skill_slot_element_changed(weapon_id: StringName, slot: String, element_type: StringName)
+signal enhanced_dodge_triggered(cooldown_duration: float)
+signal shadow_clone_spawned(clone: Node)
+signal shadow_clone_expired(clone: Node)
+signal elemental_resonance_triggered(resonance_type: StringName, target: Node3D, position: Vector3)
 
 # 100% Mocap-Based 5-Hit Combo (defaults for Straight Sword; overridden by WeaponData when provided):
 const SWING_ENDS := [0.42, 0.76, 1.18, 1.72, 3.44]
@@ -57,15 +81,57 @@ const FOREHAND_WEAPON_ANGLE_DEG := 78.0
 const REVERSE_WEAPON_POS := Vector3(-0.028, 0.068, 0.010)
 const REVERSE_WEAPON_ANGLE_DEG := -38.0
 
-const SKILL_SLOT_ORDER := ["Q", "E", "R", "F", "G", "T", "V"]
-const SKILL_SLOT_ACTIONS := {
-	"Q": "dash_slash",
-	"E": "spin_slash",
-	"R": "energy_thrust",
-	"F": "frost_sword_rain",
+const CORE_SKILL_SLOTS: Array[String] = ["1", "2", "3", "4"]
+const SKILL_SLOT_ORDER: Array[String] = ["1", "2", "3", "4", "G", "T", "V"]
+const LEGACY_SLOT_REMAP: Dictionary = {
+	"Q": "1",
+	"E": "2",
+	"R": "3",
+	"F": "4",
+}
+const SKILL_SLOT_ACTIONS: Dictionary = {
+	"1": "skill_slot_1",
+	"2": "skill_slot_2",
+	"3": "skill_slot_3",
+	"4": "skill_slot_4",
 	"G": "moon_cleave",
 	"T": "azure_dragon",
 	"V": "phantom_blade_dance",
+}
+const SKILL_DISPLAY_NAMES: Dictionary = {
+	"sword_pierce_lunge": "疾影连刺",
+	"swallow_return": "燕返·回风",
+	"blade_rain_dance": "剑雨乱舞",
+	"sword_sky_piercer": "破空穿云",
+	"long_blade_iai_dash": "居合破军",
+	"long_blade_crescent_twin": "双月斩",
+	"long_blade_gale_waves": "疾风剑浪",
+	"long_blade_colossal_iai": "巨刃居合",
+	"zanbato_charge_cleave": "蓄力裂空",
+	"zanbato_earth_slam": "裂地重砸",
+	"zanbato_whirl_cleave": "旋风重斩",
+	"long_blade_sky_breaker": "破天重斩",
+	"dash_slash": "突进斩",
+	"spin_slash": "回旋斩",
+	"energy_thrust": "剑气贯刺",
+	"frost_sword_rain": "万剑归宗",
+	"moon_cleave": "斩月",
+	"azure_dragon": "苍龙破云",
+	"phantom_blade_dance": "八方剑影",
+}
+const SKILL_SHORT_NAMES: Dictionary = {
+	"sword_pierce_lunge": "连刺",
+	"swallow_return": "燕返",
+	"blade_rain_dance": "剑雨",
+	"sword_sky_piercer": "破空",
+	"long_blade_iai_dash": "居合",
+	"long_blade_crescent_twin": "双月",
+	"long_blade_gale_waves": "疾风",
+	"long_blade_colossal_iai": "巨刃",
+	"zanbato_charge_cleave": "裂空",
+	"zanbato_earth_slam": "裂地",
+	"zanbato_whirl_cleave": "旋风",
+	"long_blade_sky_breaker": "破天",
 }
 const SKILL_ID_TO_SCRIPT := {
 	"dash_slash": "res://scripts/combat/dash_slash.gd",
@@ -80,6 +146,9 @@ const SKILL_ID_TO_SCRIPT := {
 	"long_blade_sky_breaker": "res://scripts/combat/long_blade_sky_breaker.gd",
 	"long_blade_swallow_return": "res://scripts/combat/long_blade_swallow_return.gd",
 	"long_blade_crescent_draw": "res://scripts/combat/long_blade_crescent_draw.gd",
+	"long_blade_crescent_twin": "res://scripts/combat/long_blade_crescent_twin.gd",
+	"long_blade_gale_waves": "res://scripts/combat/long_blade_gale_waves.gd",
+	"long_blade_colossal_iai": "res://scripts/combat/long_blade_colossal_iai.gd",
 	"zanbato_charge_cleave": "res://scripts/combat/zanbato_charge_cleave.gd",
 	"zanbato_earth_slam": "res://scripts/combat/zanbato_earth_slam.gd",
 	"zanbato_whirl_cleave": "res://scripts/combat/zanbato_whirl_cleave.gd",
@@ -88,6 +157,10 @@ const SKILL_ID_TO_SCRIPT := {
 	"swallow_return": "res://scripts/combat/swallow_return.gd",
 	"blade_rain_dance": "res://scripts/combat/blade_rain_dance.gd",
 	"sword_crescent_sweep": "res://scripts/combat/sword_crescent_sweep.gd",
+	"sword_sky_piercer": "res://scripts/combat/sword_sky_piercer.gd",
+	"straight_sword_deflect": "res://scripts/combat/straight_sword_deflect.gd",
+	"long_blade_deflect": "res://scripts/combat/long_blade_deflect.gd",
+	"zanbato_deflect": "res://scripts/combat/zanbato_deflect.gd",
 }
 
 @export var default_weapon_data: WeaponData
@@ -126,9 +199,20 @@ var current_light_tints: Array[Color] = []
 var dodge_attack_cancel_profile: Resource
 
 var _installed_skills: Dictionary = {}
+var _slot_script_paths: Dictionary = {}
+var _weapon_slot_elements: Dictionary = {}
 var active_skill_slots: Dictionary = {}
 var active_regular_skills: Array[Node] = []
 var active_ultimate_skills: Array[Node] = []
+var active_deflect_skill: Node
+var deflect_cooldown_remaining := 0.0
+var deflect_window_remaining := 0.0
+var deflect_invuln_remaining := 0.0
+var enhanced_dodge_cooldown_remaining: float = 0.0
+var resonance_hitstop_remaining: float = 0.0
+var ui_input_blocked: bool = false
+var active_shadow_clones: Array[Node] = []
+var _next_clone_id: int = 0
 
 var dash_slash: Node
 var spin_slash: Node
@@ -161,6 +245,9 @@ var light_hit_confirmed := false
 var heavy_cue_fired := false
 var finisher_spin2_fired := false
 var finisher_slam_fired := false
+var long_blade_sheathe_cue_fired := false
+var long_blade_spin_side := 1.0
+var _cached_crescent_mesh: Mesh
 var sprint_grip_blend := 0.0
 var weapon: Node3D
 var skeleton: Skeleton3D
@@ -170,7 +257,10 @@ var controller: CharacterBody3D
 var last_executed_skill_record: Dictionary = {}
 
 func _ready() -> void:
+	add_to_group("player_combat")
 	controller = get_parent()
+	if controller != null:
+		controller.set_meta("combat_node", self)
 	skeleton = controller.visual.find_children("*", "Skeleton3D", true, false)[0]
 	weapon_socket = BoneAttachment3D.new()
 	weapon_socket.name = "RightHandWeaponSocket"
@@ -218,16 +308,45 @@ func _init_weapon_loadout() -> void:
 func _ensure_input_actions() -> void:
 	if not InputMap.has_action("attack"):
 		InputMap.add_action("attack")
-		var key := InputEventKey.new()
+		var key: InputEventKey = InputEventKey.new()
 		key.physical_keycode = KEY_J
 		InputMap.action_add_event("attack", key)
-		var mouse := InputEventMouseButton.new()
+		var mouse: InputEventMouseButton = InputEventMouseButton.new()
 		mouse.button_index = MOUSE_BUTTON_LEFT
 		InputMap.action_add_event("attack", mouse)
-	_ensure_key_action("weapon_slot_1", KEY_1)
-	_ensure_key_action("weapon_slot_2", KEY_2)
-	_ensure_key_action("weapon_slot_3", KEY_3)
+	# 彻底移除旧 Q/E/R/F 技能触发动作与旧右键弹反动作，避免与新键位冲突
+	for legacy_action: String in ["dash_slash", "spin_slash", "energy_thrust", "frost_sword_rain", "mouse_right"]:
+		if InputMap.has_action(legacy_action):
+			InputMap.erase_action(legacy_action)
+	_ensure_key_action("skill_slot_1", KEY_1)
+	_ensure_key_action("skill_slot_2", KEY_2)
+	_ensure_key_action("skill_slot_3", KEY_3)
+	_ensure_key_action("skill_slot_4", KEY_4)
+	_replace_mouse_action("enhanced_dodge", MOUSE_BUTTON_RIGHT)
+	_replace_key_action("deflect", KEY_F)
+	_ensure_key_action("toggle_enchant_ui", KEY_E)
+	_ensure_key_action("weapon_slot_1", KEY_F1)
+	_ensure_key_action("weapon_slot_2", KEY_F2)
+	_ensure_key_action("weapon_slot_3", KEY_F3)
 	_ensure_key_action("weapon_cycle", KEY_TAB)
+
+static func _replace_key_action(action_name: String, keycode: Key) -> void:
+	if not InputMap.has_action(action_name):
+		InputMap.add_action(action_name)
+	else:
+		InputMap.action_erase_events(action_name)
+	var key: InputEventKey = InputEventKey.new()
+	key.physical_keycode = keycode
+	InputMap.action_add_event(action_name, key)
+
+static func _replace_mouse_action(action_name: String, button_index: MouseButton) -> void:
+	if not InputMap.has_action(action_name):
+		InputMap.add_action(action_name)
+	else:
+		InputMap.action_erase_events(action_name)
+	var mouse: InputEventMouseButton = InputEventMouseButton.new()
+	mouse.button_index = button_index
+	InputMap.action_add_event(action_name, mouse)
 
 static func _ensure_key_action(action_name: String, keycode: Key) -> void:
 	if not InputMap.has_action(action_name):
@@ -235,6 +354,13 @@ static func _ensure_key_action(action_name: String, keycode: Key) -> void:
 		var key := InputEventKey.new()
 		key.physical_keycode = keycode
 		InputMap.action_add_event(action_name, key)
+
+static func _ensure_mouse_action(action_name: String, button_index: MouseButton) -> void:
+	if not InputMap.has_action(action_name):
+		InputMap.add_action(action_name)
+		var mouse := InputEventMouseButton.new()
+		mouse.button_index = button_index
+		InputMap.action_add_event(action_name, mouse)
 
 func _warmup_vfx_once() -> void:
 	# Wait 2 rendered frames so AnimationTree evaluates the armed idle pose (avoiding bind T-pose in cached ghost meshes).
@@ -254,8 +380,106 @@ func set_blend_tree_tail(node_name: String) -> void:
 	blend_tree_tail = node_name
 
 func notify_hit_landed(target: Node, damage: float, element_type: StringName = &"none",
-		is_skill: bool = false, skill_id: StringName = &"") -> void:
-	hit_landed.emit(target, damage, element_type, is_skill, skill_id)
+		is_skill: bool = false, skill_id: StringName = &"", source_cast_id: int = 0) -> void:
+	var norm_elem: StringName = VFXFactory.normalize_element_type(element_type)
+	hit_landed.emit(target, damage, norm_elem, is_skill, skill_id)
+	if is_skill and (norm_elem == &"fire" or norm_elem == &"lightning") and is_instance_valid(target) and target.has_method("apply_element_hit"):
+		var result: Dictionary = target.apply_element_hit(norm_elem, source_cast_id) as Dictionary
+		if bool(result.get("triggered_resonance", false)) and target is Node3D:
+			var combo_key: StringName = StringName(String(result.get("combo_key", &"fire_lightning")))
+			_trigger_overload_resonance(target as Node3D, combo_key)
+
+func notify_cast_ended(source_cast_id: int) -> void:
+	if source_cast_id <= 0:
+		return
+	var st: SceneTree = get_tree()
+	if st != null:
+		st.call_group("enemies", "clear_element_mark_by_source", source_cast_id)
+
+func _collect_resonance_targets(center: Vector3, radius: float, primary_target: Node3D) -> Array[Node3D]:
+	var targets: Array[Node3D] = []
+	var seen: Dictionary = {}
+	if is_instance_valid(primary_target) and primary_target.has_method("receive_hit"):
+		seen[primary_target.get_instance_id()] = true
+		targets.append(primary_target)
+	var world: World3D = controller.get_world_3d() if is_instance_valid(controller) else null
+	if world != null:
+		var sphere: SphereShape3D = SphereShape3D.new()
+		sphere.radius = radius
+		var query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
+		query.shape = sphere
+		query.transform = Transform3D(Basis.IDENTITY, center)
+		query.collision_mask = 4
+		query.collide_with_bodies = true
+		query.collide_with_areas = true
+		var hits: Array[Dictionary] = world.direct_space_state.intersect_shape(query, 32)
+		for hit_info: Dictionary in hits:
+			var col: Object = hit_info.get("collider", null)
+			if col is Node3D and col.has_method("receive_hit"):
+				var node3d: Node3D = col as Node3D
+				var tid: int = node3d.get_instance_id()
+				if not seen.has(tid):
+					seen[tid] = true
+					targets.append(node3d)
+	var st: SceneTree = get_tree()
+	if st != null:
+		for n: Node in st.get_nodes_in_group("enemies"):
+			if not (n is Node3D) or not n.has_method("receive_hit"):
+				continue
+			var enemy_node: Node3D = n as Node3D
+			var tid2: int = enemy_node.get_instance_id()
+			if seen.has(tid2):
+				continue
+			var planar: Vector3 = enemy_node.global_position - center
+			planar.y = 0.0
+			if planar.length() <= radius + 0.35:
+				seen[tid2] = true
+				targets.append(enemy_node)
+	return targets
+
+func _trigger_overload_resonance(center_target: Node3D, resonance_type: StringName) -> void:
+	if not is_instance_valid(center_target):
+		return
+	var burst_pos: Vector3 = center_target.global_position + Vector3.UP * 1.05
+	var targets: Array[Node3D] = _collect_resonance_targets(center_target.global_position, OVERLOAD_RESONANCE_RADIUS, center_target)
+	var burst_tint: Color = Color(1.0, 0.52, 0.90)
+
+	for t_node: Node3D in targets:
+		if not is_instance_valid(t_node):
+			continue
+		t_node.receive_hit(OVERLOAD_RESONANCE_DAMAGE)
+		var push: Vector3 = t_node.global_position - center_target.global_position
+		push.y = 0.0
+		if push.length_squared() < 0.04 and is_instance_valid(controller):
+			push = t_node.global_position - controller.global_position
+			push.y = 0.0
+		var push_dir: Vector3 = push.normalized() if push.length_squared() > 0.001 else Vector3.FORWARD
+		if t_node.has_method("apply_stagger"):
+			t_node.apply_stagger(OVERLOAD_RESONANCE_STAGGER)
+		if t_node.has_method("apply_hit_reaction"):
+			t_node.apply_hit_reaction(push_dir, OVERLOAD_RESONANCE_KNOCKBACK, OVERLOAD_RESONANCE_HITSTOP, burst_tint)
+		if t_node.has_method("apply_posture_damage"):
+			t_node.apply_posture_damage(OVERLOAD_RESONANCE_POSTURE_DAMAGE)
+		elif "posture" in t_node:
+			var cur_posture: float = float(t_node.get("posture"))
+			t_node.set("posture", maxf(0.0, cur_posture - OVERLOAD_RESONANCE_POSTURE_DAMAGE))
+
+	resonance_hitstop_remaining = maxf(resonance_hitstop_remaining, OVERLOAD_RESONANCE_HITSTOP)
+
+	if DisplayServer.get_name() != "headless":
+		var host: Node = controller.get_parent() if is_instance_valid(controller) else null
+		if not is_instance_valid(host) and get_tree() != null:
+			host = get_tree().current_scene
+		VFXFactory.spawn_resonance_burst(resonance_type, burst_pos, host)
+		CombatSFX.play(self, &"ult_moon_shatter", 1.08, -0.4, 0.02)
+		CombatSFX.play(self, &"attack_hit_heavy", 0.78, 0.4, 0.02)
+		if is_instance_valid(controller) and is_instance_valid(controller.camera_rig):
+			if controller.camera_rig.has_method("impulse_shake"):
+				controller.camera_rig.impulse_shake(0.62, 0.24, Vector3(0.0, -0.07, 0.0), 0.78)
+			if controller.camera_rig.has_method("impulse_fov"):
+				controller.camera_rig.impulse_fov(-3.6, 0.03, 0.24)
+
+	elemental_resonance_triggered.emit(resonance_type, center_target, burst_pos)
 
 func record_executed_skill(skill: Node, cast_position: Vector3, cast_direction: Vector3) -> void:
 	if skill == null:
@@ -343,14 +567,11 @@ func _sync_stage_hitbox_reach(stage: int, is_dodge_atk := false) -> void:
 	var target_len := current_weapon.blade_length
 	var target_rad := current_weapon.hit_radius
 	if _is_long_blade_equipped() and not is_dodge_atk:
-		if stage == 2:
-			# 第 3 段旋身大横扫：超大横向扇面判定范围
-			target_len = current_weapon.blade_length * 1.25
-			target_rad = current_weapon.hit_radius * 1.45
-		elif stage == 3:
-			# 第 4 段居合收尾斩：宽弧收尾刀光判定
-			target_len = current_weapon.blade_length * 1.14
-			target_rad = current_weapon.hit_radius * 1.22
+		var lb_stage := clampi(stage, 0, LongBladeComboBuilder.BLADE_LENGTH_SCALES.size() - 1)
+		var len_scale: float = float(LongBladeComboBuilder.BLADE_LENGTH_SCALES[lb_stage])
+		var rad_scale: float = [1.15, 1.25, 1.38, 1.48][lb_stage]
+		target_len = current_weapon.blade_length * len_scale
+		target_rad = current_weapon.hit_radius * rad_scale
 	weapon.blade_length = target_len
 	weapon.hit_radius = target_rad
 
@@ -405,37 +626,157 @@ func _sync_named_skill_alias(skill_node: Node) -> void:
 		"phantom_blade_dance":
 			phantom_blade_dance = skill_node
 
+func _normalize_slot_key(raw_slot: String) -> String:
+	var upper: String = raw_slot.strip_edges().to_upper()
+	if LEGACY_SLOT_REMAP.has(upper):
+		return String(LEGACY_SLOT_REMAP[upper])
+	return upper
+
+
+func _ensure_weapon_element_bucket(data: WeaponData) -> Dictionary:
+	if data == null:
+		return {"1": &"none", "2": &"none", "3": &"none", "4": &"none"}
+	var wpn_id: StringName = data.weapon_id if data.weapon_id != &"" else StringName(data.resource_path)
+	if not _weapon_slot_elements.has(wpn_id):
+		var bucket: Dictionary = {}
+		for slot: String in CORE_SKILL_SLOTS:
+			bucket[slot] = data.get_slot_element(slot)
+		_weapon_slot_elements[wpn_id] = bucket
+	return _weapon_slot_elements[wpn_id] as Dictionary
+
+
+func get_skill_slot_element(slot: String, weapon_data: WeaponData = null) -> StringName:
+	var target_weapon: WeaponData = weapon_data if weapon_data != null else current_weapon
+	var norm_slot: String = _normalize_slot_key(slot)
+	if target_weapon == null:
+		return &"none"
+	var bucket: Dictionary = _ensure_weapon_element_bucket(target_weapon)
+	return WeaponDataScript.normalize_element_type(bucket.get(norm_slot, &"none"))
+
+
+func set_skill_slot_element(slot: String, element_type: StringName, weapon_data: WeaponData = null) -> void:
+	var target_weapon: WeaponData = weapon_data if weapon_data != null else current_weapon
+	if target_weapon == null:
+		return
+	var norm_slot: String = _normalize_slot_key(slot)
+	var normalized_elem: StringName = WeaponDataScript.normalize_element_type(element_type)
+	var bucket: Dictionary = _ensure_weapon_element_bucket(target_weapon)
+	bucket[norm_slot] = normalized_elem
+	target_weapon.set_slot_element(norm_slot, normalized_elem)
+	if target_weapon == current_weapon:
+		var skill_node: Node = active_skill_slots.get(norm_slot, null) as Node
+		if is_instance_valid(skill_node):
+			if skill_node.has_method("set_element_type"):
+				skill_node.set_element_type(normalized_elem)
+			elif "element_type" in skill_node:
+				skill_node.set("element_type", normalized_elem)
+			if "effects" in skill_node and is_instance_valid(skill_node.effects) and "element_type" in skill_node.effects:
+				skill_node.effects.element_type = normalized_elem
+	skill_slot_element_changed.emit(target_weapon.weapon_id, norm_slot, normalized_elem)
+
+
+func get_skill_slot_display_name(slot: String) -> String:
+	var norm_slot: String = _normalize_slot_key(slot)
+	var skill_node: Node = active_skill_slots.get(norm_slot, null) as Node
+	if is_instance_valid(skill_node):
+		var sid: String = String(skill_node.get_skill_id()) if skill_node.has_method("get_skill_id") else String(skill_node.name)
+		if SKILL_DISPLAY_NAMES.has(sid):
+			return String(SKILL_DISPLAY_NAMES[sid])
+		return sid
+	return "空槽位"
+
+
+func get_skill_slot_short_name(slot: String) -> String:
+	var norm_slot: String = _normalize_slot_key(slot)
+	var skill_node: Node = active_skill_slots.get(norm_slot, null) as Node
+	if is_instance_valid(skill_node):
+		var sid: String = String(skill_node.get_skill_id()) if skill_node.has_method("get_skill_id") else String(skill_node.name)
+		if SKILL_SHORT_NAMES.has(sid):
+			return String(SKILL_SHORT_NAMES[sid])
+		var full_name: String = get_skill_slot_display_name(norm_slot)
+		return full_name.substr(0, mini(2, full_name.length()))
+	return "--"
+
+
+func get_current_weapon_name() -> String:
+	if current_weapon != null and not current_weapon.display_name.is_empty():
+		return current_weapon.display_name
+	return "青冥直剑"
+
+
+func set_ui_input_blocked(blocked: bool) -> void:
+	ui_input_blocked = blocked
+	if blocked:
+		clear_input_buffer()
+	if is_instance_valid(controller):
+		if "ui_input_blocked" in controller:
+			controller.set("ui_input_blocked", blocked)
+		if is_instance_valid(controller.camera_rig) and "input_blocked" in controller.camera_rig:
+			controller.camera_rig.set("input_blocked", blocked)
+
+
 func _apply_weapon_skill_bindings(data: WeaponData) -> void:
 	active_skill_slots.clear()
+	_slot_script_paths.clear()
 	active_regular_skills.clear()
 	active_ultimate_skills.clear()
+	active_deflect_skill = null
 	if data == null:
 		return
+
+	var normalized_bindings: Dictionary = {}
+	for raw_key: Variant in data.skill_bindings.keys():
+		var slot: String = _normalize_slot_key(String(raw_key))
+		if not normalized_bindings.has(slot):
+			normalized_bindings[slot] = data.skill_bindings[raw_key]
+
+	var elem_bucket: Dictionary = _ensure_weapon_element_bucket(data)
 	for slot: String in SKILL_SLOT_ORDER:
-		if not data.skill_bindings.has(slot):
+		if not normalized_bindings.has(slot):
 			continue
-		var script_path := _resolve_skill_script_path(data.skill_bindings[slot])
+		var script_path: String = _resolve_skill_script_path(normalized_bindings[slot])
 		if script_path.is_empty():
 			continue
-		var skill_node := _ensure_skill_installed(script_path)
+		var skill_node: Node = _ensure_skill_installed(script_path)
 		if skill_node == null:
 			continue
 		active_skill_slots[slot] = skill_node
+		_slot_script_paths[slot] = script_path
+		var slot_elem: StringName = WeaponDataScript.normalize_element_type(elem_bucket.get(slot, &"none"))
+		if skill_node.has_method("set_element_type"):
+			skill_node.set_element_type(slot_elem)
+		elif "element_type" in skill_node:
+			skill_node.set("element_type", slot_elem)
 		if bool(skill_node.is_ultimate):
 			active_ultimate_skills.append(skill_node)
 		else:
 			active_regular_skills.append(skill_node)
-	for slot_key in data.skill_bindings.keys():
-		var slot := String(slot_key)
-		if active_skill_slots.has(slot):
+
+	var deflect_path: String = ""
+	if normalized_bindings.has("RMB"):
+		deflect_path = _resolve_skill_script_path(normalized_bindings["RMB"])
+	elif normalized_bindings.has("DEFLECT"):
+		deflect_path = _resolve_skill_script_path(normalized_bindings["DEFLECT"])
+	if deflect_path.is_empty():
+		deflect_path = DEFAULT_DEFLECT_SCRIPT_PATH
+	var deflect_node: Node = _ensure_skill_installed(deflect_path)
+	if deflect_node != null:
+		active_deflect_skill = deflect_node
+		active_skill_slots["RMB"] = deflect_node
+		_slot_script_paths["RMB"] = deflect_path
+
+	for slot_key: Variant in normalized_bindings.keys():
+		var slot: String = String(slot_key)
+		if slot == "RMB" or slot == "DEFLECT" or active_skill_slots.has(slot):
 			continue
-		var script_path := _resolve_skill_script_path(data.skill_bindings[slot_key])
+		var script_path: String = _resolve_skill_script_path(normalized_bindings[slot_key])
 		if script_path.is_empty():
 			continue
-		var skill_node := _ensure_skill_installed(script_path)
+		var skill_node: Node = _ensure_skill_installed(script_path)
 		if skill_node == null:
 			continue
 		active_skill_slots[slot] = skill_node
+		_slot_script_paths[slot] = script_path
 		if bool(skill_node.is_ultimate):
 			active_ultimate_skills.append(skill_node)
 		else:
@@ -459,6 +800,9 @@ func equip_weapon(new_weapon: WeaponData) -> bool:
 
 	# 1. 安全中止当前正在进行的技能或普攻，避免特效残留与状态卡死
 	clear_input_buffer()
+	deflect_window_remaining = 0.0
+	deflect_invuln_remaining = 0.0
+	deflect_cooldown_remaining = 0.0
 	var active_skill := get_active_skill()
 	if active_skill != null:
 		active_skill.cancel(false, CANCEL_TO_SKILL_XFADE)
@@ -510,14 +854,10 @@ func equip_weapon(new_weapon: WeaponData) -> bool:
 	if dodge_attack_anim_node != null and new_weapon.dodge_attack_animation != null:
 		var dodge_anim_name := "dodge_attack_" + String(new_weapon.weapon_id)
 		var dodge_src: Animation = new_weapon.dodge_attack_animation
-		if new_weapon.weapon_id == &"long_blade":
-			dodge_src = LongBladeComboBuilder.build_dodge_attack_clip(dodge_src, idle_clip)
 		_register_weapon_animation(dodge_anim_name, dodge_src, is_two_handed)
 		dodge_attack_anim_node.animation = dodge_anim_name
 		if new_weapon.dodge_attack_cancel_profile != null:
 			dodge_attack_cancel_profile = new_weapon.dodge_attack_cancel_profile.duplicate()
-		elif new_weapon.weapon_id == &"long_blade":
-			dodge_attack_cancel_profile = LongBladeComboBuilder.build_dodge_attack_cancel_profile()
 		else:
 			dodge_attack_cancel_profile = CancelProfile.create(0.36, 0.38, 0.40, 0.42, true, Vector2.ZERO)
 
@@ -687,8 +1027,17 @@ func get_light_lunge_velocity() -> Vector3:
 	var window: Vector2 = _get_lunge_window(stage)
 	if stage_elapsed < window.x or stage_elapsed > window.y:
 		return Vector3.ZERO
-	var t := inverse_lerp(window.x, window.y, stage_elapsed)
-	var envelope := sin(clampf(t, 0.0, 1.0) * PI)
+	var t := clampf(inverse_lerp(window.x, window.y, stage_elapsed), 0.0, 1.0)
+	if _is_long_blade_equipped():
+		# 长刀游走滑步：前快后缓的流畅惯性包络，收招衔接 WASD 移动软取消不刹死
+		var lb_env := sin(pow(t, 0.72) * PI)
+		var move_dir := forward.normalized()
+		if stage == 2:
+			# 第 3 段旋身回环斩：挥砍同时向侧前方小幅游走滑步
+			var right := move_dir.cross(Vector3.UP).normalized()
+			move_dir = (move_dir * 0.80 + right * (long_blade_spin_side * 0.60)).normalized()
+		return move_dir * (_get_lunge_speed(stage) * lb_env)
+	var envelope := sin(t * PI)
 	return forward.normalized() * (_get_lunge_speed(stage) * envelope)
 
 func install_attack() -> void:
@@ -942,12 +1291,16 @@ func is_current_action_hit_confirmed() -> bool:
 	return false
 
 func is_in_hyper_armor() -> bool:
+	if deflect_invuln_remaining > 0.0:
+		return true
 	var profile := get_current_action_profile()
 	if profile == null:
 		return false
 	return profile.has_hyper_armor(get_current_action_elapsed())
 
 func is_invulnerable() -> bool:
+	if deflect_invuln_remaining > 0.0:
+		return true
 	if controller != null and controller.dodging:
 		return true
 	var active_skill := get_active_skill()
@@ -955,9 +1308,28 @@ func is_invulnerable() -> bool:
 		return bool(active_skill.is_invulnerable())
 	return false
 
+func is_deflect_window_active() -> bool:
+	if deflect_window_remaining <= 0.0 or active_deflect_skill == null or not bool(active_deflect_skill.active):
+		return false
+	if active_deflect_skill.has_method("is_in_deflect_stance"):
+		return bool(active_deflect_skill.is_in_deflect_stance())
+	return true
+
+func is_deflect_invulnerable() -> bool:
+	return deflect_invuln_remaining > 0.0
+
 func can_cancel_current_action(intent_type: int, target_skill: Node = null) -> bool:
 	var active_skill := get_active_skill()
 	if active_skill != null:
+		if intent_type == CancelProfile.Intent.DEFLECT:
+			if active_skill == active_deflect_skill:
+				if deflect_cooldown_remaining > 0.0:
+					return false
+				return active_skill.can_cancel_into(intent_type, active_skill.elapsed, active_skill.hit_confirmed)
+			if bool(active_skill.is_ultimate):
+				# 终极技在起手前摇极早段或收招段允许弹反中断，不破坏终极技高光定帧
+				return active_skill.elapsed <= 0.16 or active_skill.can_cancel_into(CancelProfile.Intent.DODGE, active_skill.elapsed, active_skill.hit_confirmed)
+			return active_skill.can_cancel_into(intent_type, active_skill.elapsed, active_skill.hit_confirmed)
 		if target_skill != null and target_skill == active_skill:
 			return false
 		return active_skill.can_cancel_into(intent_type, active_skill.elapsed, active_skill.hit_confirmed)
@@ -1020,10 +1392,22 @@ func buffer_intent(intent_type: int, skill: Node = null, custom_window := -1.0,
 	elif intent_type == CancelProfile.Intent.WEAPON_SWITCH:
 		if target_weapon == null or target_weapon == current_weapon:
 			return
-	if controller.dodging and intent_type != CancelProfile.Intent.DODGE:
-		if controller.dodge_elapsed < controller.DODGE_DURATION - dodge_attack_buffer_time:
+	elif intent_type == CancelProfile.Intent.DEFLECT:
+		if active_deflect_skill == null or deflect_cooldown_remaining > window:
 			return
-		window = maxf(window, dodge_attack_buffer_time)
+	elif intent_type == CancelProfile.Intent.ENHANCED_DODGE:
+		if enhanced_dodge_cooldown_remaining > 0.0:
+			return
+	if controller.dodging and intent_type != CancelProfile.Intent.DODGE and intent_type != CancelProfile.Intent.ENHANCED_DODGE:
+		var is_enh_dodge: bool = "is_enhanced_dodge" in controller and bool(controller.get("is_enhanced_dodge"))
+		if is_enh_dodge:
+			# 强化闪避（0.16s）期间放宽预输入，结束瞬间立刻开放普攻与 1~4 技能无缝衔接
+			window = maxf(window, 0.28)
+		else:
+			var dodge_dur: float = float(controller.get("current_dodge_duration")) if "current_dodge_duration" in controller else float(controller.DODGE_DURATION)
+			if controller.dodge_elapsed < dodge_dur - dodge_attack_buffer_time:
+				return
+			window = maxf(window, dodge_attack_buffer_time)
 	for i in range(input_buffer.size() - 1, -1, -1):
 		var existing_intent := int(input_buffer[i]["intent"])
 		if existing_intent == intent_type:
@@ -1046,13 +1430,19 @@ func buffer_intent(intent_type: int, skill: Node = null, custom_window := -1.0,
 	_sync_buffer_mirrors()
 
 func capture_inputs() -> void:
+	if ui_input_blocked:
+		return
 	var frame := Engine.get_physics_frames()
 	if frame == last_input_frame:
 		return
 	last_input_frame = frame
 	_prune_input_buffer()
+	if InputMap.has_action("enhanced_dodge") and Input.is_action_just_pressed("enhanced_dodge"):
+		buffer_intent(CancelProfile.Intent.ENHANCED_DODGE)
 	if Input.is_action_just_pressed("dodge"):
 		buffer_intent(CancelProfile.Intent.DODGE)
+	if InputMap.has_action("deflect") and Input.is_action_just_pressed("deflect"):
+		buffer_intent(CancelProfile.Intent.DEFLECT, active_deflect_skill)
 
 	if InputMap.has_action("weapon_slot_1") and Input.is_action_just_pressed("weapon_slot_1"):
 		if weapon_loadout.size() > 0:
@@ -1065,20 +1455,15 @@ func capture_inputs() -> void:
 			buffer_intent(CancelProfile.Intent.WEAPON_SWITCH, null, -1.0, weapon_loadout[2])
 	elif InputMap.has_action("weapon_cycle") and Input.is_action_just_pressed("weapon_cycle"):
 		if weapon_loadout.size() >= 2:
-			var next_idx := (current_weapon_index + 1) % weapon_loadout.size()
+			var next_idx: int = (current_weapon_index + 1) % weapon_loadout.size()
 			buffer_intent(CancelProfile.Intent.WEAPON_SWITCH, null, -1.0, weapon_loadout[next_idx])
 
-	for slot: String in ["F", "G", "T", "V"]:
-		var skill: Node = active_skill_slots.get(slot, null)
-		var slot_action := String(SKILL_SLOT_ACTIONS.get(slot, ""))
+	for slot: String in SKILL_SLOT_ORDER:
+		var skill: Node = active_skill_slots.get(slot, null) as Node
+		var slot_action: String = String(SKILL_SLOT_ACTIONS.get(slot, ""))
 		if skill != null and not slot_action.is_empty() and InputMap.has_action(slot_action) and Input.is_action_just_pressed(slot_action):
-			buffer_intent(CancelProfile.Intent.ULTIMATE, skill)
-			break
-	for slot: String in ["Q", "E", "R"]:
-		var skill: Node = active_skill_slots.get(slot, null)
-		var slot_action := String(SKILL_SLOT_ACTIONS.get(slot, ""))
-		if skill != null and not slot_action.is_empty() and InputMap.has_action(slot_action) and Input.is_action_just_pressed(slot_action):
-			buffer_intent(CancelProfile.Intent.SKILL, skill)
+			var intent: int = CancelProfile.Intent.ULTIMATE if bool(skill.is_ultimate) else CancelProfile.Intent.SKILL
+			buffer_intent(intent, skill)
 			break
 	if Input.is_action_just_pressed("attack"):
 		buffer_intent(CancelProfile.Intent.ATTACK)
@@ -1100,18 +1485,56 @@ func _cancel_active_for_skill(fadeout_time := CANCEL_TO_SKILL_XFADE) -> void:
 		finish(fadeout_time)
 
 func try_consume_buffered_intents(move_direction: Vector3) -> bool:
+	if ui_input_blocked:
+		return false
 	_prune_input_buffer()
 	_flush_dodge_combo_grace()
-	if controller.dodging:
-		return false
+	# 优先级 0（最高取消优先级）：右键强化闪避（全状态均可触发：站立/跑动/普通闪避/普攻/技能前后摇）
+	var is_cur_enh_dodge: bool = controller.dodging and ("is_enhanced_dodge" in controller and bool(controller.get("is_enhanced_dodge")))
+	var enhanced_entry: Dictionary = _find_buffered_entry([CancelProfile.Intent.ENHANCED_DODGE])
+	if not enhanced_entry.is_empty() and not is_cur_enh_dodge:
+		_consume_buffered_entry(enhanced_entry)
+		if enhanced_dodge_cooldown_remaining <= 0.0:
+			if _perform_enhanced_dodge(move_direction):
+				return true
 
-	# 优先级 1：闪避 (Space)
+	if controller.dodging:
+		var is_enh_dodge: bool = "is_enhanced_dodge" in controller and bool(controller.get("is_enhanced_dodge"))
+		if is_enh_dodge and float(controller.dodge_elapsed) >= ENHANCED_DODGE_EARLY_SKILL_CANCEL_AT and controller.is_on_floor():
+			var early_entry: Dictionary = _find_buffered_entry([CancelProfile.Intent.ULTIMATE, CancelProfile.Intent.SKILL, CancelProfile.Intent.ATTACK, CancelProfile.Intent.DEFLECT])
+			if not early_entry.is_empty():
+				if controller.has_method("cancel_dodge_for_action"):
+					controller.cancel_dodge_for_action()
+				else:
+					controller.dodging = false
+			else:
+				return false
+		else:
+			return false
+
+	# 优先级 1：闪避 (Space) 与 弹反击 (RMB) 同级最高取消优先级（若同帧并存按最近输入优先）
 	var dodge_entry := _find_buffered_entry([CancelProfile.Intent.DODGE])
-	if not dodge_entry.is_empty() and controller.is_on_floor():
-		if can_cancel_current_action(CancelProfile.Intent.DODGE):
-			_consume_buffered_entry(dodge_entry)
-			controller.start_dodge(move_direction)
+	var deflect_entry := _find_buffered_entry([CancelProfile.Intent.DEFLECT])
+	var can_dodge_now := (
+		not dodge_entry.is_empty()
+		and controller.is_on_floor()
+		and can_cancel_current_action(CancelProfile.Intent.DODGE)
+	)
+	var can_deflect_now := (
+		not deflect_entry.is_empty()
+		and controller.is_on_floor()
+		and active_deflect_skill != null
+		and deflect_cooldown_remaining <= 0.0
+		and can_cancel_current_action(CancelProfile.Intent.DEFLECT, active_deflect_skill)
+	)
+	if can_deflect_now and (not can_dodge_now or float(deflect_entry["timestamp"]) >= float(dodge_entry["timestamp"])):
+		_consume_buffered_entry(deflect_entry)
+		if _start_deflect():
 			return true
+	if can_dodge_now:
+		_consume_buffered_entry(dodge_entry)
+		controller.start_dodge(move_direction)
+		return true
 
 	# 优先级 2：终极技 (F / G / T / V)
 	var ult_entry := _find_buffered_entry([CancelProfile.Intent.ULTIMATE])
@@ -1201,6 +1624,197 @@ func request_skill(skill: Node) -> void:
 func can_chain_skill(skill: Node = null) -> bool:
 	var intent := CancelProfile.Intent.ULTIMATE if (skill != null and bool(skill.is_ultimate)) else CancelProfile.Intent.SKILL
 	return can_cancel_current_action(intent, skill)
+
+# ==============================================================================
+# 全武器通用原地弹反底座（0.22s 弹反窗口 / 0.9s 冷却与成功清零 / 0.45s 反击无敌 / 110ms 拼刀重顿帧）
+# ==============================================================================
+
+func _resolve_deflect_facing() -> Vector3:
+	if controller == null or controller.visual == null:
+		return Vector3.FORWARD
+	var locked_target: Node3D = null
+	for host in [controller, controller.camera_rig]:
+		if host == null:
+			continue
+		if host.has_method("get_locked_target"):
+			var candidate: Variant = host.get_locked_target()
+			if candidate is Node3D and is_instance_valid(candidate):
+				locked_target = candidate as Node3D
+				break
+		for prop_name in ["locked_target", "lock_target", "target_lock"]:
+			if prop_name in host:
+				var val: Variant = host.get(prop_name)
+				if val is Node3D and is_instance_valid(val):
+					locked_target = val as Node3D
+					break
+		if locked_target != null:
+			break
+	if locked_target != null:
+		var to_lock := locked_target.global_position - controller.global_position
+		to_lock.y = 0.0
+		if to_lock.length_squared() > 0.0025:
+			return to_lock.normalized()
+	var current_fwd: Vector3 = -controller.visual.global_basis.z
+	current_fwd.y = 0.0
+	return current_fwd.normalized() if current_fwd.length_squared() > 0.0001 else Vector3.FORWARD
+
+func _start_deflect() -> bool:
+	if active_deflect_skill == null or controller == null or not controller.is_on_floor():
+		return false
+	if deflect_cooldown_remaining > 0.0:
+		return false
+	_cancel_active_for_skill(CANCEL_TO_DODGE_XFADE)
+	# 零位移铁律：弹反起手立即锁零水平速度，全程原地出招
+	controller.velocity.x = 0.0
+	controller.velocity.z = 0.0
+	var facing := _resolve_deflect_facing()
+	if "cooldown_remaining" in active_deflect_skill:
+		active_deflect_skill.cooldown_remaining = 0.0
+	deflect_cooldown_remaining = DEFLECT_BASE_COOLDOWN
+	deflect_window_remaining = DEFLECT_WINDOW_DURATION
+	if active_deflect_skill.try_cast(facing):
+		clear_input_buffer()
+		deflect_started.emit()
+		return true
+	deflect_cooldown_remaining = 0.0
+	deflect_window_remaining = 0.0
+	return false
+
+func receive_incoming_attack(attacker: Node = null, impact_point: Vector3 = Vector3(INF, INF, INF),
+		attack_dir: Vector3 = Vector3.ZERO, damage: float = 0.0, is_projectile: bool = false) -> bool:
+	return try_intercept_incoming_hit(attacker, impact_point, attack_dir, damage, is_projectile)
+
+func try_deflect_incoming_attack(attacker: Node = null, impact_point: Vector3 = Vector3(INF, INF, INF),
+		attack_dir: Vector3 = Vector3.ZERO, damage: float = 0.0, is_projectile: bool = false) -> bool:
+	return try_intercept_incoming_hit(attacker, impact_point, attack_dir, damage, is_projectile)
+
+func is_attack_in_deflect_arc(attacker: Node = null, impact_point: Vector3 = Vector3(INF, INF, INF),
+		attack_dir: Vector3 = Vector3.ZERO) -> bool:
+	if controller == null or controller.visual == null:
+		return true
+	var player_fwd: Vector3 = -controller.visual.global_basis.z
+	player_fwd.y = 0.0
+	if player_fwd.length_squared() < 0.0001:
+		return true
+	player_fwd = player_fwd.normalized()
+
+	var to_source := Vector3.ZERO
+	if attacker is Node3D and is_instance_valid(attacker):
+		to_source = (attacker as Node3D).global_position - controller.global_position
+	elif is_finite(impact_point.x):
+		to_source = impact_point - controller.global_position
+	elif attack_dir.length_squared() > 0.0001:
+		to_source = -attack_dir
+	else:
+		return true
+	to_source.y = 0.0
+	# 贴身重叠时默认计入前方招架扇面；否则校验攻击来源位于玩家前方约 180° 扇面内
+	if to_source.length_squared() < 0.04:
+		return true
+	return player_fwd.dot(to_source.normalized()) >= -0.08
+
+## 受击伤害结算最前端拦截入口：
+## 当敌方攻击 Hitbox 或远程飞行道具命中玩家 Hurtbox、即将结算伤害的瞬间调用。
+## 返回 true 表示本次攻击已被精准弹反或反击/闪避无敌帧阻断，调用方必须中止后续扣血与受击硬直。
+func try_intercept_incoming_hit(attacker: Node = null, impact_point: Vector3 = Vector3(INF, INF, INF),
+		attack_dir: Vector3 = Vector3.ZERO, _damage: float = 0.0, is_projectile: bool = false) -> bool:
+	if is_deflect_window_active() and is_attack_in_deflect_arc(attacker, impact_point, attack_dir):
+		# 1. 弹反成功：完全阻断本次伤害，立即重置冷却为 0.0s（支持连续拼刀弹反），赋予 0.45s 反击霸体/无敌帧
+		deflect_window_remaining = 0.0
+		deflect_cooldown_remaining = 0.0
+		if active_deflect_skill != null and "cooldown_remaining" in active_deflect_skill:
+			active_deflect_skill.cooldown_remaining = 0.0
+		deflect_invuln_remaining = DEFLECT_COUNTER_INVULN_DURATION
+
+		# 2. 原地对准来袭方向（零水平位移）
+		var facing := _resolve_deflect_facing()
+		if attacker is Node3D and is_instance_valid(attacker):
+			var to_atk: Vector3 = (attacker as Node3D).global_position - controller.global_position
+			to_atk.y = 0.0
+			if to_atk.length_squared() > 0.01:
+				facing = to_atk.normalized()
+		elif attack_dir.length_squared() > 0.001:
+			var opp := Vector3(-attack_dir.x, 0.0, -attack_dir.z)
+			if opp.length_squared() > 0.001:
+				facing = opp.normalized()
+		if controller != null and controller.visual != null:
+			controller.visual.rotation.y = atan2(-facing.x, -facing.z)
+			controller.velocity.x = 0.0
+			controller.velocity.z = 0.0
+
+		var clash_point := impact_point
+		if not is_finite(clash_point.x):
+			clash_point = controller.global_position + Vector3.UP * 1.12 + facing * 0.78
+
+		# 3. 金白拼刀大爆发（白金十字星芒 + 鎏金扩散空气冲击波环 + 金属拼刀音效 + 镜头冲击）
+		if DisplayServer.get_name() != "headless":
+			var host := controller.get_parent() if controller != null else null
+			if host == null and get_tree() != null:
+				host = get_tree().current_scene
+			if is_instance_valid(host):
+				VFXFactory.spawn_deflect_clash_burst(host, clash_point, facing, 1.0)
+			CombatSFX.play(self, &"ult_moon_shatter", 1.32, -1.6, 0.02)
+			CombatSFX.play(self, &"attack_hit_heavy", 1.24, -1.2, 0.02)
+			if controller != null and is_instance_valid(controller.camera_rig):
+				if controller.camera_rig.has_method("impulse_shake"):
+					controller.camera_rig.impulse_shake(0.76, 0.22, -facing * 0.14, 1.12)
+				if controller.camera_rig.has_method("impulse_fov"):
+					controller.camera_rig.impulse_fov(-3.8, 0.03, 0.22)
+
+		# 4. 压制来袭敌人 / 弹开或中和飞行道具
+		if is_instance_valid(attacker):
+			if is_projectile:
+				if attacker.has_method("on_deflected"):
+					attacker.on_deflected(controller, facing)
+				else:
+					attacker.queue_free()
+			else:
+				if "strike_pending" in attacker:
+					attacker.set("strike_pending", false)
+				if "tell" in attacker:
+					var tell_node: Variant = attacker.get("tell")
+					if tell_node is Node3D and is_instance_valid(tell_node):
+						(tell_node as Node3D).hide()
+				apply_deflect_suppression(attacker, facing, 0.78, 1.6, DEFLECT_CLASH_HITSTOP, 45.0)
+				if attacker.has_method("on_deflected"):
+					attacker.on_deflected(controller, clash_point)
+
+		# 5. 无缝中断当前架势，执行当前武器的原地金色反击招式（附带 110ms 重顿帧）
+		if active_deflect_skill != null and active_deflect_skill.has_method("trigger_deflect_counter"):
+			active_deflect_skill.trigger_deflect_counter(attacker, clash_point, is_projectile, DEFLECT_CLASH_HITSTOP)
+
+		deflect_succeeded.emit(attacker, clash_point, is_projectile)
+		return true
+
+	# 反击无敌帧或闪避无敌帧期间同样阻断本次受击伤害
+	if is_invulnerable():
+		return true
+	return false
+
+func apply_deflect_suppression(target: Node, push_dir: Vector3, stagger_sec: float,
+		knockback: float, hitstop_sec: float, posture_damage: float, launch_speed: float = 0.0) -> void:
+	if not is_instance_valid(target):
+		return
+	var dir := Vector3(push_dir.x, 0.0, push_dir.z)
+	dir = dir.normalized() if dir.length_squared() > 0.0001 else Vector3.FORWARD
+	if stagger_sec > 0.0 and target.has_method("apply_stagger"):
+		target.apply_stagger(stagger_sec)
+	if target.has_method("apply_hit_reaction") and (knockback > 0.0 or hitstop_sec > 0.0):
+		target.apply_hit_reaction(dir, knockback, hitstop_sec, VFXFactory.DEFLECT_GOLD_CORE_COLOR)
+	if launch_speed > 0.0 and target.has_method("apply_launch"):
+		target.apply_launch(launch_speed)
+	if posture_damage > 0.0:
+		if target.has_method("apply_posture_damage"):
+			target.apply_posture_damage(posture_damage)
+		elif target.has_method("take_posture_damage"):
+			target.take_posture_damage(posture_damage)
+		elif target.has_method("reduce_posture"):
+			target.reduce_posture(posture_damage)
+		elif target.has_method("damage_posture"):
+			target.damage_posture(posture_damage)
+		elif "posture" in target:
+			var cur_posture: float = float(target.get("posture"))
+			target.set("posture", maxf(0.0, cur_posture - posture_damage))
 
 func _build_grip_rotations() -> Dictionary:
 	var hand_rest := skeleton.get_bone_global_rest(skeleton.find_bone("R_Hand")).basis
@@ -1363,6 +1977,7 @@ func begin_light_stage(stage: int, start_time := 0.0) -> void:
 	heavy_cue_fired = false
 	finisher_spin2_fired = false
 	finisher_slam_fired = false
+	long_blade_sheathe_cue_fired = false
 	orient_for_light_swing()
 	_sync_stage_hitbox_reach(stage, false)
 	if _is_zanbato_equipped():
@@ -1370,12 +1985,15 @@ func begin_light_stage(stage: int, start_time := 0.0) -> void:
 		CombatSFX.play(self, &"attack_heavy_swing", [1.02, 0.92, 0.78][zb_stage], [-3.5, -2.5, -1.0][zb_stage], 0.03)
 	elif _is_long_blade_equipped():
 		var lb_stage := clampi(stage, 0, 3)
+		if lb_stage == 2:
+			var move_in := Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
+			long_blade_spin_side = -1.0 if move_in.x < -0.15 else 1.0
 		if lb_stage <= 1:
-			CombatSFX.play(self, &"attack_light_swing", [0.96, 1.02][lb_stage], [-4.0, -3.5][lb_stage], 0.025)
+			CombatSFX.play(self, &"attack_light_swing", [0.98, 0.92][lb_stage], [-3.8, -3.0][lb_stage], 0.025)
 		elif lb_stage == 2:
-			CombatSFX.play(self, &"attack_heavy_swing", 1.08, -2.5, 0.025)
+			CombatSFX.play(self, &"attack_heavy_swing", 1.08, -2.2, 0.025)
 		else:
-			CombatSFX.play(self, &"attack_heavy_swing", 0.94, -1.5, 0.02)
+			CombatSFX.play(self, &"attack_heavy_swing", 0.92, -1.2, 0.02)
 	else:
 		var fx_stage := clampi(stage, 0, LIGHT_TINTS.size() - 1)
 		if fx_stage <= 2:
@@ -1393,6 +2011,13 @@ func begin_light_stage(stage: int, start_time := 0.0) -> void:
 		_get_hitstop(stage),
 		_get_tint(stage)
 	)
+	if _is_long_blade_equipped() and current_weapon != null and controller != null and controller.visual != null:
+		var lb_idx := clampi(stage, 0, LongBladeComboBuilder.ARC_ANGLES_DEG.size() - 1)
+		var arc_deg := float(LongBladeComboBuilder.ARC_ANGLES_DEG[lb_idx])
+		var base_len := current_weapon.blade_length
+		# 各段扇面判定半径：前 3 段覆盖宽幅控场扇面，第 4 段延伸至物理刀长的 1.5 倍半月刀罡范围
+		var arc_radii := [base_len + 0.50, base_len * 1.12 + 0.50, base_len * 1.20 + 0.52, base_len * 1.50 + 0.58]
+		weapon.configure_arc_hitbox(controller.visual, arc_deg, float(arc_radii[lb_idx]), 0.95, 1.25)
 
 func _start_dodge_attack() -> void:
 	combo_grace_remaining = 0.0
@@ -1490,6 +2115,7 @@ func finish(fadeout_time := -1.0) -> void:
 	_sync_buffer_mirrors()
 
 func cancel_for_dodge() -> void:
+	deflect_window_remaining = 0.0
 	var active_skill := get_active_skill()
 	if active_skill != null:
 		clear_input_buffer()
@@ -1502,6 +2128,7 @@ func cancel_for_dodge() -> void:
 	dodge_preserves_combo = can_continue
 
 func cancel_for_move(move_direction: Vector3) -> void:
+	deflect_window_remaining = 0.0
 	var active_skill := get_active_skill()
 	clear_input_buffer()
 	if active_skill != null:
@@ -1539,20 +2166,223 @@ func _update_sprint_weapon_grip(delta: float, force_forehand := false) -> void:
 	var angle_deg := lerpf(base_pitch, rev_pitch, w)
 	weapon.basis = current_weapon.get_hand_basis(angle_deg) if current_weapon != null else Basis(Vector3.RIGHT, deg_to_rad(angle_deg)) * Basis(Vector3.UP, PI / 2.0)
 
+func _find_slot_for_skill(skill: Node) -> String:
+	for slot_key: Variant in active_skill_slots.keys():
+		if active_skill_slots[slot_key] == skill:
+			return String(slot_key)
+	return ""
+
+
+func _find_script_path_for_skill(skill: Node) -> String:
+	for path_key: Variant in _installed_skills.keys():
+		if _installed_skills[path_key] == skill:
+			return String(path_key)
+	var slot_key: String = _find_slot_for_skill(skill)
+	if not slot_key.is_empty() and _slot_script_paths.has(slot_key):
+		return String(_slot_script_paths[slot_key])
+	return ""
+
+
+func _replace_handed_off_skill(old_skill: Node, slot_key: String, script_path: String,
+		preserved_cd: float, preserved_elem: StringName) -> void:
+	if not script_path.is_empty() and _installed_skills.get(script_path, null) == old_skill:
+		_installed_skills.erase(script_path)
+	var reg_idx: int = active_regular_skills.find(old_skill)
+	if reg_idx >= 0:
+		active_regular_skills.remove_at(reg_idx)
+	var ult_idx: int = active_ultimate_skills.find(old_skill)
+	if ult_idx >= 0:
+		active_ultimate_skills.remove_at(ult_idx)
+	if active_deflect_skill == old_skill:
+		active_deflect_skill = null
+	if script_path.is_empty():
+		return
+	var replacement: Node = _ensure_skill_installed(script_path)
+	if replacement == null:
+		return
+	if "cooldown_remaining" in replacement:
+		replacement.set("cooldown_remaining", preserved_cd)
+	if replacement.has_method("set_element_type"):
+		replacement.set_element_type(preserved_elem)
+	elif "element_type" in replacement:
+		replacement.set("element_type", preserved_elem)
+	if not slot_key.is_empty():
+		active_skill_slots[slot_key] = replacement
+		if slot_key == "RMB":
+			active_deflect_skill = replacement
+		elif bool(replacement.is_ultimate):
+			active_ultimate_skills.append(replacement)
+		else:
+			active_regular_skills.append(replacement)
+	if replacement.has_method("rebind_weapon"):
+		replacement.rebind_weapon(weapon)
+
+
+func _on_shadow_clone_expired(clone: Node) -> void:
+	var idx: int = active_shadow_clones.find(clone)
+	if idx >= 0:
+		active_shadow_clones.remove_at(idx)
+	shadow_clone_expired.emit(clone)
+
+
+func _perform_enhanced_dodge(move_direction: Vector3) -> bool:
+	if controller == null or controller.visual == null or weapon == null:
+		return false
+	if controller.dodging:
+		if controller.has_method("cancel_dodge_for_action"):
+			controller.cancel_dodge_for_action()
+		else:
+			controller.dodging = false
+
+	var active_skill: Node = get_active_skill()
+	var is_light_attack: bool = (active_skill == null and bool(weapon.attacking))
+
+	enhanced_dodge_cooldown_remaining = ENHANCED_DODGE_COOLDOWN
+	deflect_window_remaining = 0.0
+	clear_input_buffer()
+
+	# 若被中断的是带电影运镜的大招，立即恢复玩家镜头机位
+	if is_instance_valid(controller.camera_rig) and controller.camera_rig.has_method("clear_cinematic_framing"):
+		controller.camera_rig.clear_cinematic_framing()
+
+	var spawn_parent: Node = controller.get_parent()
+	var spawn_pos: Vector3 = controller.global_position
+	var spawn_yaw: float = controller.visual.rotation.y
+	var idle_clip: Animation = anim_clips.get_animation("idle") if (anim_clips != null and anim_clips.has_animation("idle")) else null
+
+	var clone_node: ShadowCloneActorScript = null
+	if spawn_parent != null:
+		_next_clone_id += 1
+		clone_node = ShadowCloneActorScript.new()
+		clone_node.name = "ShadowClone_%d" % _next_clone_id
+		spawn_parent.add_child(clone_node)
+		clone_node.clone_expired.connect(_on_shadow_clone_expired)
+		active_shadow_clones.append(clone_node)
+
+	if active_skill != null:
+		var slot_key: String = _find_slot_for_skill(active_skill)
+		var script_path: String = _find_script_path_for_skill(active_skill)
+		var old_cd: float = float(active_skill.cooldown_remaining) if "cooldown_remaining" in active_skill else 0.0
+		var old_elem: StringName = active_skill.element_type if "element_type" in active_skill else &"none"
+		var act_name: String = String(active_skill.action) if "action" in active_skill else ""
+		var req_path: String = String(active_skill.request_path) if "request_path" in active_skill else ""
+		var skill_clip: Animation = anim_clips.get_animation(act_name) if (anim_clips != null and not act_name.is_empty() and anim_clips.has_animation(act_name)) else null
+
+		if clone_node != null:
+			clone_node.takeover_active_skill(
+				self,
+				_next_clone_id,
+				active_skill,
+				spawn_pos,
+				spawn_yaw,
+				current_weapon,
+				weapon,
+				idle_clip,
+				skill_clip
+			)
+		else:
+			active_skill.cancel(false, CANCEL_TO_DODGE_XFADE)
+
+		# 本体立即中止技能动画与武器判定框，并无缝装回干净的新技能实例
+		if not req_path.is_empty() and is_instance_valid(tree):
+			if controller.animation_driver != null and controller.animation_driver.has_method("apply_cancel_fadeout") and not act_name.is_empty():
+				controller.animation_driver.apply_cancel_fadeout(act_name, CANCEL_TO_DODGE_XFADE)
+			else:
+				tree.set(req_path, AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+		weapon.finish()
+		_replace_handed_off_skill(active_skill, slot_key, script_path, old_cd, old_elem)
+	elif is_light_attack:
+		var stage: int = clampi(int(weapon.combo_index), 0, _get_combo_count() - 1)
+		var anim_name: String = dodge_attack_anim_node.animation if (in_dodge_attack and dodge_attack_anim_node != null) else (light_attack_node.animation if light_attack_node != null else "Sword_Combo_Playback")
+		var combo_clip: Animation = anim_clips.get_animation(anim_name) if (anim_clips != null and anim_clips.has_animation(anim_name)) else null
+		var end_t: float = current_weapon.dodge_attack_duration if (in_dodge_attack and current_weapon != null) else _get_swing_end(stage)
+		var lunge_vel: Vector3 = get_light_lunge_velocity()
+		var lunge_spd: float = Vector2(lunge_vel.x, lunge_vel.z).length()
+		var lunge_dir: Vector3 = Vector3(lunge_vel.x, 0.0, lunge_vel.z).normalized() if lunge_spd > 0.01 else (-controller.visual.global_basis.z).normalized()
+
+		if clone_node != null:
+			clone_node.takeover_light_attack(
+				self,
+				_next_clone_id,
+				spawn_pos,
+				spawn_yaw,
+				current_weapon,
+				weapon,
+				idle_clip,
+				combo_clip,
+				float(weapon.elapsed),
+				end_t,
+				lunge_dir,
+				lunge_spd
+			)
+		finish(CANCEL_TO_DODGE_XFADE)
+	else:
+		# 非攻击状态（站立/跑动/普通闪避）：原地生成保持朝向与持武待机姿态的静态半透明分身（无伤害），停留 0.8s 后渐隐
+		if clone_node != null:
+			clone_node.spawn_static_idle_clone(
+				self,
+				_next_clone_id,
+				spawn_pos,
+				spawn_yaw,
+				current_weapon,
+				weapon,
+				idle_clip
+			)
+
+	if clone_node != null:
+		shadow_clone_spawned.emit(clone_node)
+
+	# 0.25s 方向记忆缓冲：当前 WASD -> 记忆方向 -> 面朝方向
+	var dash_dir: Vector3 = move_direction
+	if controller.has_method("resolve_enhanced_dodge_direction"):
+		dash_dir = controller.resolve_enhanced_dodge_direction(move_direction)
+
+	# 清空本体残留速度，高速贴身半距强化闪避
+	controller.velocity = Vector3.ZERO
+	controller.start_dodge(dash_dir, true, true)
+	enhanced_dodge_triggered.emit(ENHANCED_DODGE_COOLDOWN)
+	return true
+
+
 func _physics_process(delta: float) -> void:
 	combat_clock += delta
+	deflect_cooldown_remaining = maxf(0.0, deflect_cooldown_remaining - delta)
+	deflect_invuln_remaining = maxf(0.0, deflect_invuln_remaining - delta)
+	enhanced_dodge_cooldown_remaining = maxf(0.0, enhanced_dodge_cooldown_remaining - delta)
 	for skill: Node in _installed_skills.values():
 		if is_instance_valid(skill):
 			skill.tick_cooldown(delta)
+	if ui_input_blocked:
+		tree.advance(delta)
+		return
 	capture_inputs()
+	if resonance_hitstop_remaining > 0.0:
+		var res_held: float = minf(resonance_hitstop_remaining, delta)
+		resonance_hitstop_remaining -= res_held
+		for entry: Dictionary in input_buffer:
+			entry["expires_at"] = float(entry["expires_at"]) + res_held
+		if resonance_hitstop_remaining > 0.0:
+			return
 	var active_skill := get_active_skill()
 	if active_skill != null:
+		if active_skill == active_deflect_skill and deflect_window_remaining > 0.0:
+			deflect_window_remaining = maxf(0.0, deflect_window_remaining - delta)
+		elif active_skill != active_deflect_skill:
+			deflect_window_remaining = 0.0
+		var skill_hold := float(active_skill.get_hitstop_remaining()) if active_skill.has_method("get_hitstop_remaining") else 0.0
+		if skill_hold > 0.0:
+			var held_skill := minf(skill_hold, delta)
+			for entry in input_buffer:
+				entry["expires_at"] = float(entry["expires_at"]) + held_skill
 		_update_sprint_weapon_grip(delta, true)
 		active_skill.step(delta)
 		if active_skill.active:
 			active_skill.refresh_hit_confirm()
+		else:
+			deflect_window_remaining = 0.0
 		try_consume_buffered_intents(last_move_direction)
 		return
+	deflect_window_remaining = 0.0
 	combo_grace_remaining = maxf(0.0, combo_grace_remaining - delta)
 	dodge_attack_window_remaining = maxf(0.0, dodge_attack_window_remaining - delta)
 	_flush_dodge_combo_grace()
@@ -1626,29 +2456,38 @@ func _physics_process(delta: float) -> void:
 					if controller.camera_rig.has_method("impulse_fov"):
 						controller.camera_rig.impulse_fov(-2.0, 0.03, 0.18)
 		elif _is_long_blade_equipped():
-			# 长刀（太刀）灵动 4 段特效：第 2 段前踏破风残影、第 3 段旋身大横扫宽环、第 4 段居合收尾宽弧刀光
-			if stage == 1 and not heavy_cue_fired and stage_elapsed >= 0.16:
+			# 长刀 4 段大弧度游走特效：
+			# 第 1 段顺步平撩破风残影、第 2 段 220° 反手大横扫风环、第 3 段 360° 旋身回环气浪、第 4 段 1.5x 半月形刀罡与微收刀余韵
+			if stage == 0 and not heavy_cue_fired and stage_elapsed >= 0.14:
 				heavy_cue_fired = true
 				CombatVFX.spawn_afterimage(controller.visual, controller.get_parent(),
-					Color(0.06, 0.10, 0.14), Color(0.84, 0.95, 1.0), 0.18, 2.0)
-			elif stage == 2 and not heavy_cue_fired and stage_elapsed >= 0.28:
+					Color(0.06, 0.09, 0.13), Color(0.84, 0.94, 1.0), 0.15, 1.8)
+			elif stage == 1 and not heavy_cue_fired and stage_elapsed >= 0.16:
 				heavy_cue_fired = true
 				CombatVFX.spawn_afterimage(controller.visual, controller.get_parent(),
-					Color(0.06, 0.12, 0.18), Color(0.78, 0.93, 1.0), 0.22, 2.4)
+					Color(0.06, 0.10, 0.14), Color(0.86, 0.96, 1.0), 0.19, 2.1)
 				CombatVFX.spawn_shock_ring(controller.get_parent(), controller.global_position + Vector3.UP * 0.96,
-					Vector3.UP, Color(0.76, 0.90, 1.0), Color(0.96, 0.99, 1.0), 3.4, 0.24)
-			elif stage == 3 and not finisher_slam_fired and stage_elapsed >= 0.24:
-				finisher_slam_fired = true
-				var fwd_kt: Vector3 = -controller.visual.global_basis.z
-				fwd_kt.y = 0.0
-				fwd_kt = fwd_kt.normalized() if fwd_kt.length_squared() > 0.001 else Vector3.FORWARD
+					Vector3.UP, Color(0.76, 0.90, 1.0), Color(0.95, 0.98, 1.0), 3.1, 0.22)
+			elif stage == 2 and not heavy_cue_fired and stage_elapsed >= 0.24:
+				heavy_cue_fired = true
 				CombatVFX.spawn_afterimage(controller.visual, controller.get_parent(),
-					Color(0.10, 0.11, 0.14), Color(1.0, 0.94, 0.80), 0.24, 2.8)
-				var arc_pt: Vector3 = controller.global_position + fwd_kt * 1.15 + Vector3.UP * 0.92
-				CombatVFX.spawn_shock_ring(controller.get_parent(), arc_pt, Vector3.UP,
-					Color(0.86, 0.94, 1.0), Color(1.0, 0.94, 0.76), 4.0, 0.28)
-				if is_instance_valid(controller.camera_rig) and controller.camera_rig.has_method("impulse_shake"):
-					controller.camera_rig.impulse_shake(0.30, 0.16, fwd_kt * 0.10, 0.45)
+					Color(0.06, 0.12, 0.18), Color(0.78, 0.94, 1.0), 0.23, 2.5)
+				CombatVFX.spawn_shock_ring(controller.get_parent(), controller.global_position + Vector3.UP * 0.96,
+					Vector3.UP, Color(0.74, 0.90, 1.0), Color(0.96, 0.99, 1.0), 3.8, 0.26)
+			elif stage == 3:
+				if not finisher_slam_fired and stage_elapsed >= 0.22:
+					finisher_slam_fired = true
+					var fwd_kt: Vector3 = -controller.visual.global_basis.z
+					fwd_kt.y = 0.0
+					fwd_kt = fwd_kt.normalized() if fwd_kt.length_squared() > 0.001 else Vector3.FORWARD
+					CombatVFX.spawn_afterimage(controller.visual, controller.get_parent(),
+						Color(0.10, 0.11, 0.14), Color(1.0, 0.95, 0.82), 0.24, 2.8)
+					_spawn_long_blade_crescent_finisher_vfx(controller.get_parent(), controller.global_position, fwd_kt)
+					if is_instance_valid(controller.camera_rig) and controller.camera_rig.has_method("impulse_shake"):
+						controller.camera_rig.impulse_shake(0.32, 0.17, fwd_kt * 0.11, 0.48)
+				if not long_blade_sheathe_cue_fired and stage_elapsed >= 0.62:
+					long_blade_sheathe_cue_fired = true
+					CombatSFX.play(self, &"ult_moon_sheathe", 1.12, -10.0, 0.02)
 		else:
 			# 直剑 5 段渐进特效（保持 Phase 1 表现完全不变）
 			if stage == 2 and not heavy_cue_fired and stage_elapsed >= 0.16:
@@ -1739,6 +2578,7 @@ func _spawn_zanbato_finisher_slam_vfx(host: Node, origin: Vector3, fwd: Vector3)
 
 	# 3. 贴地环形扬尘气浪（复用软深度混合体积烟尘着色器，呈现真实重劈震地扬尘）
 	var dust := CPUParticles3D.new()
+	dust.emitting = false
 	dust.amount = 22
 	dust.lifetime = 0.56
 	dust.one_shot = true
@@ -1780,8 +2620,13 @@ func _spawn_zanbato_finisher_slam_vfx(host: Node, origin: Vector3, fwd: Vector3)
 		Color(1.0, 1.0, 1.0, 0.0),
 	])
 	dust.color_ramp = dust_ramp
+	var dust_pos := slam_pt + Vector3.UP * 0.16
+	if host is Node3D:
+		dust.position = (host as Node3D).to_local(dust_pos)
 	host.add_child(dust)
-	dust.global_position = slam_pt + Vector3.UP * 0.16
+	dust.global_position = dust_pos
+	dust.reset_physics_interpolation()
+	dust.restart()
 	dust.emitting = true
 	var d_timer := host.get_tree().create_timer(dust.lifetime + 0.14)
 	d_timer.timeout.connect(func() -> void:
@@ -1790,6 +2635,7 @@ func _spawn_zanbato_finisher_slam_vfx(host: Node, origin: Vector3, fwd: Vector3)
 
 	# 4. 崩飞碎石颗粒（低面数不规则岩石碎块 + 重力翻滚落地，强化实感）
 	var rocks := CPUParticles3D.new()
+	rocks.emitting = false
 	rocks.amount = 16
 	rocks.lifetime = 0.52
 	rocks.one_shot = true
@@ -1825,8 +2671,13 @@ func _spawn_zanbato_finisher_slam_vfx(host: Node, origin: Vector3, fwd: Vector3)
 	rock_scale_curve.add_point(Vector2(0.70, 0.92))
 	rock_scale_curve.add_point(Vector2(1.0, 0.0))
 	rocks.scale_amount_curve = rock_scale_curve
+	var rocks_pos := slam_pt + Vector3.UP * 0.10
+	if host is Node3D:
+		rocks.position = (host as Node3D).to_local(rocks_pos)
 	host.add_child(rocks)
-	rocks.global_position = slam_pt + Vector3.UP * 0.10
+	rocks.global_position = rocks_pos
+	rocks.reset_physics_interpolation()
+	rocks.restart()
 	rocks.emitting = true
 	var r_timer := host.get_tree().create_timer(rocks.lifetime + 0.14)
 	r_timer.timeout.connect(func() -> void:
@@ -1835,6 +2686,7 @@ func _spawn_zanbato_finisher_slam_vfx(host: Node, origin: Vector3, fwd: Vector3)
 
 	# 5. 刀锋劈地迸溅的细碎金钢火星
 	var sparks := GPUParticles3D.new()
+	sparks.emitting = false
 	sparks.amount = 18
 	sparks.lifetime = 0.32
 	sparks.one_shot = true
@@ -1866,8 +2718,13 @@ func _spawn_zanbato_finisher_slam_vfx(host: Node, origin: Vector3, fwd: Vector3)
 	spark_mesh.material = sp_mat
 	sparks.draw_pass_1 = spark_mesh
 	sparks.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Y_TO_VELOCITY
+	var sparks_pos := slam_pt + Vector3.UP * 0.09
+	if host is Node3D:
+		sparks.position = (host as Node3D).to_local(sparks_pos)
 	host.add_child(sparks)
-	sparks.global_position = slam_pt + Vector3.UP * 0.09
+	sparks.global_position = sparks_pos
+	sparks.reset_physics_interpolation()
+	sparks.restart()
 	sparks.emitting = true
 	var p_timer := host.get_tree().create_timer(sparks.lifetime + 0.12)
 	p_timer.timeout.connect(func() -> void:
@@ -1884,3 +2741,76 @@ func _spawn_zanbato_finisher_slam_vfx(host: Node, origin: Vector3, fwd: Vector3)
 	var f_tw := flash.create_tween()
 	f_tw.tween_property(flash, "light_energy", 0.0, 0.15).set_ease(Tween.EASE_OUT)
 	f_tw.tween_callback(flash.queue_free)
+
+func _get_crescent_wave_mesh() -> Mesh:
+	if _cached_crescent_mesh != null:
+		return _cached_crescent_mesh
+	# 程序化对称半月形刀罡曲面：沿角色正前方 -Z 对称展开 165°，外缘半径 2.25m（匹配 1.5x 物理刀长）、内缘 0.85m
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	const SEGMENTS := 36
+	var span_rad := deg_to_rad(165.0)
+	var inner_r := 0.85
+	var outer_r := 2.25
+	for i in range(SEGMENTS + 1):
+		var u := float(i) / float(SEGMENTS)
+		var a := lerpf(-span_rad * 0.5, span_rad * 0.5, u)
+		var taper := pow(sin(u * PI), 0.55)
+		var r_out := outer_r + 0.12 * taper
+		var r_in := lerpf(r_out - 0.08, inner_r, taper)
+		var dir := Vector3(sin(a), 0.0, -cos(a))
+		st.set_uv(Vector2(u, 0.0))
+		st.add_vertex(dir * r_out + Vector3.UP * (0.04 * taper))
+		st.set_uv(Vector2(u, 1.0))
+		st.add_vertex(dir * r_in - Vector3.UP * (0.02 * taper))
+	_cached_crescent_mesh = st.commit()
+	return _cached_crescent_mesh
+
+func _spawn_long_blade_crescent_finisher_vfx(host: Node, origin: Vector3, fwd: Vector3) -> void:
+	# 长刀第 4 段「纳刀弧月斩」：正对前方的宽阔半月形冷钢刀罡（覆盖 1.5x 物理刀长，左右对称不偏斜、不插地）
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(host):
+		return
+	var yaw := atan2(-fwd.x, -fwd.z)
+	var slash_origin: Vector3 = origin + Vector3.UP * 1.06 + fwd * 0.18
+	var cmesh := _get_crescent_wave_mesh()
+	if cmesh != null:
+		var wmat := ShaderMaterial.new()
+		wmat.shader = CRESCENT_WAVE_SHADER
+		wmat.set_shader_parameter("progress", 0.0)
+		wmat.set_shader_parameter("intensity", 2.45)
+		wmat.render_priority = 2
+		var wnode := MeshInstance3D.new()
+		wnode.mesh = cmesh
+		wnode.material_override = wmat
+		wnode.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		host.add_child(wnode)
+		# 克制的斜劈微倾角 (-12°)，保证两翼离地完整展现半月弧形并精准朝向正前方
+		var base_rot := Basis(Vector3.UP, yaw) * Basis(Vector3.FORWARD, deg_to_rad(-12.0))
+		var start_scl := Vector3(0.84, 1.0, 0.84)
+		var end_scl := Vector3(1.16, 1.0, 1.16)
+		wnode.global_transform = Transform3D(base_rot.scaled_local(start_scl), slash_origin)
+		wnode.reset_physics_interpolation()
+		var w_tw := wnode.create_tween()
+		var update_wave := func(p: float) -> void:
+			if not is_instance_valid(wnode):
+				return
+			var ease_p := 1.0 - pow(1.0 - p, 2.2)
+			var pos: Vector3 = slash_origin + fwd * (0.65 * ease_p)
+			var scl: Vector3 = start_scl.lerp(end_scl, ease_p)
+			wnode.global_transform = Transform3D(base_rot.scaled_local(scl), pos)
+			wmat.set_shader_parameter("progress", p)
+		w_tw.tween_method(update_wave, 0.0, 1.0, 0.28)
+		w_tw.tween_callback(wnode.queue_free)
+
+	var arc_pt: Vector3 = origin + fwd * 1.15 + Vector3.UP * 0.94
+	CombatVFX.spawn_shock_ring(host, arc_pt, Vector3.UP,
+		Color(0.84, 0.94, 1.0), Color(1.0, 0.95, 0.78), 3.6, 0.24)
+	var flash := OmniLight3D.new()
+	flash.light_color = Color(0.96, 0.97, 1.0)
+	flash.light_energy = 1.9
+	flash.omni_range = 4.0
+	host.add_child(flash)
+	flash.global_position = arc_pt + Vector3.UP * 0.15
+	var l_tw := flash.create_tween()
+	l_tw.tween_property(flash, "light_energy", 0.0, 0.13).set_ease(Tween.EASE_OUT)
+	l_tw.tween_callback(flash.queue_free)

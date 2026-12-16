@@ -282,8 +282,11 @@ func try_cast(facing: Vector3) -> bool:
 	land_fx_fired = false
 	impact_hold_remaining = 0.0
 	body.velocity = Vector3.ZERO
-	if effects != null and effects.has_method("set_blade_trail"):
-		effects.set_blade_trail(false)
+	if effects != null:
+		if "element_type" in effects:
+			effects.element_type = element_type
+		if effects.has_method("set_blade_trail"):
+			effects.set_blade_trail(false)
 	if effects != null and effects.has_method("spawn_sky_breaker_takeoff"):
 		effects.spawn_sky_breaker_takeoff(launch_origin, direction)
 	if DisplayServer.get_name() != "headless" and body.get_parent() != null:
@@ -366,7 +369,7 @@ func step(delta: float) -> void:
 		effects.spawn_sky_breaker_charge(body.global_position)
 
 	if effects != null and effects.has_method("set_blade_trail"):
-		effects.set_blade_trail(elapsed >= TRAIL_START and elapsed <= TRAIL_END, 0.30, 3.3, WARM_STEEL)
+		effects.set_blade_trail(elapsed >= TRAIL_START and elapsed <= TRAIL_END, 0.36, 4.8, Color(0.78, 0.70, 0.52))
 
 	if not land_fx_fired and elapsed >= LAND_TIME:
 		land_fx_fired = true

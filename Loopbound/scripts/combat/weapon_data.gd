@@ -66,8 +66,35 @@ extends Resource
 @export var dodge_attack_lunge_speed: float = 4.0
 @export var dodge_attack_cancel_profile: ActionCancelProfile
 
-## 主动技能槽位绑定：按槽位 "Q" / "E" / "R" / "F" / "G" / "T" / "V" 映射到技能 ID 或技能脚本路径
+## 主动技能槽位绑定：按槽位 "1" / "2" / "3" / "4"（及 "RMB" 弹反、可选扩展槽位）映射到技能 ID 或技能脚本路径
 @export var skill_bindings: Dictionary = {}
+
+## 4 个核心技能槽位的独立附魔元素属性（键 "1"~"4"，支持 &"none" / &"fire" / &"lightning"，预留 &"ice" / &"wind"）
+@export var skill_slot_elements: Dictionary = {
+	"1": &"none",
+	"2": &"none",
+	"3": &"none",
+	"4": &"none",
+}
+
+const VALID_ELEMENTS: Array[StringName] = [&"none", &"fire", &"lightning", &"ice", &"wind"]
+
+
+static func normalize_element_type(raw_element: Variant) -> StringName:
+	var elem: StringName = StringName(String(raw_element).strip_edges().to_lower())
+	if VALID_ELEMENTS.has(elem):
+		return elem
+	return &"none"
+
+
+func get_slot_element(slot: String) -> StringName:
+	if not skill_slot_elements.has(slot):
+		return &"none"
+	return normalize_element_type(skill_slot_elements.get(slot, &"none"))
+
+
+func set_slot_element(slot: String, element_type: StringName) -> void:
+	skill_slot_elements[slot] = normalize_element_type(element_type)
 
 
 func get_hand_basis(override_pitch_deg: float = NAN) -> Basis:

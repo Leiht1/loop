@@ -40,6 +40,7 @@ const STEEL_TINT := Color(0.96, 0.98, 1.0)
 
 var next_thrust_idx := 0
 var dash_spark_fired := false
+var dash_afterimage_mid_fired := false
 var impact_hold_remaining := 0.0
 var fan_shape := BoxShape3D.new()
 var fan_query := PhysicsShapeQueryParameters3D.new()
@@ -193,10 +194,14 @@ func try_cast(facing: Vector3) -> bool:
 		return false
 	next_thrust_idx = 0
 	dash_spark_fired = false
+	dash_afterimage_mid_fired = false
 	impact_hold_remaining = 0.0
 	body.velocity = Vector3.ZERO
-	if effects != null and effects.has_method("set_blade_trail"):
-		effects.set_blade_trail(false)
+	if effects != null:
+		if "element_type" in effects:
+			effects.element_type = element_type
+		if effects.has_method("set_blade_trail"):
+			effects.set_blade_trail(false)
 	CombatSFX.play(self, &"dodge_qinggong", 1.12, -5.0, 0.02)
 	return true
 
@@ -329,12 +334,18 @@ func step(delta: float) -> void:
 	body.velocity.y = -6.0
 	body.move_and_slide()
 
-	if not dash_spark_fired and elapsed >= 0.06:
+	if not dash_spark_fired and elapsed >= 0.05:
 		dash_spark_fired = true
 		effects.spawn_dash_sparks(body.global_position, direction)
 		if DisplayServer.get_name() != "headless" and body.get_parent() != null:
 			CombatVFX.spawn_afterimage(body.visual, body.get_parent(),
-				Color(0.06, 0.08, 0.11), STEEL_TINT, 0.18, 2.0)
+				Color(0.08, 0.12, 0.18), STEEL_TINT, 0.24, 2.4)
+
+	if not dash_afterimage_mid_fired and elapsed >= 0.15:
+		dash_afterimage_mid_fired = true
+		if DisplayServer.get_name() != "headless" and body.get_parent() != null:
+			CombatVFX.spawn_afterimage(body.visual, body.get_parent(),
+				Color(0.08, 0.12, 0.18), STEEL_TINT, 0.20, 2.2)
 
 	if effects != null and effects.has_method("set_blade_trail"):
 		effects.set_blade_trail(elapsed >= TRAIL_START and elapsed <= TRAIL_END, 0.22)

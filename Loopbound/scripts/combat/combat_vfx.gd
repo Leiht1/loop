@@ -2,12 +2,18 @@ class_name CombatVFX
 extends RefCounted
 
 const GHOST_SHADER := preload("res://assets/vfx/common/afterimage_ghost.gdshader")
+const INK_GHOST_SHADER := preload("res://assets/vfx/common/ink_afterimage.gdshader")
 const SLASH_MARK_SHADER := preload("res://assets/vfx/common/slash_mark.gdshader")
 const IMPACT_RING_SHADER := preload("res://assets/vfx/dash_slash/impact_burst.gdshader")
 const SPARK_TEX := preload("res://assets/vfx/dash_slash/spark_01.png")
 
 const WARMUP_SHADERS := [
+	preload("res://assets/shaders/slash_ribbon.gdshader"),
+	preload("res://assets/shaders/slash_ribbon_core.gdshader"),
+	preload("res://assets/shaders/shockwave_ring.gdshader"),
+	preload("res://assets/shaders/hit_starburst.gdshader"),
 	preload("res://assets/vfx/common/afterimage_ghost.gdshader"),
+	preload("res://assets/vfx/common/ink_afterimage.gdshader"),
 	preload("res://assets/vfx/common/slash_mark.gdshader"),
 	preload("res://assets/vfx/common/hit_flash.gdshader"),
 	preload("res://assets/vfx/common/ground_crater_slam.gdshader"),
@@ -123,6 +129,39 @@ static func spawn_afterimage(actor_visual: Node3D, parent: Node, body_color: Col
 	var tween := ghost.create_tween()
 	tween.tween_method(func(v: float): material.set_shader_parameter("progress", v), 0.0, 1.0, duration)
 	tween.tween_callback(ghost.queue_free)
+
+## 水墨风轻功残影：焦墨浓淡剪影 + 飞白枯笔轮廓 + 墨烟随风晕染消散（无蓝色霓虹辉光）
+static func spawn_ink_afterimage(actor_visual: Node3D, parent: Node,
+		duration := 0.44, drift_dir := Vector3.ZERO, opacity := 0.92) -> void:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(actor_visual) or not is_instance_valid(parent):
+		return
+	var cached_mesh := get_or_bake_ghost_body(actor_visual)
+	if cached_mesh == null:
+		return
+	var material := ShaderMaterial.new()
+	material.shader = INK_GHOST_SHADER
+	material.set_shader_parameter("ink_core_color", Color(0.012, 0.015, 0.022))
+	material.set_shader_parameter("ink_mid_color", Color(0.055, 0.065, 0.082))
+	material.set_shader_parameter("dry_brush_color", Color(0.76, 0.80, 0.84))
+	material.set_shader_parameter("drift_dir", drift_dir)
+	material.set_shader_parameter("seed_offset", randf_range(0.0, 32.0))
+	material.set_shader_parameter("opacity_scale", opacity)
+	material.set_shader_parameter("progress", 0.0)
+	var ghost := MeshInstance3D.new()
+	ghost.mesh = cached_mesh
+	ghost.material_override = material
+	ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var start_xform := actor_visual.global_transform
+	if parent is Node3D:
+		ghost.transform = (parent as Node3D).global_transform.affine_inverse() * start_xform
+	parent.add_child(ghost)
+	ghost.global_transform = start_xform
+	ghost.reset_physics_interpolation()
+	var end_pos := start_xform.origin + drift_dir * 0.24 + Vector3.UP * 0.06
+	var tween := ghost.create_tween().set_parallel(true)
+	tween.tween_method(func(v: float): material.set_shader_parameter("progress", v), 0.0, 1.0, duration)
+	tween.tween_property(ghost, "global_position", end_pos, duration).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tween.chain().tween_callback(ghost.queue_free)
 
 # Pre-compiles ALL custom VFX Vulkan pipelines once at scene load so 1st skill cast has ZERO hitch!
 static func warmup_all_vfx(host: Node, actor_visual: Node3D = null, weapon: Node3D = null) -> void:
@@ -261,17 +300,17 @@ static func spawn_shock_ring(parent: Node, point: Vector3, normal: Vector3,
 static func configure_hdr_glow(env: Environment) -> void:
 	env.glow_enabled = true
 	env.glow_normalized = false
-	env.glow_intensity = 0.52
-	env.glow_strength = 0.92
-	env.glow_bloom = 0.14
+	env.glow_intensity = 0.46
+	env.glow_strength = 0.88
+	env.glow_bloom = 0.08
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
-	env.glow_hdr_threshold = 1.08
+	env.glow_hdr_threshold = 1.0
 	env.glow_hdr_scale = 2.0
-	env.glow_hdr_luminance_cap = 12.0
+	env.glow_hdr_luminance_cap = 10.0
 	env.set_glow_level(0, 0.0)
-	env.set_glow_level(1, 0.75)
-	env.set_glow_level(2, 1.0)
-	env.set_glow_level(3, 0.65)
-	env.set_glow_level(4, 0.30)
+	env.set_glow_level(1, 0.85)
+	env.set_glow_level(2, 0.95)
+	env.set_glow_level(3, 0.52)
+	env.set_glow_level(4, 0.20)
 	env.set_glow_level(5, 0.0)
 	env.set_glow_level(6, 0.0)

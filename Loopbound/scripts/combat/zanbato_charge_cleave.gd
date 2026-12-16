@@ -40,6 +40,7 @@ var charge_origin := Vector3.ZERO
 var step1_fx_fired := false
 var step2_fx_fired := false
 var cleave_fired := false
+var drag_spark_timer := 0.0
 var impact_hold_remaining := 0.0
 var cleave_shape := BoxShape3D.new()
 var cleave_query := PhysicsShapeQueryParameters3D.new()
@@ -147,10 +148,14 @@ func try_cast(facing: Vector3) -> bool:
 	step1_fx_fired = false
 	step2_fx_fired = false
 	cleave_fired = false
+	drag_spark_timer = 0.0
 	impact_hold_remaining = 0.0
 	body.velocity = Vector3.ZERO
-	if effects != null and effects.has_method("set_blade_trail"):
-		effects.set_blade_trail(false)
+	if effects != null:
+		if "element_type" in effects:
+			effects.element_type = element_type
+		if effects.has_method("set_blade_trail"):
+			effects.set_blade_trail(false)
 	CombatSFX.play(self, &"attack_heavy_swing", 0.72, -6.5, 0.03)
 	return true
 
@@ -229,6 +234,14 @@ func step(delta: float) -> void:
 		body.velocity.y = -6.0
 		body.move_and_slide()
 
+	# 低伏前冲阶段：刀尖拖地连续擦出火星与贴地气浪
+	if elapsed >= CHARGE_START + 0.03 and elapsed <= CHARGE_END:
+		drag_spark_timer -= step_time
+		if drag_spark_timer <= 0.0:
+			drag_spark_timer = 0.085
+			if effects != null and effects.has_method("spawn_drag_spark_tick"):
+				effects.spawn_drag_spark_tick(body.global_position, direction)
+
 	if not step1_fx_fired and elapsed >= STEP1_TIME:
 		step1_fx_fired = true
 		effects.spawn_step_dust(body.global_position, direction, true)
@@ -243,7 +256,7 @@ func step(delta: float) -> void:
 				Color(0.08, 0.09, 0.12), STEEL_TINT, 0.24, 2.2)
 
 	if effects != null and effects.has_method("set_blade_trail"):
-		effects.set_blade_trail(elapsed >= TRAIL_START and elapsed <= TRAIL_END, 0.25, 2.75)
+		effects.set_blade_trail(elapsed >= TRAIL_START and elapsed <= TRAIL_END, 0.30, 4.2)
 
 	if not cleave_fired and elapsed >= CLEAVE_TIME:
 		cleave_fired = true

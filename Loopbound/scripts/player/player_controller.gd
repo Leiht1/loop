@@ -11,15 +11,22 @@ extends CharacterBody3D
 @export var dodge_side_distance := 6.0
 var dodge_distance := 1.6
 var dodge_entry_velocity := Vector3.ZERO
+const VFX := preload("res://scripts/vfx/vfx_factory.gd")
 const DODGE_DURATION := 0.64
+const ENHANCED_DODGE_DURATION: float = 0.16
+const ENHANCED_DODGE_DISTANCE_SCALE: float = 0.5
+const MOVE_INPUT_MEMORY_DURATION: float = 0.25
 const DODGE_TURN_START := 0.54
 const DODGE_AFTERIMAGE_INTERVAL := 0.062
-const DODGE_GHOST_BODY := Color(0.28, 0.66, 0.90)
-const DODGE_GHOST_RIM := Color(0.90, 0.98, 1.0)
 const MOVE_CANCEL_BLEND_DURATION := 0.14
 const MOVE_CANCEL_INERTIA_RATE := 16.0
 var dodge_elapsed := 0.0
+var current_dodge_duration: float = DODGE_DURATION
 var dodging := false
+var is_enhanced_dodge: bool = false
+var ui_input_blocked: bool = false
+var last_move_input_dir: Vector3 = Vector3.ZERO
+var last_move_input_timer: float = 0.0
 var move_cancel_blend_remaining := 0.0
 var last_move_cancel_entry_speed := 0.0
 var dodge_direction := Vector3.ZERO
@@ -41,6 +48,18 @@ var animation_driver: Node
 func combat_locked() -> bool:
 	var combat := get_node_or_null("Combat")
 	return combat != null and combat.weapon != null and combat.weapon.attacking
+
+## 玩家受击框（Hurtbox）伤害结算最前端拦截入口：
+## 供敌方近战 Hitbox 与远程飞行道具命中玩家瞬间调用；返回 true 表示已被弹反或无敌帧阻断，本次伤害失效。
+func receive_incoming_hit(attacker: Node = null, impact_point: Vector3 = Vector3(INF, INF, INF),
+		attack_dir: Vector3 = Vector3.ZERO, damage: float = 0.0, is_projectile: bool = false) -> bool:
+	var combat := get_node_or_null("Combat")
+	if combat != null and combat.has_method("try_intercept_incoming_hit"):
+		if bool(combat.try_intercept_incoming_hit(attacker, impact_point, attack_dir, damage, is_projectile)):
+			return true
+	if dodging:
+		return true
+	return false
 
 func get_model_socket() -> Node3D:
 	return visual.get_node_or_null("ModelSocket") as Node3D if visual != null else null
@@ -65,13 +84,31 @@ func on_move_cancel_from_combat(direction: Vector3) -> void:
 		animation_driver.prime_locomotion_blend(locomotion_blend(local_motion), target_speed)
 
 func _physics_process(delta: float) -> void:
+	if ui_input_blocked:
+		velocity.x = move_toward(velocity.x, 0.0, deceleration * delta)
+		velocity.z = move_toward(velocity.z, 0.0, deceleration * delta)
+		if not is_on_floor():
+			velocity.y -= 9.8 * delta
+		move_and_slide()
+		update_body_lean(0.0, 0.0, delta, 16.0)
+		if animation_driver != null:
+			animation_driver.motion_direction = Vector2.ZERO
+			animation_driver.update_motion(0.0, delta)
+		prev_visual_yaw = visual.rotation.y
+		return
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
 	animation_driver.fast_strafe = false
 	var free_look := Input.is_key_pressed(KEY_ALT)
 	var movement_yaw := camera_rig.rotation.y
 	if free_look and not spin_active():
 		movement_yaw = dodge_facing_before_roll if dodging else visual.rotation.y
-	var direction := Vector3(input.x, 0, input.y).rotated(Vector3.UP, movement_yaw)
+	var direction: Vector3 = Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, movement_yaw)
+	# 0.25s 方向记忆缓冲：即便处于技能硬直锁移动期间，每帧仍读取 WASD 并刷新记忆计时器
+	if direction.length_squared() > 0.01:
+		last_move_input_dir = direction.normalized()
+		last_move_input_timer = MOVE_INPUT_MEMORY_DURATION
+	else:
+		last_move_input_timer = maxf(0.0, last_move_input_timer - delta)
 	var sprinting := Input.is_action_pressed("sprint") and direction.length_squared() > 0.01
 	var skill_combat := get_node_or_null("Combat")
 	if skill_combat != null:
@@ -189,20 +226,39 @@ func locomotion_blend(local_velocity: Vector3) -> Vector2:
 	var run_weight := clampf((speed - walk_speed) / maxf(run_speed - walk_speed, 0.01), 0.0, 1.0)
 	return motion.normalized() * (2.0 * (walk_weight + run_weight))
 
-func start_dodge(direction: Vector3) -> void:
-	var combat := get_node_or_null("Combat")
-	if combat != null:
+func resolve_enhanced_dodge_direction(current_direction: Vector3 = Vector3.ZERO) -> Vector3:
+	# 方向优先级：当前按住的 WASD -> 0.25s 记忆缓冲方向 -> 角色当前面朝方向
+	var flat_cur: Vector3 = Vector3(current_direction.x, 0.0, current_direction.z)
+	if flat_cur.length_squared() > 0.01:
+		return flat_cur.normalized()
+	if last_move_input_timer > 0.0 and last_move_input_dir.length_squared() > 0.01:
+		return last_move_input_dir.normalized()
+	if visual != null:
+		var fwd: Vector3 = -visual.global_basis.z
+		fwd.y = 0.0
+		if fwd.length_squared() > 0.0001:
+			return fwd.normalized()
+	return Vector3.FORWARD
+
+func start_dodge(direction: Vector3, skip_combat_cancel: bool = false, enhanced: bool = false) -> void:
+	var combat: Node = get_node_or_null("Combat")
+	if combat != null and not skip_combat_cancel:
 		combat.cancel_for_dodge()
-	var forward := -visual.global_basis.z
-	dodge_direction = direction.normalized() if direction.length_squared() > 0.01 else forward
-	var local_direction := visual.global_basis.inverse() * dodge_direction
+	is_enhanced_dodge = enhanced
+	current_dodge_duration = ENHANCED_DODGE_DURATION if enhanced else DODGE_DURATION
+	var forward: Vector3 = -visual.global_basis.z
+	forward.y = 0.0
+	forward = forward.normalized() if forward.length_squared() > 0.0001 else Vector3.FORWARD
+	var flat_dir: Vector3 = Vector3(direction.x, 0.0, direction.z)
+	dodge_direction = flat_dir.normalized() if flat_dir.length_squared() > 0.01 else forward
+	var local_direction: Vector3 = visual.global_basis.inverse() * dodge_direction
 	dodge_style = "forward"
 	dodge_distance = dodge_forward_distance
 	dodge_pitch_deg = -4.5
 	dodge_roll_deg = 2.5
 	dodge_facing_before_roll = visual.rotation.y
-	var travel_yaw := atan2(-dodge_direction.x, -dodge_direction.z)
-	var target_dodge_yaw := travel_yaw
+	var travel_yaw: float = atan2(-dodge_direction.x, -dodge_direction.z)
+	var target_dodge_yaw: float = travel_yaw
 	if absf(local_direction.x) > absf(local_direction.z):
 		dodge_distance = dodge_side_distance
 		# Angle gracefully (~34 deg) into the side-skim rather than snapping 90 deg sideways.
@@ -222,25 +278,51 @@ func start_dodge(direction: Vector3) -> void:
 		dodge_pitch_deg = 4.5
 		dodge_roll_deg = -2.0
 		target_dodge_yaw = dodge_facing_before_roll
+	if enhanced:
+		# 强化闪避：总位移减半（0.5x），时长压缩至 0.16s，瞬发高速贴身位移
+		dodge_distance *= ENHANCED_DODGE_DISTANCE_SCALE
+		dodge_entry_velocity = Vector3.ZERO
+	else:
+		dodge_entry_velocity = Vector3(velocity.x, 0.0, velocity.z)
 	visual.global_rotation.y = target_dodge_yaw
 	dodge_roll_yaw = visual.rotation.y
 	dodge_return_yaw = dodge_roll_yaw
-	dodge_entry_velocity = Vector3(velocity.x, 0, velocity.z)
 	dodge_elapsed = 0.0
 	dodge_afterimage_timer = 0.015
 	dodge_brake_ring_fired = false
 	dodging = true
 	animation_driver.play_dodge(dodge_style)
-	CombatSFX.play(self, &"dodge_qinggong", 1.0, -3.5, 0.04)
+	CombatSFX.play(self, &"dodge_qinggong", 1.24 if enhanced else 1.0, -2.5 if enhanced else -3.5, 0.03)
 	if DisplayServer.get_name() != "headless":
-		var parent := get_parent()
+		var parent: Node = get_parent()
 		if parent != null:
-			CombatVFX.spawn_shock_ring(parent, global_position + Vector3.UP * 0.12, Vector3.UP,
-				Color(0.55, 0.84, 0.98), Color(0.90, 0.97, 1.0), 1.45, 0.24)
+			if enhanced:
+				# 强化闪避专属：纯白 / 冷白 HDR 拖尾光带，从分身起手位置拉向本体落点后迅速消散
+				VFX.spawn_enhanced_dodge_trail(parent, self, global_position, dodge_direction, current_dodge_duration)
+			else:
+				# 普通闪避：起步瞬间墨雾扩散环（水墨浓暗边 + 淡灰烟芯，呼应水墨残影）
+				VFX.spawn_shockwave_ring(parent, global_position + Vector3.UP * 0.10, Vector3.UP, 1.65, 0.28, {
+					"core_color": Color(0.76, 0.79, 0.82),
+					"edge_color": Color(0.18, 0.21, 0.26),
+					"ink_edge_color": Color(0.03, 0.035, 0.045),
+					"ring_thickness": 0.11,
+					"radial_streaks": 16.0,
+					"core_hdr": 1.15,
+					"edge_hdr": 0.65,
+					"ink_edge_strength": 0.92,
+					"opacity_scale": 0.82,
+				})
 		if is_instance_valid(camera_rig) and camera_rig.has_method("impulse_fov"):
-			camera_rig.impulse_fov(2.6, 0.08, 0.24)
+			if enhanced:
+				camera_rig.impulse_fov(4.2, 0.04, 0.16)
+			else:
+				camera_rig.impulse_fov(2.6, 0.08, 0.24)
 
 func dodge_progress(phase: float) -> float:
+	if is_enhanced_dodge:
+		# 强化闪避：瞬爆极速贴身半距位移，无拖沓刹车段，结束瞬间即刻开放出招
+		var clamped_p: float = clampf(phase, 0.0, 1.0)
+		return 1.0 - pow(1.0 - clamped_p, 2.25)
 	# Instant explosive launch into a silky Wuxia glide, then a poised braking foot-slide.
 	var times := [0.0, 0.07, 0.24, 0.56, 0.84, 1.0]
 	var positions := [0.0, 0.14, 0.52, 0.88, 1.0, 1.0]
@@ -260,49 +342,78 @@ func dodge_progress(phase: float) -> float:
 	return 1.0
 
 func dodge_offset(phase: float) -> Vector3:
-	var progress := dodge_progress(phase)
-	var t := clampf(phase / 0.18, 0.0, 1.0)
+	var progress: float = dodge_progress(phase)
+	if is_enhanced_dodge:
+		return dodge_direction * dodge_distance * progress
+	var t: float = clampf(phase / 0.18, 0.0, 1.0)
 	# Integrate the incoming velocity while fading it out, then compensate its travel.
-	var carry := t - t * t * t + 0.5 * t * t * t * t - 0.5 * progress
-	return dodge_direction * dodge_distance * progress + dodge_entry_velocity * DODGE_DURATION * 0.18 * carry
+	var carry: float = t - t * t * t + 0.5 * t * t * t * t - 0.5 * progress
+	return dodge_direction * dodge_distance * progress + dodge_entry_velocity * current_dodge_duration * 0.18 * carry
 
 func update_dodge(delta: float, direction: Vector3) -> void:
-	var previous := dodge_offset(dodge_elapsed / DODGE_DURATION)
-	dodge_elapsed = minf(dodge_elapsed + delta, DODGE_DURATION)
-	var phase := dodge_elapsed / DODGE_DURATION
-	var travel := dodge_offset(phase) - previous
-	velocity.x = travel.x / delta
-	velocity.z = travel.z / delta
+	var dur: float = maxf(current_dodge_duration, 0.01)
+	var previous: Vector3 = dodge_offset(dodge_elapsed / dur)
+	dodge_elapsed = minf(dodge_elapsed + delta, dur)
+	var phase: float = dodge_elapsed / dur
+	var travel: Vector3 = dodge_offset(phase) - previous
+	velocity.x = travel.x / maxf(delta, 0.0001)
+	velocity.z = travel.z / maxf(delta, 0.0001)
 	if not is_on_floor():
 		velocity.y -= 9.8 * delta
 	move_and_slide()
 	# Dynamic Wuxia glide tilt tailored per dodge direction, then rise poised.
-	var glide_env := sin(clampf(phase / 0.82, 0.0, 1.0) * PI)
-	var target_pitch := deg_to_rad(dodge_pitch_deg) * glide_env
-	var target_roll := deg_to_rad(dodge_roll_deg) * glide_env
-	update_body_lean(target_pitch, target_roll, delta, 18.0)
-	# Spawn ethereal translucent moon-silver Wuxia afterimages along the glide path.
-	if DisplayServer.get_name() != "headless":
+	var glide_env: float = sin(clampf(phase / 0.82, 0.0, 1.0) * PI)
+	var target_pitch: float = deg_to_rad(dodge_pitch_deg) * glide_env
+	var target_roll: float = deg_to_rad(dodge_roll_deg) * glide_env
+	update_body_lean(target_pitch, target_roll, delta, 24.0 if is_enhanced_dodge else 18.0)
+	# 普通闪避走水墨残影，强化闪避改由纯白 HDR 拖尾光带呈现以拉开视觉辨识度
+	if DisplayServer.get_name() != "headless" and not is_enhanced_dodge:
 		if phase < 0.58:
 			dodge_afterimage_timer -= delta
 			if dodge_afterimage_timer <= 0.0:
 				dodge_afterimage_timer = DODGE_AFTERIMAGE_INTERVAL
-				CombatVFX.spawn_afterimage(visual, get_parent(), DODGE_GHOST_BODY, DODGE_GHOST_RIM, 0.36, 3.8)
+				CombatVFX.spawn_ink_afterimage(visual, get_parent(), 0.44, -dodge_direction, 0.92)
 		elif not dodge_brake_ring_fired and phase >= 0.58:
 			dodge_brake_ring_fired = true
 			if get_parent() != null:
-				CombatVFX.spawn_shock_ring(get_parent(), global_position + Vector3.UP * 0.09, Vector3.UP,
-					Color(0.52, 0.80, 0.96), Color(0.88, 0.96, 1.0), 1.10, 0.20)
+				VFX.spawn_shockwave_ring(get_parent(), global_position + Vector3.UP * 0.08, Vector3.UP, 1.25, 0.24, {
+					"core_color": Color(0.74, 0.77, 0.80),
+					"edge_color": Color(0.16, 0.19, 0.24),
+					"ink_edge_color": Color(0.03, 0.035, 0.045),
+					"ring_thickness": 0.10,
+					"radial_streaks": 14.0,
+					"core_hdr": 1.05,
+					"edge_hdr": 0.58,
+					"ink_edge_strength": 0.90,
+					"opacity_scale": 0.76,
+				})
 	# Keep the glide aligned with travel, then turn smoothly back to camera facing during the brake slide.
-	var facing := dodge_facing_before_roll if Input.is_key_pressed(KEY_ALT) else camera_rig.rotation.y
+	var facing: float = dodge_facing_before_roll if Input.is_key_pressed(KEY_ALT) else camera_rig.rotation.y
 	dodge_return_yaw += angle_difference(dodge_return_yaw, facing)
 	visual.rotation.y = lerpf(dodge_roll_yaw, dodge_return_yaw, smoothstep(DODGE_TURN_START, 1.0, phase))
-	var locomotion_speed := movement_speed() * direction.length()
-	var local_motion := direction.rotated(Vector3.UP, -visual.rotation.y) * locomotion_speed
+	var locomotion_speed: float = movement_speed() * direction.length()
+	var local_motion: Vector3 = direction.rotated(Vector3.UP, -visual.rotation.y) * locomotion_speed
 	animation_driver.motion_direction = locomotion_blend(local_motion)
 	animation_driver.update_motion(locomotion_speed, delta)
-	if dodge_elapsed >= DODGE_DURATION:
+	if dodge_elapsed >= dur:
+		var was_enhanced: bool = is_enhanced_dodge
 		dodging = false
-		update_body_lean(0.0, 0.0, delta, 24.0)
-		velocity.x = direction.normalized().x * locomotion_speed
-		velocity.z = direction.normalized().z * locomotion_speed
+		is_enhanced_dodge = false
+		current_dodge_duration = DODGE_DURATION
+		update_body_lean(0.0, 0.0, delta, 32.0 if was_enhanced else 24.0)
+		velocity.x = direction.normalized().x * locomotion_speed if direction.length_squared() > 0.01 else 0.0
+		velocity.z = direction.normalized().z * locomotion_speed if direction.length_squared() > 0.01 else 0.0
+		if was_enhanced and animation_driver != null and animation_driver.has_method("apply_cancel_fadeout"):
+			animation_driver.apply_cancel_fadeout("evasion", 0.05)
+
+
+func cancel_dodge_for_action() -> void:
+	if not dodging:
+		return
+	dodging = false
+	is_enhanced_dodge = false
+	current_dodge_duration = DODGE_DURATION
+	dodge_elapsed = 0.0
+	update_body_lean(0.0, 0.0, 0.016, 40.0)
+	if animation_driver != null and animation_driver.has_method("apply_cancel_fadeout"):
+		animation_driver.apply_cancel_fadeout("evasion", 0.06)

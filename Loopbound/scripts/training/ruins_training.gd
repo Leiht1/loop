@@ -2,6 +2,8 @@ extends "res://scripts/main.gd"
 
 const GUARD := preload("res://scenes/enemies/ruins_guard.tscn")
 const COMBAT := preload("res://scripts/combat/player_combat.gd")
+const COMBAT_SKILL_HUD := preload("res://scripts/ui/combat_skill_hud.gd")
+const ENCHANT_FORGE_UI := preload("res://scripts/ui/enchant_forge_ui.gd")
 const GROUND := preload("res://assets/environment/ruins/courtyard.gdshader")
 const ARCH := preload("res://assets/environment/ruins/wall-doorway-round.glb")
 const WALL := preload("res://assets/environment/ruins/wall-broken.glb")
@@ -12,28 +14,25 @@ const TREE := preload("res://assets/environment/ruins/tree-high.glb")
 const CROOKED := preload("res://assets/environment/ruins/tree-high-crooked.glb")
 const LANTERN := preload("res://assets/environment/ruins/lantern.glb")
 
-const MAX_PLAYER_HEALTH := 100
-var player_health := MAX_PLAYER_HEALTH
+const TRAINING_GUARD_MAX_HEALTH: float = 3000.0
 var guard: CharacterBody3D
+var guards: Array[CharacterBody3D] = []
+var active_hud_guard: CharacterBody3D = null
 var status: Label
+var guard_title_label: Label
 var guard_bar: ProgressBar
-var player_bar: ProgressBar
 var outcome: Label
 var damage_flash: ColorRect
+var skill_hud: Control
+var enchant_forge_ui: CanvasLayer
 var vignette: Tween
 var feedback_time := 0.0
 var round_over := false
 
 func _ready() -> void:
 	super._ready()
-	guard = GUARD.instantiate()
-	guard.position = $GuardSpawn.position
-	guard.target = player
-	guard.attack_resolved.connect(on_guard_strike)
-	guard.health_changed.connect(refresh_health)
-	guard.defeated.connect(on_guard_defeated)
-	add_child(guard)
 	build_hud()
+	guard = spawn_training_guard($GuardSpawn.position)
 	refresh_health()
 
 func build_player() -> void:
@@ -42,6 +41,85 @@ func build_player() -> void:
 	var combat := COMBAT.new()
 	combat.name = "Combat"
 	player.add_child(combat)
+	if combat.has_signal("deflect_succeeded"):
+		combat.deflect_succeeded.connect(func(_attacker: Node, _pt: Vector3, _is_proj: bool) -> void:
+			show_feedback("精准弹反！"))
+	if combat.has_signal("elemental_resonance_triggered"):
+		combat.elemental_resonance_triggered.connect(func(_res_type: StringName, _tgt: Node3D, _pos: Vector3) -> void:
+			show_feedback("爆雷共鸣！"))
+
+func _get_alive_guard_count() -> int:
+	var count: int = 0
+	for g: CharacterBody3D in guards:
+		if is_instance_valid(g) and float(g.get("health")) > 0.0:
+			count += 1
+	return count
+
+func _compute_f5_guard_spawn_position() -> Vector3:
+	var base_pos: Vector3 = Vector3(0.0, 0.0, -2.0)
+	if is_instance_valid(player):
+		var fwd: Vector3 = Vector3.FORWARD
+		if player.visual != null:
+			fwd = -player.visual.global_basis.z
+			fwd.y = 0.0
+			fwd = fwd.normalized() if fwd.length_squared() > 0.001 else Vector3.FORWARD
+		var right: Vector3 = fwd.cross(Vector3.UP).normalized()
+		var dist: float = randf_range(4.2, 5.8)
+		var lateral: float = randf_range(-1.35, 1.35)
+		base_pos = player.global_position + fwd * dist + right * lateral
+		base_pos.x = clampf(base_pos.x, -8.8, 8.8)
+		base_pos.z = clampf(base_pos.z, -10.2, 9.2)
+		var to_player: Vector3 = Vector3(base_pos.x - player.global_position.x, 0.0, base_pos.z - player.global_position.z)
+		if to_player.length() < 2.6:
+			base_pos = Vector3(randf_range(-2.6, 2.6), 0.0, -2.0 + randf_range(-2.6, 2.6))
+	# 向下射线检测自动贴地
+	var world_3d: World3D = get_world_3d()
+	if world_3d != null:
+		var ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+			Vector3(base_pos.x, 8.0, base_pos.z),
+			Vector3(base_pos.x, -4.0, base_pos.z),
+			1
+		)
+		var hit: Dictionary = world_3d.direct_space_state.intersect_ray(ray)
+		if not hit.is_empty():
+			var hit_pos: Vector3 = hit["position"] as Vector3
+			base_pos.y = hit_pos.y + 0.02
+			return base_pos
+	base_pos.y = 0.06
+	return base_pos
+
+func spawn_training_guard(custom_pos: Vector3 = Vector3(INF, INF, INF)) -> CharacterBody3D:
+	var spawn_pos: Vector3 = custom_pos if is_finite(custom_pos.x) else _compute_f5_guard_spawn_position()
+	var inst: Node = GUARD.instantiate()
+	var new_guard: CharacterBody3D = inst as CharacterBody3D
+	new_guard.max_health = TRAINING_GUARD_MAX_HEALTH
+	new_guard.position = spawn_pos
+	new_guard.target = player
+	if is_instance_valid(player):
+		var to_p: Vector3 = player.global_position - spawn_pos
+		to_p.y = 0.0
+		if to_p.length_squared() > 0.01:
+			new_guard.rotation.y = atan2(to_p.x, to_p.z)
+	new_guard.attack_resolved.connect(on_guard_strike)
+	new_guard.health_changed.connect(func() -> void:
+		active_hud_guard = new_guard
+		refresh_health())
+	new_guard.defeated.connect(func() -> void:
+		on_guard_defeated(new_guard))
+	add_child(new_guard)
+	guards.append(new_guard)
+	active_hud_guard = new_guard
+	guard = new_guard
+	if DisplayServer.get_name() != "headless":
+		VFXFactory.spawn_shockwave_ring(self, spawn_pos + Vector3.UP * 0.12, Vector3.UP, 2.4, 0.30, {
+			"core_color": Color(1.0, 0.92, 0.72),
+			"edge_color": Color(0.84, 0.54, 0.28),
+			"ink_edge_color": Color(0.14, 0.08, 0.05),
+			"ring_thickness": 0.09,
+			"core_hdr": 3.4,
+		})
+	refresh_health()
+	return new_guard
 
 func build_camera() -> void:
 	super.build_camera()
@@ -151,7 +229,8 @@ var camera_barriers: Array[StaticBody3D] = []
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.physical_keycode == KEY_F5 and event.pressed and not event.echo:
 		get_viewport().set_input_as_handled()
-		get_tree().reload_current_scene()
+		spawn_training_guard()
+		show_feedback("已生成新守卫（场上 %d 名）" % _get_alive_guard_count())
 
 func make_label(text: String, size: int, shade: Color) -> Label:
 	var label := Label.new()
@@ -201,18 +280,28 @@ func build_hud() -> void:
 	panel.add_child(stack)
 	stack.add_theme_constant_override("separation", 6)
 	stack.add_child(make_label("回环   /   遗迹试炼", 25, Color("f6e9cb")))
-	stack.add_child(make_label("游侠", 13, Color("e1e9d9")))
-	player_bar = bar(Color("75b2a3"))
-	stack.add_child(player_bar)
-	stack.add_child(make_label("遗迹守卫", 13, Color("e1e9d9")))
+	guard_title_label = make_label("遗迹守卫（场上 1 名）", 13, Color("e1e9d9"))
+	stack.add_child(guard_title_label)
 	guard_bar = bar(Color("d39061"))
-	guard_bar.max_value = guard.max_health
+	guard_bar.max_value = TRAINING_GUARD_MAX_HEALTH
+	guard_bar.value = TRAINING_GUARD_MAX_HEALTH
 	stack.add_child(guard_bar)
 	status = make_label(" ", 15, Color("f7d7a2"))
 	stack.add_child(status)
-	var controls := make_label("WASD 移动   Shift 奔跑   空格 闪避   左键 / J 连击   Q 突进斩   E 回旋斩   R 剑气贯刺   F 万剑归宗   G 斩月   T 苍龙破云   V 八方剑影   F5 重开", 14, Color("f6e9cb"))
+	var controls := make_label("WASD 移动   Shift 奔跑   空格 闪避   左键/J 普攻   F 弹反   1/2/3/4 武器技能   右键 强化闪避(分身)   E 附魔台   Tab 切武器   F5 生成敌人", 14, Color("f6e9cb"))
 	hud.add_child(controls)
-	controls.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 21)
+	controls.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 14)
+
+	var combat_node: Node = player.get_node_or_null("Combat") if is_instance_valid(player) else null
+	skill_hud = COMBAT_SKILL_HUD.new() as Control
+	hud.add_child(skill_hud)
+	if skill_hud.has_method("bind_combat"):
+		skill_hud.bind_combat(combat_node)
+
+	enchant_forge_ui = ENCHANT_FORGE_UI.new() as CanvasLayer
+	add_child(enchant_forge_ui)
+	if enchant_forge_ui.has_method("bind_combat"):
+		enchant_forge_ui.bind_combat(combat_node)
 	outcome = make_label("", 32, Color("ffefcb"))
 	hud.add_child(outcome)
 	outcome.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -221,17 +310,33 @@ func build_hud() -> void:
 	outcome.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 func refresh_health() -> void:
-	player_bar.value = player_health
-	guard_bar.value = guard.health
+	var alive_count: int = _get_alive_guard_count()
+	if not is_instance_valid(active_hud_guard) or float(active_hud_guard.get("health")) <= 0.0:
+		active_hud_guard = null
+		for g: CharacterBody3D in guards:
+			if is_instance_valid(g) and float(g.get("health")) > 0.0:
+				active_hud_guard = g
+				break
+	if is_instance_valid(guard_title_label):
+		if is_instance_valid(active_hud_guard):
+			var cur_hp: int = int(ceil(float(active_hud_guard.get("health"))))
+			var max_hp: int = int(round(float(active_hud_guard.get("max_health"))))
+			guard_title_label.text = "遗迹守卫  %d / %d（场上 %d 名）" % [cur_hp, max_hp, alive_count]
+		else:
+			guard_title_label.text = "遗迹守卫（场上 0 名 · 按 F5 生成）"
+	if is_instance_valid(guard_bar):
+		if is_instance_valid(active_hud_guard):
+			guard_bar.max_value = float(active_hud_guard.get("max_health"))
+			guard_bar.value = float(active_hud_guard.get("health"))
+		else:
+			guard_bar.max_value = TRAINING_GUARD_MAX_HEALTH
+			guard_bar.value = 0.0
 
 func on_guard_strike(landed: bool, dodged: bool) -> void:
-	if round_over:
-		return
 	if not landed:
 		show_feedback("闪避成功" if dodged else "守卫攻击落空")
 		return
-	player_health = maxi(0, player_health - 20)
-	refresh_health()
+	# 训练场玩家不死模式：完整保留受击盒、弹反判定与受击反馈，永不死亡也不触发重开
 	show_feedback("受到守卫攻击")
 	if vignette and vignette.is_running():
 		vignette.kill()
@@ -239,16 +344,17 @@ func on_guard_strike(landed: bool, dodged: bool) -> void:
 	vignette = create_tween()
 	vignette.tween_property(damage_flash, "color:a", 0.0, 0.28)
 	camera_rig.dash_impact()
-	if player_health == 0:
-		round_over = true
-		guard.end_round()
-		player.set_physics_process(false)
-		player.get_node("Combat").process_mode = Node.PROCESS_MODE_DISABLED
-		outcome.text = "试炼失败\nF5 再试一次"
 
-func on_guard_defeated() -> void:
-	round_over = true
-	outcome.text = "守卫已倒下\nF5 开始下一轮"
+func on_guard_defeated(dead_guard: CharacterBody3D = null) -> void:
+	if is_instance_valid(dead_guard):
+		guards.erase(dead_guard)
+		var st: SceneTree = get_tree()
+		if st != null:
+			st.create_timer(4.0).timeout.connect(func() -> void:
+				if is_instance_valid(dead_guard):
+					dead_guard.queue_free())
+	refresh_health()
+	show_feedback("守卫已击败（按 F5 生成新敌人）")
 
 func show_feedback(message: String) -> void:
 	status.text = message

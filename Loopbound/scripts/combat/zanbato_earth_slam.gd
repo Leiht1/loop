@@ -30,6 +30,7 @@ const WARM_STEEL := Color(0.96, 0.91, 0.80)
 
 var launch_origin := Vector3.ZERO
 var takeoff_fx_fired := false
+var charge_glint_fired := false
 var slam_fired := false
 var impact_hold_remaining := 0.0
 var slam_shape := CylinderShape3D.new()
@@ -104,11 +105,15 @@ func try_cast(facing: Vector3) -> bool:
 		return false
 	launch_origin = body.global_position
 	takeoff_fx_fired = false
+	charge_glint_fired = false
 	slam_fired = false
 	impact_hold_remaining = 0.0
 	body.velocity = Vector3.ZERO
-	if effects != null and effects.has_method("set_blade_trail"):
-		effects.set_blade_trail(false)
+	if effects != null:
+		if "element_type" in effects:
+			effects.element_type = element_type
+		if effects.has_method("set_blade_trail"):
+			effects.set_blade_trail(false)
 	CombatSFX.play(self, &"dodge_qinggong", 0.72, -3.8, 0.02)
 	return true
 
@@ -177,6 +182,12 @@ func step(delta: float) -> void:
 			CombatVFX.spawn_afterimage(body.visual, body.get_parent(),
 				Color(0.08, 0.09, 0.12), STEEL_TINT, 0.26, 2.4)
 
+	# 跃起蓄力最高点前闪出明显金色/白金星芒提示
+	if not charge_glint_fired and elapsed >= 0.26:
+		charge_glint_fired = true
+		if effects != null and effects.has_method("spawn_leap_charge_glint"):
+			effects.spawn_leap_charge_glint(body.global_position, direction)
+
 	if elapsed < SLAM_TIME and step_time > 0.0:
 		var leap_dur := maxf(SLAM_TIME - LEAP_START, 0.001)
 		var fwd_speed := (LEAP_FORWARD / leap_dur) if elapsed >= LEAP_START else 0.0
@@ -195,7 +206,7 @@ func step(delta: float) -> void:
 		body.move_and_slide()
 
 	if effects != null and effects.has_method("set_blade_trail"):
-		effects.set_blade_trail(elapsed >= TRAIL_START and elapsed <= TRAIL_END, 0.28, 3.0, WARM_STEEL)
+		effects.set_blade_trail(elapsed >= TRAIL_START and elapsed <= TRAIL_END, 0.34, 4.4, Color(0.78, 0.70, 0.52))
 
 	if not slam_fired and elapsed >= SLAM_TIME:
 		slam_fired = true

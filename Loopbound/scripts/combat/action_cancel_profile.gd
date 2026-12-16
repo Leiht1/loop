@@ -12,10 +12,14 @@ enum Intent {
 	ATTACK = 4,
 	MOVE = 5,
 	WEAPON_SWITCH = 6,
+	DEFLECT = 7,
+	ENHANCED_DODGE = 8,
 }
 
 ## 允许闪避取消的最早动作秒数
 @export var dodge_cancel_at: float = INF
+## 允许右键弹反击中断的最早动作秒数（默认 0.0，与闪避同级最高优先级，可在普攻连段与大部分技能前后摇瞬发中断）
+@export var deflect_cancel_at: float = 0.0
 ## 允许切入其他主动技能（常规技 / 终极技）的最早动作秒数
 @export var skill_cancel_at: float = INF
 ## 允许派生下一段普攻的最早动作秒数
@@ -34,9 +38,11 @@ static func create(
 		p_combo_cancel_at: float = INF,
 		p_move_cancel_at: float = INF,
 		p_allow_hit_confirm_cancel: bool = false,
-		p_hyper_armor_window: Vector2 = Vector2.ZERO) -> Resource:
+		p_hyper_armor_window: Vector2 = Vector2.ZERO,
+		p_deflect_cancel_at: float = 0.0) -> Resource:
 	var profile = new()
 	profile.dodge_cancel_at = p_dodge_cancel_at
+	profile.deflect_cancel_at = p_deflect_cancel_at
 	profile.skill_cancel_at = p_skill_cancel_at
 	profile.combo_cancel_at = p_combo_cancel_at
 	profile.move_cancel_at = p_move_cancel_at
@@ -52,6 +58,8 @@ static func normalize_intent(intent_type: Variant) -> int:
 		match String(intent_type).to_lower():
 			"dodge":
 				return Intent.DODGE
+			"deflect", "parry", "counter", "mouse_right", "rmb":
+				return Intent.DEFLECT
 			"ultimate", "ult":
 				return Intent.ULTIMATE
 			"skill":
@@ -69,6 +77,8 @@ func get_window_for(intent_type: Variant) -> float:
 	match normalize_intent(intent_type):
 		Intent.DODGE:
 			return dodge_cancel_at
+		Intent.DEFLECT:
+			return deflect_cancel_at
 		Intent.ULTIMATE, Intent.SKILL:
 			return skill_cancel_at
 		Intent.ATTACK:
@@ -86,7 +96,7 @@ func can_cancel_into(intent_type: Variant, elapsed: float, hit_confirmed: bool =
 	if intent == Intent.NONE:
 		return false
 	if allow_hit_confirm_cancel and hit_confirmed and (
-		intent == Intent.DODGE or intent == Intent.ULTIMATE or intent == Intent.SKILL or intent == Intent.WEAPON_SWITCH
+		intent == Intent.DODGE or intent == Intent.DEFLECT or intent == Intent.ULTIMATE or intent == Intent.SKILL or intent == Intent.WEAPON_SWITCH
 	):
 		return true
 	return elapsed >= get_window_for(intent)

@@ -40,12 +40,14 @@ func build_camera() -> void:
 	camera_rig.arm.spring_length = 4.5
 
 func build_daylight() -> void:
-	var environment := Environment.new()
-	var panorama := PanoramaSkyMaterial.new()
-	panorama.panorama = preload("res://assets/environment/jungle_court/alps_field_1k.hdr")
-	panorama.energy_multiplier = 0.74
-	environment.sky = Sky.new()
-	environment.sky.sky_material = panorama
+	var world := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	var environment: Environment = world.environment if (world != null and world.environment != null) else Environment.new()
+	if environment.sky == null:
+		var panorama := PanoramaSkyMaterial.new()
+		panorama.panorama = preload("res://assets/environment/jungle_court/alps_field_1k.hdr")
+		panorama.energy_multiplier = 0.74
+		environment.sky = Sky.new()
+		environment.sky.sky_material = panorama
 	environment.sky_rotation = Vector3(0.0, 0.65, 0.0)
 	environment.background_mode = Environment.BG_SKY
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -60,9 +62,13 @@ func build_daylight() -> void:
 	environment.fog_density = 0.0038
 	environment.fog_light_color = Color("759bbf")
 	CombatVFX.configure_hdr_glow(environment)
-	var world := WorldEnvironment.new()
-	world.environment = environment
-	add_child(world)
+	if world == null:
+		world = WorldEnvironment.new()
+		world.name = "WorldEnvironment"
+		world.environment = environment
+		add_child(world)
+	else:
+		world.environment = environment
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-43.0, -63.0, 0)
 	sun.light_color = Color("fff0d1")

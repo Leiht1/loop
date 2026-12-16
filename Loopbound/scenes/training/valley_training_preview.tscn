@@ -1,9 +1,51 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/training/valley_training_preview.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/environment/jungle_court/alps_field_1k.hdr" id="2"]
+
+[sub_resource type="PanoramaSkyMaterial" id="PanoramaSkyMaterial_valley"]
+panorama = ExtResource("2")
+energy_multiplier = 0.74
+
+[sub_resource type="Sky" id="Sky_valley"]
+sky_material = SubResource("PanoramaSkyMaterial_valley")
+
+[sub_resource type="Environment" id="Environment_valley"]
+background_mode = 2
+sky = SubResource("Sky_valley")
+sky_rotation = Vector3(0, 0.65, 0)
+ambient_light_source = 2
+ambient_light_color = Color(0.741176, 0.8, 0.909804, 1)
+ambient_light_energy = 0.33
+tonemap_mode = 3
+ssao_enabled = true
+ssao_radius = 1.75
+ssao_intensity = 1.45
+glow_enabled = true
+glow_levels/1 = 0.0
+glow_levels/2 = 0.85
+glow_levels/3 = 0.95
+glow_levels/4 = 0.52
+glow_levels/5 = 0.2
+glow_levels/6 = 0.0
+glow_levels/7 = 0.0
+glow_intensity = 0.46
+glow_strength = 0.88
+glow_bloom = 0.08
+glow_blend_mode = 1
+glow_hdr_threshold = 1.0
+glow_hdr_scale = 2.0
+glow_hdr_luminance_cap = 10.0
+fog_enabled = true
+fog_light_color = Color(0.458824, 0.607843, 0.74902, 1)
+fog_density = 0.0038
+fog_sky_affect = 0.19
 
 [node name="ValleyTrainingPreview" type="Node3D"]
 script = ExtResource("1")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_valley")
 
 [node name="PlayerSpawn" type="Marker3D" parent="."]
 position = Vector3(0, 0.20, 6.2)

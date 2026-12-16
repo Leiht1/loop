@@ -14,22 +14,23 @@ extends "res://scripts/combat/active_sword_skill.gd"
 const ACTION := "blade_rain_dance"
 const SWORD_COMBO := preload("res://assets/animations/Sword_Combo.tres")
 const THRUST_FINISHER := preload("res://assets/animations/EnergyThrust.tres")
-const ZANBATO_FX := preload("res://scripts/combat/zanbato_skill_effects.gd")
+const STRAIGHT_SWORD_FX := preload("res://scripts/vfx/straight_sword_skill_effects.gd")
+const VFX := preload("res://scripts/vfx/vfx_factory.gd")
 
-const DURATION := 1.54
-const FLURRY_END := 0.92
+const DURATION := 1.96
+const FLURRY_END := 1.20
 const CYCLE_COUNT := 4
-const CYCLE_DUR := 0.23 ## 4 轮 × 2 挥 = 8 段清晰挥剑动作（0.00..0.92s）
-const COIL_CUE_TIME := 0.91
-const FINISHER_HIT_TIME := 1.08
-const FINISHER_RUPTURE_TIME := 1.20
-const TRAIL_START := 0.03
-const TRAIL_END := 1.36
+const CYCLE_DUR := 0.30 ## 4 轮 × 2 挥 = 8 段清晰挥剑动作（0.00..1.20s）
+const COIL_CUE_TIME := 1.19
+const FINISHER_HIT_TIME := 1.40
+const FINISHER_RUPTURE_TIME := 1.55
+const TRAIL_START := 0.04
+const TRAIL_END := 1.74
 
 ## 8 个挥剑音效波峰点，与 4 轮双斩（每轮 0.29 / 0.74 相位）动作严密 1:1 对齐
-const SWING_AUDIO_TIMES := [0.07, 0.17, 0.30, 0.40, 0.53, 0.63, 0.76, 0.86]
+const SWING_AUDIO_TIMES := [0.09, 0.22, 0.39, 0.52, 0.69, 0.82, 0.99, 1.12]
 ## 12 段凌乱前刺剑气判定时间点
-const FLURRY_HIT_TIMES := [0.07, 0.14, 0.21, 0.29, 0.36, 0.43, 0.51, 0.58, 0.65, 0.73, 0.80, 0.87]
+const FLURRY_HIT_TIMES := [0.09, 0.18, 0.28, 0.37, 0.47, 0.56, 0.66, 0.75, 0.85, 0.94, 1.04, 1.14]
 
 const STEEL_CORE := Color(0.96, 0.99, 1.0)
 const STEEL_EDGE := Color(0.76, 0.90, 1.0)
@@ -85,8 +86,8 @@ func _ready() -> void:
 	pierce_query.collision_mask = 4
 
 func create_default_cancel_profile() -> Resource:
-	# 乱斩中段（0.56s）开放闪避保命；终结重刺与二段爆震打实后（1.28s）开放技能与 WASD 移动软取消（保留惯性）
-	return CancelProfile.create(0.56, 1.28, 1.32, 1.28, false, Vector2.ZERO)
+	# 乱斩中段（0.74s）开放闪避保命；终结重刺与二段爆震打实后（1.65s）开放技能与 WASD 移动软取消（保留惯性）
+	return CancelProfile.create(0.74, 1.65, 1.70, 1.65, false, Vector2.ZERO)
 
 func get_hitstop_remaining() -> float:
 	return impact_hold_remaining
@@ -99,7 +100,7 @@ static func _sample_flurry_cycle_time(t: float) -> Dictionary:
 	var src_a := lerpf(0.10, 0.72, clampf(local_t / CYCLE_DUR, 0.0, 1.0))
 	var blend := 0.0
 	var src_b := src_a
-	var seam_half := 0.022
+	var seam_half := 0.028
 	if cycle_idx < CYCLE_COUNT - 1 and local_t > CYCLE_DUR - seam_half:
 		blend = smoothstep(CYCLE_DUR - seam_half, CYCLE_DUR + seam_half, local_t)
 		src_b = 0.10
@@ -109,18 +110,18 @@ static func _sample_flurry_cycle_time(t: float) -> Dictionary:
 	return {"a": src_a, "b": src_b, "w": blend}
 
 static func _sample_thrust_time(dst_t: float, thrust_len: float) -> float:
-	# 蓄势回拉（0.90..1.07s）→ 爆发突刺（1.07..1.15s）→ 稳健定格延展（1.15..1.40s）→ 自然收势（1.40..1.54s）
-	if dst_t <= 1.07:
-		var u := clampf((dst_t - 0.90) / 0.17, 0.0, 1.0)
+	# 蓄势回拉（1.17..1.39s）→ 爆发突刺（1.39..1.49s）→ 稳健定格延展（1.49..1.79s）→ 自然收势（1.79..1.96s）
+	if dst_t <= 1.39:
+		var u := clampf((dst_t - 1.17) / 0.22, 0.0, 1.0)
 		return lerpf(0.08, 0.34, u) * thrust_len
-	elif dst_t <= 1.15:
-		var u := clampf((dst_t - 1.07) / 0.08, 0.0, 1.0)
+	elif dst_t <= 1.49:
+		var u := clampf((dst_t - 1.39) / 0.10, 0.0, 1.0)
 		return lerpf(0.34, 0.58, smoothstep(0.0, 1.0, u)) * thrust_len
-	elif dst_t <= 1.40:
-		var u := clampf((dst_t - 1.15) / 0.25, 0.0, 1.0)
+	elif dst_t <= 1.79:
+		var u := clampf((dst_t - 1.49) / 0.30, 0.0, 1.0)
 		return lerpf(0.58, 0.74, u) * thrust_len
 	else:
-		var u := clampf((dst_t - 1.40) / (DURATION - 1.40), 0.0, 1.0)
+		var u := clampf((dst_t - 1.79) / (DURATION - 1.79), 0.0, 1.0)
 		return lerpf(0.74, 0.94, u) * thrust_len
 
 static func _build_blade_rain_clip(combo_src: Animation, thrust_src: Animation) -> Animation:
@@ -136,7 +137,7 @@ static func _build_blade_rain_clip(combo_src: Animation, thrust_src: Animation) 
 	var dst := Animation.new()
 	dst.length = DURATION
 	dst.loop_mode = Animation.LOOP_NONE
-	var steps := 92
+	var steps := 112
 	var thrust_len := maxf(thrust_src.length, 0.1)
 
 	for t_idx in range(combo_src.get_track_count()):
@@ -162,7 +163,7 @@ static func _build_blade_rain_clip(combo_src: Animation, thrust_src: Animation) 
 			var ta: float = float(cyc["a"])
 			var tb: float = float(cyc["b"])
 			var cw: float = float(cyc["w"])
-			var fin_blend := smoothstep(0.87, 0.96, dst_t) if has_thrust else 0.0
+			var fin_blend := smoothstep(1.13, 1.25, dst_t) if has_thrust else 0.0
 			var t_th := _sample_thrust_time(dst_t, thrust_len)
 
 			if t_type == Animation.TYPE_POSITION_3D:
@@ -208,7 +209,7 @@ static func _build_blade_rain_clip(combo_src: Animation, thrust_src: Animation) 
 func install(owner_combat: Node, clips: AnimationPlayer) -> void:
 	is_ultimate = false
 	var clip := _build_blade_rain_clip(SWORD_COMBO, THRUST_FINISHER)
-	install_skill(owner_combat, clips, clip, ACTION, "combat", Vector2(0.05, 0.16), ZANBATO_FX)
+	install_skill(owner_combat, clips, clip, ACTION, "combat", Vector2(0.05, 0.16), STRAIGHT_SWORD_FX)
 
 func try_cast(facing: Vector3) -> bool:
 	if not begin_cast(facing, cooldown, Vector2(-1.0, -1.0), flurry_multiplier, flurry_stagger, flurry_knockback, flurry_hitstop, STEEL_CORE):
@@ -221,8 +222,11 @@ func try_cast(facing: Vector3) -> bool:
 	hit_sfx_cooldown = 0.0
 	impact_hold_remaining = 0.0
 	body.velocity = Vector3.ZERO
-	if effects != null and effects.has_method("set_blade_trail"):
-		effects.set_blade_trail(false)
+	if effects != null:
+		if "element_type" in effects:
+			effects.element_type = element_type
+		if effects.has_method("set_blade_trail"):
+			effects.set_blade_trail(false)
 	if effects != null and effects.has_method("spawn_step_dust"):
 		effects.spawn_step_dust(body.global_position, direction, false)
 	return true
@@ -285,7 +289,7 @@ func _apply_flurry_fan_hit(sweep_vec: Vector3) -> bool:
 		var y_jitter := randf_range(0.55, 1.55)
 		var hit_point := t_node.global_position + Vector3.UP * y_jitter + right * randf_range(-0.35, 0.35)
 		if effects != null:
-			effects.impact(hit_point, direction, sweep_vec)
+			effects.impact(hit_point, direction, sweep_vec, 0.72)
 		report_skill_hit(t_node, dmg)
 		hit.emit(cast_id, Engine.get_physics_frames(), elapsed, t_node, hit_point)
 	return true
@@ -322,7 +326,7 @@ func _apply_corridor_hit(origin_pos: Vector3, dir_vec: Vector3, mult: float, stg
 			t_node.apply_hit_reaction(dir_vec, kb, maxf(freeze, 0.03), STEEL_CORE)
 		var hit_point := t_node.global_position + Vector3.UP * 1.06
 		if effects != null:
-			effects.impact(hit_point, dir_vec, dir_vec)
+			effects.impact(hit_point, dir_vec, dir_vec, 1.35)
 		report_skill_hit(t_node, dmg)
 		hit.emit(cast_id, Engine.get_physics_frames(), elapsed, t_node, hit_point)
 	return true
@@ -344,16 +348,16 @@ func step(delta: float) -> void:
 	# 1. 位移驱动：前踏 1.5m 乱斩（支持微调朝向）→ 蓄势稳足 → 终结爆发大踏步贯刺（~1.1m）
 	if elapsed < FLURRY_END:
 		_steer_facing_towards_input(step_time)
-	if elapsed >= 0.03 and elapsed <= 0.89:
-		var flurry_dur := 0.86
-		var u := clampf((elapsed - 0.03) / flurry_dur, 0.0, 1.0)
+	if elapsed >= 0.04 and elapsed <= 1.16:
+		var flurry_dur := 1.12
+		var u := clampf((elapsed - 0.04) / flurry_dur, 0.0, 1.0)
 		var env := 6.0 * u * (1.0 - u)
 		var spd := (flurry_advance_distance / flurry_dur) * env
 		body.velocity.x = direction.x * spd
 		body.velocity.z = direction.z * spd
-	elif elapsed >= 1.04 and elapsed <= 1.24:
-		var u_fin := clampf((elapsed - 1.04) / 0.20, 0.0, 1.0)
-		var fin_spd := 8.4 * sin(u_fin * PI) + 1.4 * (1.0 - u_fin)
+	elif elapsed >= 1.35 and elapsed <= 1.60:
+		var u_fin := clampf((elapsed - 1.35) / 0.25, 0.0, 1.0)
+		var fin_spd := 6.7 * sin(u_fin * PI) + 1.1 * (1.0 - u_fin)
 		body.velocity.x = direction.x * fin_spd
 		body.velocity.z = direction.z * fin_spd
 	else:
@@ -363,9 +367,9 @@ func step(delta: float) -> void:
 	body.velocity.y = -6.0
 	body.move_and_slide()
 
-	# 2. 克制的冷钢微光刀锋拖尾（刻意压低剑身白光亮度与残留，避免抢走前方剑气视线）
+	# 2. 极细锐利且短命的冷钢丝缕刀锋拖尾（高刷新清晰辨识，不糊白）
 	if effects != null and effects.has_method("set_blade_trail"):
-		effects.set_blade_trail(elapsed >= TRAIL_START and elapsed <= TRAIL_END, 0.11, 1.05, Color(0.50, 0.64, 0.78))
+		effects.set_blade_trail(elapsed >= TRAIL_START and elapsed <= TRAIL_END, 0.10, 2.55)
 
 	# 3. 挥剑音效严格绑定在 8 个实际挥剑动作波峰（音画 1:1 同步，绝不乱响）
 	while swing_audio_fired < SWING_AUDIO_TIMES.size() and elapsed >= float(SWING_AUDIO_TIMES[swing_audio_fired]):
@@ -402,7 +406,7 @@ func step(delta: float) -> void:
 		coil_cue_fired = true
 		CombatSFX.play(self, &"ult_moon_sheathe", 1.18, -3.2, 0.02)
 		if effects != null and effects.has_method("spawn_charge_gather"):
-			effects.spawn_charge_gather(body.global_position, 2.8, 0.17)
+			effects.spawn_charge_gather(body.global_position, 2.8, 0.22)
 		_spawn_finisher_coil_flash()
 		if DisplayServer.get_name() != "headless" and is_instance_valid(body.camera_rig):
 			if body.camera_rig.has_method("impulse_fov"):
@@ -466,7 +470,7 @@ func cancel(preserve_momentum := false, fadeout_time := 0.10) -> void:
 	end_cast(true, fadeout_time)
 
 # ==============================================================================
-# 视觉特效：凌乱前刺剑气暴雨 + 蓄势聚光 + 滞留贯空大剑气 + 二段爆震碎裂
+# 视觉特效：密集交错窄幅丝缕剑影 + 蓄势聚气 + 终结宽幅半月剑气波与环形冲击波
 # ==============================================================================
 
 func _spawn_chaotic_pierce_qi_vfx(idx: int, is_primary: bool) -> void:
@@ -479,103 +483,71 @@ func _spawn_chaotic_pierce_qi_vfx(idx: int, is_primary: bool) -> void:
 	var base_yaw := atan2(-direction.x, -direction.z)
 	var right := direction.cross(Vector3.UP).normalized()
 
-	# 三维随机打散起手点（略微前推离身，避免白光糊在角色剑身上遮挡视线）
-	var lateral_offset := randf_range(-1.05, 1.05)
-	var height_offset := randf_range(0.46, 1.84)
-	var fwd_offset := randf_range(0.55, 1.35)
-	var start_pos := body.global_position + Vector3.UP * height_offset + right * lateral_offset + direction * fwd_offset
+	# 1. 密集交错的窄幅高速银白丝缕剑影（高频率刷新但单道生命周期极短 0.11~0.16s，水墨暗边防糊成白团）
+	var lateral_offset := randf_range(-0.78, 0.78)
+	var height_offset := randf_range(0.55, 1.65)
+	var fwd_offset := randf_range(0.35, 1.05)
+	var arc_origin := body.global_position + Vector3.UP * height_offset + right * lateral_offset + direction * fwd_offset
 
-	# 交错穿刺方向：斜向汇聚交叉 + 大角度散射 + 高低俯仰错落
-	var converge_bias := -lateral_offset * randf_range(12.0, 26.0)
-	var yaw_off_deg := clampf(converge_bias + randf_range(-24.0, 24.0), -38.0, 38.0)
-	var height_bias := (1.05 - height_offset) * randf_range(10.0, 20.0)
-	var pitch_off_deg := clampf(height_bias + randf_range(-16.0, 16.0), -26.0, 26.0)
-	var roll_rad := randf_range(0.0, TAU)
+	var yaw_off_deg := randf_range(-28.0, 28.0)
+	var pitch_off_deg := randf_range(-26.0, 26.0)
+	# 交替正反斜斩角度，形成极凌厉的剑网交错感
+	var roll_sign := 1.0 if ((idx + (0 if is_primary else 1)) % 2 == 0) else -1.0
+	var roll_deg := roll_sign * randf_range(24.0, 78.0)
+	var arc_basis := (
+		Basis(Vector3.UP, base_yaw + deg_to_rad(yaw_off_deg))
+		* Basis(Vector3.RIGHT, deg_to_rad(pitch_off_deg))
+		* Basis(Vector3.FORWARD, deg_to_rad(roll_deg))
+	)
+	var arc_scale := randf_range(0.88, 1.24) if is_primary else randf_range(0.72, 1.04)
+	var short_life := randf_range(0.14, 0.20)
+	VFX.spawn_arc_slash(host, arc_origin, arc_basis, {
+		"element_type": element_type,
+		"arc_deg": randf_range(108.0, 146.0),
+		"inner_radius": 1.04,
+		"outer_radius": 1.38,
+		"start_scale": Vector3(arc_scale * 0.84, 1.0, arc_scale * 0.84),
+		"end_scale": Vector3(arc_scale * 1.18, 1.0, arc_scale * 1.18),
+		"travel_dist": randf_range(0.45, 0.95),
+		"travel_dir": direction,
+		"spin_deg": roll_sign * randf_range(38.0, 64.0),
+		"duration": short_life,
+		"streak_density": 19.0,
+		"streak_stretch": 1.95,
+		"tail_fray": 1.42,
+		"razor_width": 0.038,
+		"core_hdr": 3.4 if is_primary else 2.8,
+		"edge_hdr": 1.25,
+		"ink_edge_strength": 0.66,
+		"opacity_scale": 0.92,
+		"dual_layer": false,
+	})
 
-	var qi_basis := Basis(Vector3.UP, base_yaw + deg_to_rad(yaw_off_deg)) * Basis(Vector3.RIGHT, deg_to_rad(pitch_off_deg)) * Basis(Vector3.FORWARD, roll_rad)
-	var qi_dir := (-qi_basis.z).normalized()
-
-	var lance_root := Node3D.new()
-	host.add_child(lance_root)
-	lance_root.global_transform = Transform3D(qi_basis, start_pos)
-	lance_root.reset_physics_interpolation()
-
-	# 双层质感：内层半透明冷钢剑体（立住剑刃实体轮廓）+ 外层锐利细银剑气辉光，彻底告别锥形糊光
-	var core_mat := StandardMaterial3D.new()
-	core_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	core_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	core_mat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
-	core_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	core_mat.vertex_color_use_as_albedo = true
-	core_mat.albedo_color = Color(0.42, 0.62, 0.82, 0.82)
-	core_mat.emission_enabled = true
-	core_mat.emission = Color(0.56, 0.78, 0.96)
-	core_mat.emission_energy_multiplier = randf_range(1.4, 2.0)
-
-	var core_mi := MeshInstance3D.new()
-	core_mi.mesh = _get_lance_mesh()
-	core_mi.material_override = core_mat
-	core_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	lance_root.add_child(core_mi)
-
-	var edge_mat := StandardMaterial3D.new()
-	edge_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	edge_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	edge_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	edge_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	edge_mat.vertex_color_use_as_albedo = true
-	edge_mat.albedo_color = Color(0.88, 0.96, 1.0, 0.78)
-	edge_mat.emission_enabled = true
-	edge_mat.emission = STEEL_CORE if is_primary else STEEL_EDGE
-	edge_mat.emission_energy_multiplier = randf_range(2.2, 3.1)
-
-	var edge_mi := MeshInstance3D.new()
-	edge_mi.mesh = _get_lance_mesh()
-	edge_mi.material_override = edge_mat
-	edge_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	edge_mi.scale = Vector3(1.22, 1.22, 1.06)
-	lance_root.add_child(edge_mi)
-
-	var base_w := randf_range(0.52, 0.96) if is_primary else randf_range(0.32, 0.66)
-	var lance_len := randf_range(2.2, 3.9)
-	var travel_dist := randf_range(1.7, 3.2)
-	var life := randf_range(0.15, 0.24)
-	var init_core_emit := core_mat.emission_energy_multiplier
-	var init_edge_emit := edge_mat.emission_energy_multiplier
-	lance_root.scale = Vector3(base_w, base_w, lance_len * 0.34)
-	var end_pos := start_pos + qi_dir * travel_dist
-	var tw := lance_root.create_tween()
-	tw.tween_method(func(u: float) -> void:
-		if not is_instance_valid(lance_root):
-			return
-		var ease_u := 1.0 - pow(1.0 - u, 2.5)
-		lance_root.global_position = start_pos.lerp(end_pos, ease_u)
-		var width_s := lerpf(base_w * 1.08, base_w * 0.16, u)
-		var len_s := lerpf(lance_len * 0.48, lance_len * 1.18, ease_u)
-		lance_root.scale = Vector3(width_s, width_s, len_s)
-		var alpha := clampf((1.0 - u) * (1.0 - 0.22 * u), 0.0, 1.0)
-		core_mat.albedo_color.a = 0.82 * alpha
-		core_mat.emission_energy_multiplier = init_core_emit * alpha
-		edge_mat.albedo_color.a = 0.78 * alpha
-		edge_mat.emission_energy_multiplier = init_edge_emit * alpha
-	, 0.0, 1.0, life)
-	tw.tween_callback(lance_root.queue_free)
-
+	# 2. 每波主击穿插一道极细短命穿刺银芒 + 少量高速银白火星，强化剑雨穿刺层次
 	if is_primary:
-		CombatVFX.spawn_shock_ring(host, start_pos + qi_dir * randf_range(0.35, 0.85), qi_dir,
-			Color(0.52, 0.72, 0.92), STEEL_EDGE, randf_range(0.85, 1.35), 0.15)
+		var pierce_dir := (-arc_basis.z).normalized()
+		VFX.spawn_pierce_beam(host, arc_origin + direction * 0.25, pierce_dir, {
+			"element_type": element_type,
+			"length": randf_range(2.2, 3.2),
+			"width": 0.14,
+			"advance": 0.95,
+			"duration": 0.17,
+			"core_hdr": 3.2,
+			"with_cone_ring": false,
+		})
 		if idx % 2 == 0:
 			var sparks := GPUParticles3D.new()
+			sparks.emitting = false
 			sparks.amount = 6
-			sparks.lifetime = 0.18
+			sparks.lifetime = 0.16
 			sparks.one_shot = true
 			sparks.explosiveness = 0.96
 			sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var proc := ParticleProcessMaterial.new()
-			proc.direction = qi_dir
-			proc.spread = 30.0
-			proc.initial_velocity_min = 6.5
-			proc.initial_velocity_max = 14.0
+			proc.direction = pierce_dir
+			proc.spread = 32.0
+			proc.initial_velocity_min = 7.0
+			proc.initial_velocity_max = 14.5
 			proc.gravity = Vector3.ZERO
 			proc.damping_min = 6.0
 			proc.damping_max = 9.0
@@ -584,20 +556,25 @@ func _spawn_chaotic_pierce_qi_vfx(idx: int, is_primary: bool) -> void:
 			proc.color = STEEL_EDGE
 			sparks.process_material = proc
 			var sp_mesh := BoxMesh.new()
-			sp_mesh.size = Vector3(0.010, 0.22, 0.010)
+			sp_mesh.size = Vector3(0.009, 0.20, 0.009)
 			var sp_mat := StandardMaterial3D.new()
 			sp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			sp_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			sp_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-			sp_mat.albedo_color = Color(0.86, 0.94, 1.0, 0.85)
+			sp_mat.albedo_color = Color(0.92, 0.97, 1.0, 0.88)
 			sp_mat.emission_enabled = true
-			sp_mat.emission = STEEL_EDGE
-			sp_mat.emission_energy_multiplier = 3.0
+			sp_mat.emission = STEEL_CORE
+			sp_mat.emission_energy_multiplier = 3.2
 			sp_mesh.material = sp_mat
 			sparks.draw_pass_1 = sp_mesh
 			sparks.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Y_TO_VELOCITY
+			var sp_pos := arc_origin + direction * 0.40
+			if host is Node3D:
+				sparks.position = (host as Node3D).to_local(sp_pos)
 			host.add_child(sparks)
-			sparks.global_position = start_pos + qi_dir * 0.40
+			sparks.global_position = sp_pos
+			sparks.reset_physics_interpolation()
+			sparks.restart()
 			sparks.emitting = true
 			var st := host.get_tree().create_timer(sparks.lifetime + 0.10)
 			st.timeout.connect(func() -> void:
@@ -610,9 +587,13 @@ func _spawn_finisher_coil_flash() -> void:
 	var host := body.get_parent()
 	if not is_instance_valid(host):
 		return
-	# 克制的冷钢聚气小星芒（不再放刺眼大白球遮挡角色与剑身）
 	var pos := body.global_position + Vector3.UP * 1.06 + direction * 0.52
-	CombatVFX.spawn_shock_ring(host, pos, direction, Color(0.56, 0.76, 0.96), STEEL_EDGE, 1.45, 0.16)
+	VFX.spawn_shockwave_ring(host, pos, direction, 1.55, 0.16, {
+		"element_type": element_type,
+		"ring_thickness": 0.07,
+		"core_hdr": 3.4,
+		"ink_edge_strength": 0.50,
+	})
 
 func _spawn_finisher_giant_pierce_vfx(origin_pos: Vector3, dir_vec: Vector3) -> void:
 	if DisplayServer.get_name() == "headless" or not is_instance_valid(body):
@@ -623,199 +604,137 @@ func _spawn_finisher_giant_pierce_vfx(origin_pos: Vector3, dir_vec: Vector3) -> 
 
 	var yaw := atan2(-dir_vec.x, -dir_vec.z)
 	var qi_basis := Basis(Vector3.UP, yaw)
-	var start_pos := origin_pos + Vector3.UP * 1.04 + dir_vec * 0.85
+	var start_pos := origin_pos + Vector3.UP * 1.06 + dir_vec * 0.55
 
-	# A. 凝实精雕「巨型直剑剑气」本体（彻底移除锥形圆筒，呈现完整四棱剑脊 + 斜面剑锋 + 飞翼剑格 + 剑柄剑首）
-	var giant_root := Node3D.new()
-	host.add_child(giant_root)
-	giant_root.global_transform = Transform3D(qi_basis, start_pos)
-	giant_root.reset_physics_interpolation()
+	# A. 终结横挥宽幅半月剑气波（双层高 HDR 白金核心 + 密集破风丝缕气浪 + 水墨暗边，高速向前推进）
+	VFX.spawn_arc_slash(host, start_pos, qi_basis * Basis(Vector3.FORWARD, deg_to_rad(-8.0)), {
+		"element_type": element_type,
+		"arc_deg": 184.0,
+		"inner_radius": 1.08,
+		"outer_radius": 2.68,
+		"start_scale": Vector3(0.76, 1.0, 0.72),
+		"end_scale": Vector3(1.52, 1.0, 1.38),
+		"travel_dist": 4.65,
+		"travel_dir": dir_vec,
+		"spin_deg": 28.0,
+		"duration": 0.52,
+		"streak_density": 20.0,
+		"streak_stretch": 1.9,
+		"flow_speed": 5.2,
+		"tail_fray": 1.48,
+		"razor_position": 0.90,
+		"razor_width": 0.044,
+		"core_hdr": 4.9,
+		"edge_hdr": 1.65,
+		"ink_edge_strength": 0.66,
+		"opacity_scale": 0.96,
+		"dual_layer": true,
+	})
+	# 次级反向微倾伴生半月气浪（增强宽幅半月剑气波的立体厚度）
+	VFX.spawn_arc_slash(host, start_pos + Vector3.UP * 0.08, qi_basis * Basis(Vector3.FORWARD, deg_to_rad(14.0)), {
+		"element_type": element_type,
+		"arc_deg": 160.0,
+		"inner_radius": 1.24,
+		"outer_radius": 2.38,
+		"start_scale": Vector3(0.72, 1.0, 0.70),
+		"end_scale": Vector3(1.42, 1.0, 1.32),
+		"travel_dist": 4.10,
+		"travel_dir": dir_vec,
+		"spin_deg": -24.0,
+		"duration": 0.43,
+		"streak_density": 17.0,
+		"tail_fray": 1.36,
+		"razor_width": 0.042,
+		"core_hdr": 3.8,
+		"ink_edge_strength": 0.56,
+		"dual_layer": false,
+	})
 
-	# 1. 内层冷钢半透明凝实剑体（BLEND_MODE_MIX 保留暗青冷钢斜刃明暗对比，立住“剑”的实物质感）
-	var steel_mat := StandardMaterial3D.new()
-	steel_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	steel_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	steel_mat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
-	steel_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	steel_mat.vertex_color_use_as_albedo = true
-	steel_mat.albedo_color = Color(0.56, 0.76, 0.94, 0.88)
-	steel_mat.emission_enabled = true
-	steel_mat.emission = Color(0.52, 0.74, 0.94)
-	steel_mat.emission_energy_multiplier = 1.85
+	# B. 极细锐利贯穿主银芒（与宽幅半月剑气波叠加形成十字冲击焦心）
+	VFX.spawn_pierce_beam(host, start_pos, dir_vec, {
+		"element_type": element_type,
+		"length": 5.6,
+		"width": 0.32,
+		"advance": 1.85,
+		"duration": 0.44,
+		"core_hdr": 4.8,
+		"with_cone_ring": true,
+		"cone_ring_size": 2.4,
+		"cone_depth": 0.78,
+	})
 
-	var blade_solid := MeshInstance3D.new()
-	blade_solid.mesh = _get_giant_sword_blade_mesh()
-	blade_solid.material_override = steel_mat
-	blade_solid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	giant_root.add_child(blade_solid)
+	# C. 大型水平环形空气冲击波 + 前方破风冲击波环（新底座 shockwave_ring）
+	VFX.spawn_shockwave_ring(host, origin_pos + Vector3.UP * 0.14 + dir_vec * 0.85, Vector3.UP, 6.2, 0.38, {
+		"element_type": element_type,
+		"ring_thickness": 0.095,
+		"radial_streaks": 20.0,
+		"core_hdr": 4.5,
+		"ink_edge_strength": 0.58,
+	})
+	VFX.spawn_shockwave_ring(host, start_pos + dir_vec * 1.45, dir_vec, 3.6, 0.30, {
+		"element_type": element_type,
+		"ring_thickness": 0.085,
+		"core_hdr": 4.2,
+		"ink_edge_strength": 0.54,
+		"cone_depth": 0.65,
+		"advance_dist": 1.6,
+	})
 
-	var guard_solid := MeshInstance3D.new()
-	guard_solid.mesh = _get_giant_sword_guard_mesh()
-	guard_solid.material_override = steel_mat
-	guard_solid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	giant_root.add_child(guard_solid)
-
-	# 剑柄与剑首（沿 +Z 位于剑格后方，强化修长直剑剪影）
-	var hilt_mi := MeshInstance3D.new()
-	var hilt_cyl := CylinderMesh.new()
-	hilt_cyl.top_radius = 0.042
-	hilt_cyl.bottom_radius = 0.050
-	hilt_cyl.height = 0.72
-	hilt_cyl.radial_segments = 8
-	hilt_mi.mesh = hilt_cyl
-	hilt_mi.material_override = steel_mat
-	hilt_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	hilt_mi.rotation.x = PI * 0.5
-	hilt_mi.position = Vector3(0.0, 0.0, 0.42)
-	giant_root.add_child(hilt_mi)
-
-	var pommel_mi := MeshInstance3D.new()
-	var pommel_mesh := SphereMesh.new()
-	pommel_mesh.radius = 0.088
-	pommel_mesh.height = 0.19
-	pommel_mesh.radial_segments = 8
-	pommel_mesh.rings = 4
-	pommel_mi.mesh = pommel_mesh
-	pommel_mi.material_override = steel_mat
-	pommel_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	pommel_mi.rotation.x = PI * 0.5
-	pommel_mi.position = Vector3(0.0, 0.0, 0.82)
-	giant_root.add_child(pommel_mi)
-
-	# 2. 外层锐利银白剑锋辉光壳（极克制的薄刃包边，勾勒剑脊与双刃寒光而不白屏过曝）
-	var aura_mat := StandardMaterial3D.new()
-	aura_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	aura_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	aura_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	aura_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	aura_mat.vertex_color_use_as_albedo = true
-	aura_mat.albedo_color = Color(0.88, 0.96, 1.0, 0.74)
-	aura_mat.emission_enabled = true
-	aura_mat.emission = STEEL_EDGE
-	aura_mat.emission_energy_multiplier = 2.85
-
-	var blade_aura := MeshInstance3D.new()
-	blade_aura.mesh = _get_giant_sword_blade_mesh()
-	blade_aura.material_override = aura_mat
-	blade_aura.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	blade_aura.scale = Vector3(1.16, 1.24, 1.03)
-	giant_root.add_child(blade_aura)
-
-	var guard_aura := MeshInstance3D.new()
-	guard_aura.mesh = _get_giant_sword_guard_mesh()
-	guard_aura.material_override = aura_mat
-	guard_aura.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	guard_aura.scale = Vector3(1.14, 1.18, 1.12)
-	giant_root.add_child(guard_aura)
-
-	# 3. 紧贴巨剑两侧剑锋流泻的细丝螺旋破风剑气（细锐流光而非厚重圆锥）
-	var helix_mat := StandardMaterial3D.new()
-	helix_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	helix_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	helix_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	helix_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	helix_mat.vertex_color_use_as_albedo = true
-	helix_mat.albedo_color = Color(0.84, 0.94, 1.0, 0.72)
-	helix_mat.emission_enabled = true
-	helix_mat.emission = STEEL_EDGE
-	helix_mat.emission_energy_multiplier = 2.8
-
-	var helix_pivot := Node3D.new()
-	giant_root.add_child(helix_pivot)
-	helix_pivot.scale = Vector3(1.85, 1.85, 5.2)
-	for h_i in range(2):
-		var hm := MeshInstance3D.new()
-		hm.mesh = _get_helix_mesh()
-		hm.material_override = helix_mat
-		hm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		hm.rotation.z = float(h_i) * PI
-		helix_pivot.add_child(hm)
-
-	var end_pos := start_pos + dir_vec * 3.15
-	giant_root.scale = Vector3(0.72, 0.72, 0.48)
-	var tw := giant_root.create_tween()
-	tw.tween_method(func(u: float) -> void:
-		if not is_instance_valid(giant_root):
-			return
-		# 前 28% 干脆凝剑贯出，28%..62% 实体剑影高能定格微颤，后 38% 锐利拉长消散
-		var travel_u := 1.0 - pow(1.0 - clampf(u / 0.40, 0.0, 1.0), 3.0)
-		giant_root.global_position = start_pos.lerp(end_pos, travel_u)
-		var w_s: float
-		var alpha: float
-		if u < 0.36:
-			w_s = lerpf(0.78, 1.14, smoothstep(0.0, 0.36, u)) + 0.025 * sin(u * 85.0)
-			alpha = 1.0
-		else:
-			var fade_u := (u - 0.36) / 0.64
-			w_s = lerpf(1.14, 0.34, fade_u * fade_u)
-			alpha = clampf(1.0 - fade_u * fade_u, 0.0, 1.0)
-		var l_s := lerpf(0.56, 1.18, travel_u) + u * 0.12
-		giant_root.scale = Vector3(w_s, w_s, l_s)
-		if is_instance_valid(helix_pivot):
-			helix_pivot.rotation.z = u * TAU * 2.2
-		steel_mat.albedo_color.a = 0.88 * alpha
-		steel_mat.emission_energy_multiplier = 1.85 * alpha
-		aura_mat.albedo_color.a = 0.74 * alpha
-		aura_mat.emission_energy_multiplier = 2.85 * alpha
-		helix_mat.albedo_color.a = 0.72 * alpha
-		helix_mat.emission_energy_multiplier = 2.8 * alpha
-	, 0.0, 1.0, 0.60)
-	tw.tween_callback(giant_root.queue_free)
-
-	# B. 三道同轴递进冷钢破风冲击环（层次清晰不过曝）
-	CombatVFX.spawn_shock_ring(host, start_pos + dir_vec * 0.85, dir_vec, Color(0.52, 0.74, 0.94), STEEL_EDGE, 2.5, 0.28)
-	CombatVFX.spawn_shock_ring(host, start_pos + dir_vec * 2.45, dir_vec, Color(0.52, 0.74, 0.94), STEEL_EDGE, 3.6, 0.34)
-	CombatVFX.spawn_shock_ring(host, start_pos + dir_vec * 4.15, dir_vec, Color(0.52, 0.74, 0.94), STEEL_EDGE, 4.6, 0.38)
-
-	# C. 36 道高速沿剑道爆射的细锐银白穿刺针芒
+	# D. 36 道高速沿剑道爆射的细锐银白穿刺针芒
 	var needles := GPUParticles3D.new()
+	needles.emitting = false
 	needles.amount = 36
-	needles.lifetime = 0.40
+	needles.lifetime = 0.38
 	needles.one_shot = true
 	needles.explosiveness = 0.96
 	needles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var proc := ParticleProcessMaterial.new()
 	proc.direction = dir_vec
-	proc.spread = 20.0
+	proc.spread = 28.0
 	proc.initial_velocity_min = 12.0
 	proc.initial_velocity_max = 24.0
 	proc.gravity = Vector3.ZERO
 	proc.damping_min = 5.0
 	proc.damping_max = 8.5
 	proc.scale_min = 0.85
-	proc.scale_max = 1.65
+	proc.scale_max = 1.60
 	proc.color = STEEL_EDGE
 	needles.process_material = proc
 	var n_mesh := BoxMesh.new()
-	n_mesh.size = Vector3(0.015, 0.38, 0.015)
+	n_mesh.size = Vector3(0.013, 0.34, 0.013)
 	var n_mat := StandardMaterial3D.new()
 	n_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	n_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	n_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	n_mat.albedo_color = Color(0.90, 0.97, 1.0, 0.92)
+	n_mat.albedo_color = Color(0.94, 0.98, 1.0, 0.92)
 	n_mat.emission_enabled = true
 	n_mat.emission = STEEL_CORE
 	n_mat.emission_energy_multiplier = 4.2
 	n_mesh.material = n_mat
 	needles.draw_pass_1 = n_mesh
 	needles.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Y_TO_VELOCITY
+	var nd_pos := start_pos + dir_vec * 0.80
+	if host is Node3D:
+		needles.position = (host as Node3D).to_local(nd_pos)
 	host.add_child(needles)
-	needles.global_position = start_pos + dir_vec * 0.80
+	needles.global_position = nd_pos
+	needles.reset_physics_interpolation()
+	needles.restart()
 	needles.emitting = true
 	var n_timer := host.get_tree().create_timer(needles.lifetime + 0.14)
 	n_timer.timeout.connect(func() -> void:
 		if is_instance_valid(needles):
 			needles.queue_free())
 
-	# D. 克制的冷银环境反光（不刺眼过曝）
+	# E. 克制的冷银环境反光（不刺眼过曝）
 	var flash := OmniLight3D.new()
-	flash.light_color = STEEL_EDGE
-	flash.light_energy = 4.2
-	flash.omni_range = 7.4
+	flash.light_color = STEEL_CORE
+	flash.light_energy = 4.0
+	flash.omni_range = 7.2
 	host.add_child(flash)
-	flash.global_position = start_pos + dir_vec * 2.4
+	flash.global_position = start_pos + dir_vec * 2.2
 	var f_tw := flash.create_tween()
-	f_tw.tween_property(flash, "light_energy", 0.0, 0.28).set_ease(Tween.EASE_OUT)
+	f_tw.tween_property(flash, "light_energy", 0.0, 0.26).set_ease(Tween.EASE_OUT)
 	f_tw.tween_callback(flash.queue_free)
 
 func _spawn_finisher_rupture_vfx(origin_pos: Vector3, dir_vec: Vector3) -> void:
@@ -826,10 +745,29 @@ func _spawn_finisher_rupture_vfx(origin_pos: Vector3, dir_vec: Vector3) -> void:
 		return
 
 	var burst_center := origin_pos + Vector3.UP * 1.06 + dir_vec * 3.35
-	# 二段贯通爆震：大冲击波环 + 40 片银白光刃碎片沿贯通通道炸散
-	CombatVFX.spawn_shock_ring(host, burst_center, dir_vec, STEEL_EDGE, STEEL_CORE, 6.0, 0.34)
-	CombatVFX.spawn_shock_ring(host, Vector3(burst_center.x, origin_pos.y + 0.10, burst_center.z),
-		Vector3.UP, STEEL_EDGE, STEEL_CORE, 5.4, 0.32)
+	# 二段贯通爆震：双空气冲击波环 + 大型十字星芒爆点 + 40 片银白光刃碎片沿贯通通道炸散
+	VFX.spawn_shockwave_ring(host, burst_center, dir_vec, 5.6, 0.34, {
+		"element_type": element_type,
+		"ring_thickness": 0.09,
+		"core_hdr": 4.4,
+		"ink_edge_strength": 0.56,
+	})
+	VFX.spawn_shockwave_ring(host, Vector3(burst_center.x, origin_pos.y + 0.12, burst_center.z),
+		Vector3.UP, 5.8, 0.34, {
+		"element_type": element_type,
+		"ring_thickness": 0.09,
+		"core_hdr": 4.2,
+		"ink_edge_strength": 0.56,
+	})
+	var right_v := dir_vec.cross(Vector3.UP).normalized()
+	VFX.spawn_hit_spark_burst(host, burst_center, dir_vec, right_v, 1.65, {
+		"element_type": element_type,
+		"slash_count": 3,
+		"duration": 0.24,
+		"spark_amount": 28,
+		"core_hdr": 6.0,
+		"light_energy": 4.2,
+	})
 
 	var shards := CPUParticles3D.new()
 	shards.amount = 40

@@ -25,6 +25,7 @@ var cinematic_yaw_offset := 0.0
 var cinematic_distance_offset := 0.0
 var cinematic_anchor_offset := Vector3.ZERO
 var cinematic_blend := 0.0
+var input_blocked: bool = false
 
 func _ready() -> void:
 	var skip_capture := (
@@ -41,6 +42,8 @@ func _ready() -> void:
 		base_fov = camera.fov
 
 func _unhandled_input(event: InputEvent) -> void:
+	if input_blocked:
+		return
 	if event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else Input.MOUSE_MODE_CAPTURED
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
