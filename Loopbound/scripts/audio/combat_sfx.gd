@@ -83,6 +83,31 @@ static func play(context: Node, key: StringName, pitch := 1.0, volume_db := -3.0
 	player.volume_db = volume_db
 	player.play()
 
+## 元素共鸣 3 拍专属音效钩子（供 Mixkit/Freesound 专属音效后续一键替换）：
+## - beat_index = 1（0.08s 落雷劈落）：可替换为 &"resonance_lightning_strike"
+## - beat_index = 2（0.24s 烈焰爆开）：可替换为 &"resonance_fire_detonate"
+## - beat_index = 3（0.30s 地环震荡）：可替换为 &"resonance_ring_pulse"
+static func play_resonance_beat(context: Node, resonance_type: StringName, beat_index: int) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if context == null or not is_instance_valid(context) or not context.is_inside_tree():
+		return
+	if resonance_type != &"fire_lightning":
+		return
+	match beat_index:
+		1:
+			# 第 1 拍（0.08s）：天雷劈落脆响与雷霆轰鸣
+			play(context, &"ult_dragon_roar_thunder", 1.24, -1.2, 0.025)
+		2:
+			# 第 2 拍（0.24s）：爆心烈焰引燃 + 沉重爆破肉感
+			play(context, &"ult_moon_shatter", 0.90, -0.2, 0.02)
+			play(context, &"attack_hit_heavy", 0.72, 0.2, 0.02)
+		3:
+			# 第 3 拍（0.30s）：贴地双色冲击环震荡外推
+			play(context, &"ult_frost_shatter", 0.76, -2.2, 0.02)
+		_:
+			pass
+
 static func _ensure_pool(host: Node) -> Node:
 	var existing := host.get_node_or_null(POOL_NODE_NAME)
 	if existing != null:

@@ -753,6 +753,7 @@ class ColossalCrescentWave extends Node3D:
 
 	var _age := 0.0
 	var _scrape_timer := 0.0
+	var _fire_trail_timer: float = 0.0
 	var _tick_timer := 0.0
 	var _swell_cue_fired := false
 	var _detonated := false
@@ -833,6 +834,7 @@ class ColossalCrescentWave extends Node3D:
 
 		var pal := VFX_LOCAL.get_weapon_palette(&"long_blade", _element_type)
 		_light = OmniLight3D.new()
+		_light.shadow_enabled = false
 		_light.light_color = (pal["core_color"] as Color).lerp(pal["edge_color"] as Color, 0.25)
 		_light.light_energy = 2.8
 		_light.omni_range = 10.5
@@ -891,12 +893,27 @@ class ColossalCrescentWave extends Node3D:
 
 			global_transform = Transform3D(_base_basis.scaled_local(Vector3(width_scl, 1.0, width_scl)), cur_pos + jitter)
 
-			# 2. 沿整条 15m 弧刃下方贴地刮擦溅起碎石与低矮风压尘屑
+			# 2. 沿整条 15m 弧刃下方贴地刮擦溅起碎石与低矮风压尘屑；火附魔时沿弧背持续吐出翻涌序列帧火浪
 			if _age < W_MOVE_DURATION:
 				_scrape_timer += delta
 				if _scrape_timer >= 0.10:
 					_scrape_timer -= 0.10
 					_spawn_ground_scrape_vfx(cur_pos, width_scl)
+				if _element_type == &"fire" and DisplayServer.get_name() != "headless" and is_instance_valid(_world_host):
+					_fire_trail_timer += delta
+					if _fire_trail_timer >= 0.085:
+						_fire_trail_timer -= 0.085
+						var spine_pts: Array[Vector3] = []
+						for fi: int in range(7):
+							var fu: float = lerpf(0.12, 0.88, float(fi) / 6.0)
+							spine_pts.append(_sample_arc_world_point(cur_pos, width_scl, fu, -0.35))
+						var mid_pt: Vector3 = spine_pts[3]
+						VFX_LOCAL.spawn_fire_trail(_world_host, mid_pt, _dir, {
+							"world_points": spine_pts,
+							"scale": 0.95,
+							"lifetime": 0.40,
+							"amount": 16,
+						})
 
 			# 3. 持续切割压制伤害（0.9x + 小幅推挤）
 			_tick_timer += delta
@@ -1083,6 +1100,16 @@ class ColossalCrescentWave extends Node3D:
 				var g_pt := Vector3(arc_pt.x, ground_y + 0.12, arc_pt.z)
 				VFX_LOCAL.spawn_rock_debris(_world_host, g_pt, arc_out * 0.6 + Vector3.UP * 0.75, 6, 1.15, 58.0)
 				VFX_LOCAL.spawn_ground_dust_burst(_world_host, g_pt, arc_out, 6, 0.95, 4.2, 1.25, false)
+
+		# 2b. 火附魔巨月引爆：沿巨月弧刃三点同步炸开翻涌序列帧真火舌柱
+		if _element_type == &"fire":
+			for bu: float in [0.24, 0.50, 0.76]:
+				var b_pt: Vector3 = _sample_arc_world_point(pos, scl, bu, -0.10)
+				VFX_LOCAL.spawn_fire_burst(_world_host, Vector3(b_pt.x, ground_y + 0.18, b_pt.z), 1.18 if absf(bu - 0.50) < 0.05 else 0.94, {
+					"ring_radius": 0.95,
+					"lifetime": 0.54,
+					"skip_light": absf(bu - 0.50) >= 0.05,
+				})
 
 		# 3. 强震屏与镜头顿挫
 		if is_instance_valid(_body) and is_instance_valid(_body.camera_rig):

@@ -4,17 +4,19 @@ const GUARD := preload("res://scenes/enemies/ruins_guard.tscn")
 const COMBAT := preload("res://scripts/combat/player_combat.gd")
 const COMBAT_SKILL_HUD := preload("res://scripts/ui/combat_skill_hud.gd")
 const ENCHANT_FORGE_UI := preload("res://scripts/ui/enchant_forge_ui.gd")
-const GROUND := preload("res://assets/environment/ruins/courtyard.gdshader")
-const ARCH := preload("res://assets/environment/ruins/wall-doorway-round.glb")
-const WALL := preload("res://assets/environment/ruins/wall-broken.glb")
-const PILLAR := preload("res://assets/environment/ruins/pillar-stone.glb")
-const ROCK := preload("res://assets/environment/ruins/rock-large.glb")
-const SLAB := preload("res://assets/environment/ruins/rock-wide.glb")
-const TREE := preload("res://assets/environment/ruins/tree-high.glb")
-const CROOKED := preload("res://assets/environment/ruins/tree-high-crooked.glb")
-const LANTERN := preload("res://assets/environment/ruins/lantern.glb")
+const UIStyle: GDScript = preload("res://assets/ui/theme/loopbound_ui_style.gd")
+const GROUND_SANDBOX_SHADER: Shader = preload("res://assets/shaders/vfx_sandbox_grid.gdshader")
+const WALL: PackedScene = preload("res://assets/environment/ruins/wall-broken.glb")
+const PILLAR: PackedScene = preload("res://assets/environment/ruins/pillar-stone.glb")
+const ROCK: PackedScene = preload("res://assets/environment/ruins/rock-large.glb")
+const DECAL_GROUND_VISUAL_LAYER_BIT: int = 1 << 9
 
 const TRAINING_GUARD_MAX_HEALTH: float = 3000.0
+const LIGHTING_PRESET_NAMES: Array[String] = [
+	"阴天中性灰棚",
+	"古刹黄昏",
+	"正午亮光",
+]
 var guard: CharacterBody3D
 var guards: Array[CharacterBody3D] = []
 var active_hud_guard: CharacterBody3D = null
@@ -23,17 +25,27 @@ var guard_title_label: Label
 var guard_bar: ProgressBar
 var outcome: Label
 var damage_flash: ColorRect
+var training_info_panel: Control = null
 var skill_hud: Control
 var enchant_forge_ui: CanvasLayer
 var vignette: Tween
-var feedback_time := 0.0
-var round_over := false
+var feedback_time: float = 0.0
+var round_over: bool = false
+var _arena_env: Environment = null
+var _arena_sky: ProceduralSkyMaterial = null
+var _arena_key_light: DirectionalLight3D = null
+var _arena_rim_light: DirectionalLight3D = null
+var _arena_cliff_mat: StandardMaterial3D = null
+var _arena_curtain_mat: StandardMaterial3D = null
+var _lighting_preset_index: int = 0
 
 func _ready() -> void:
 	super._ready()
 	build_hud()
 	guard = spawn_training_guard($GuardSpawn.position)
 	refresh_health()
+	if DisplayServer.get_name() != "headless":
+		VFXFactory.prewarm_combat_vfx(self)
 
 func build_player() -> void:
 	super.build_player()
@@ -130,86 +142,242 @@ func build_camera() -> void:
 		camera_rig.arm.add_excluded_object(wall.get_rid())
 
 func build_arena() -> void:
-	var world := WorldEnvironment.new()
-	var env := Environment.new()
+	# 工业标准阴天中性灰棚测试场（默认档）：兼顾黑烟、焦裂地痕、深色主角剪影与高亮火雷可读性，支持 F8 一键切换 3 套光照
+	var world: WorldEnvironment = get_node_or_null("WorldEnvironment") as WorldEnvironment
+	var env: Environment = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = Sky.new()
-	var sky := ProceduralSkyMaterial.new()
-	sky.sky_top_color = Color("467d9b")
-	sky.sky_horizon_color = Color("cedbd1")
-	sky.ground_horizon_color = Color("b4c6b0")
-	sky.ground_bottom_color = Color("768367")
+	var sky: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
+	sky.sun_angle_max = 0.0
 	env.sky.sky_material = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("cfdfd4")
-	env.ambient_light_energy = 0.66
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.ambient_light_sky_contribution = 0.0
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.0
 	env.fog_enabled = true
-	env.fog_light_color = Color("a7bdb5")
-	env.fog_density = 0.007
-	env.fog_light_energy = 0.83
 	CombatVFX.configure_hdr_glow(env)
-	world.environment = env
-	add_child(world)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-42, -38, 0)
-	sun.light_color = Color("fff1d9")
-	sun.light_energy = 1.15
+	# 统一保持标准 ACES 与克制 HDR 辉光阈值，避免特效爆白
+	env.glow_enabled = true
+	env.glow_hdr_threshold = 1.22
+	env.glow_intensity = 0.42
+	env.glow_bloom = 0.06
+	if world == null:
+		world = WorldEnvironment.new()
+		world.name = "WorldEnvironment"
+		world.environment = env
+		add_child(world)
+	else:
+		world.environment = env
+	_arena_env = env
+	_arena_sky = sky
+
+	# 主方向光（随 F8 光照预设切换角度、色温与亮度）
+	var sun: DirectionalLight3D = DirectionalLight3D.new()
+	sun.name = "VFXSandboxKeyLight"
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 52.0
 	add_child(sun)
-	block("CourtyardFloor", Vector3(160, 1, 160), Vector3(0, -0.5, 0), Color.WHITE)
-	var surface := ShaderMaterial.new()
-	surface.shader = GROUND
-	get_node("CourtyardFloor").get_child(0).material_override = surface
+	_arena_key_light = sun
 
-	# Stone structures and low rubble frame the open center and leave room for rolls.
-	prop(ARCH, Vector3(0, 0, -13.3), 0, 4.8, true)
-	for side in [-1, 1]:
-		prop(PILLAR, Vector3(side * 4.35, 0, -14.9), 8 * side, 2.25, true)
-		prop(WALL, Vector3(side * 7.1, 0, -15.1), -8 * side, 2.8, true)
-		prop(WALL, Vector3(side * 11.2, 0, -11.1), 80 * side, 2.6, true)
-		prop(WALL, Vector3(side * 11.8, 0, 2.3), 101 * side, 2.2, true)
-		prop(PILLAR, Vector3(side * 8.4, 0, 7.7), 20 * side, 1.3, true)
-		prop(LANTERN, Vector3(side * 4.35, 0, -13.95), 0, 1.05)
-		prop(ROCK, Vector3(side * 12.1, 0, 10.6), 48 * side, 3.6, true)
-		prop(SLAB, Vector3(side * 8.1, 0, -6.6), 32 * side, 1.6, true)
-		prop(CROOKED, Vector3(side * 11.5, 0, -17.5), 28 * side, 3.3)
-		prop(TREE, Vector3(side * 16.4, 0, 1.2), 46 * side, 3.4)
-		prop(CROOKED, Vector3(side * 15.8, 0, -8.6), 111 * side, 2.9)
-		# Reserve extra ground behind barriers for camera clearance.
-		barrier(Vector3(side * 14.7, 1, -1.0), Vector3(0.4, 2, 34))
-		barrier(Vector3(0, 1, -1.0 + side * 17), Vector3(30, 2, 0.4))
+	# 柔和轮廓补光（不投射阴影），保证各光照预设下角色与守卫边缘清晰立体
+	var rim_light: DirectionalLight3D = DirectionalLight3D.new()
+	rim_light.name = "VFXSandboxRimLight"
+	rim_light.shadow_enabled = false
+	add_child(rim_light)
+	_arena_rim_light = rim_light
 
-	var rng := RandomNumberGenerator.new()
+	# 中性哑光板岩灰测试网格地面（#2E333B ~ #363C45 + 1m 虚线格 + 1/2/3/4/5/10m 距离刻度环与正向标尺）
+	block("CourtyardFloor", Vector3(160.0, 1.0, 160.0), Vector3(0.0, -0.5, 0.0), Color.WHITE)
+	var floor_body: StaticBody3D = get_node("CourtyardFloor") as StaticBody3D
+	var floor_mesh: MeshInstance3D = floor_body.get_child(0) as MeshInstance3D
+	var surface: ShaderMaterial = ShaderMaterial.new()
+	surface.shader = GROUND_SANDBOX_SHADER
+	surface.set_shader_parameter("base_color_dark", Color("2E333B"))
+	surface.set_shader_parameter("base_color_light", Color("363C45"))
+	floor_mesh.material_override = surface
+	# 地面专属 Decal 接收层（保留 Layer 1 相机可见 + Layer 10 仅供地面贴花投影，绝不污染角色/气浪）
+	floor_mesh.layers = 1 | DECAL_GROUND_VISUAL_LAYER_BIT
+	set_meta("decal_ground_cull_mask", DECAL_GROUND_VISUAL_LAYER_BIT)
+
+	# 完整保留原四面空气墙碰撞边界与相机透视排除逻辑，保证战斗/移动判定不变
+	for side: int in [-1, 1]:
+		barrier(Vector3(float(side) * 14.7, 1.0, -1.0), Vector3(0.4, 2.0, 34.0))
+		barrier(Vector3(0.0, 1.0, -1.0 + float(side) * 17.0), Vector3(30.0, 2.0, 0.4))
+
+	# 外围哑光岩壁剪影环（随 F8 光照预设同步明暗基调，不抢中央 10m 标尺视野）
+	var cliff_mat: StandardMaterial3D = StandardMaterial3D.new()
+	cliff_mat.albedo_color = Color("3A404A")
+	cliff_mat.roughness = 0.88
+	cliff_mat.metallic_specular = 0.08
+	cliff_mat.metallic = 0.0
+	_arena_cliff_mat = cliff_mat
+
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 7381
-	for i in 42:
-		var x := rng.randf_range(-53, 53)
-		var z := rng.randf_range(-58, 28)
-		if absf(x) < 16 and z > -19:
-			continue
-		prop(TREE if i % 3 else CROOKED, Vector3(x, 0, z), rng.randf_range(0, 360), rng.randf_range(2.4, 4.3))
-	for i in 24:
-		var side := -1 if i % 2 == 0 else 1
-		var x := rng.randf_range(9.6, 15.3) * side
-		var z := rng.randf_range(-16, 14)
-		prop(SLAB if i % 3 else ROCK, Vector3(x, -0.08, z), rng.randf_range(0, 360), rng.randf_range(0.6, 1.6))
-	for i in 14:
-		var x := (i - 6.5) * 8.0 + rng.randf_range(-2.4, 2.4)
-		var ridge_scale := lerpf(8.0, 15.5, clampf(absf(x) / 42.0, 0.0, 1.0))
-		prop(ROCK, Vector3(x, -1.3, -50 + rng.randf_range(-8, 5)), rng.randf_range(0, 360), ridge_scale + rng.randf_range(-3.0, 2.0))
+	const CLIFF_SEGMENTS: int = 20
+	for i: int in range(CLIFF_SEGMENTS):
+		var angle: float = (float(i) / float(CLIFF_SEGMENTS)) * TAU + rng.randf_range(-0.08, 0.08)
+		var ring_dist: float = rng.randf_range(19.5, 24.5)
+		var cliff_pos: Vector3 = Vector3(cos(angle) * ring_dist, -0.45, -1.0 + sin(angle) * ring_dist)
+		var asset: PackedScene = ROCK if (i % 3 != 0) else (WALL if (i % 2 == 0) else PILLAR)
+		var cliff_scale: float = rng.randf_range(4.2, 7.6) if asset == ROCK else rng.randf_range(2.6, 3.8)
+		prop(asset, cliff_pos, rad_to_deg(-angle) + 90.0, cliff_scale, false, cliff_mat)
 
-func prop(asset: PackedScene, at: Vector3, yaw: float, size: float, solid := false) -> void:
-	var item := asset.instantiate() as Node3D
+	# 360° 远景雾幕环带：高度克制在岩壁背侧，随 F8 光照预设匹配地平线色阶，保留上方天空氛围
+	var curtain: MeshInstance3D = MeshInstance3D.new()
+	curtain.name = "VFXSandboxHorizonCurtain"
+	var cyl: CylinderMesh = CylinderMesh.new()
+	cyl.top_radius = 38.0
+	cyl.bottom_radius = 38.0
+	cyl.height = 18.0
+	cyl.radial_segments = 48
+	cyl.cap_top = false
+	cyl.cap_bottom = false
+	curtain.mesh = cyl
+	var curtain_mat: StandardMaterial3D = StandardMaterial3D.new()
+	curtain_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	curtain_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	curtain_mat.albedo_color = Color("3B434F")
+	curtain.material_override = curtain_mat
+	curtain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	curtain.position = Vector3(0.0, 8.0, -1.0)
+	add_child(curtain)
+	_arena_curtain_mat = curtain_mat
+
+	# 默认应用第 1 档：标准阴天中性灰棚
+	_apply_lighting_preset(0)
+
+func _apply_lighting_preset(preset_idx: int) -> void:
+	_lighting_preset_index = posmod(preset_idx, LIGHTING_PRESET_NAMES.size())
+	if _arena_env == null or _arena_sky == null or _arena_key_light == null or _arena_rim_light == null:
+		return
+	# 三档统一锁定 ACES 与克制 HDR Glow 基准
+	_arena_env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	_arena_env.tonemap_exposure = 1.0
+	_arena_env.glow_enabled = true
+	_arena_env.glow_hdr_threshold = 1.22
+	_arena_env.glow_intensity = 0.42
+	_arena_env.glow_bloom = 0.06
+
+	if _lighting_preset_index == 0:
+		# 1. 阴天中性灰棚（默认调特效基准环境）
+		_arena_key_light.rotation_degrees = Vector3(-56.0, -35.0, 0.0)
+		_arena_key_light.light_color = Color("DCE5F2")
+		_arena_key_light.light_energy = 0.68
+		_arena_key_light.shadow_opacity = 0.58
+		_arena_key_light.shadow_blur = 2.0
+
+		_arena_rim_light.rotation_degrees = Vector3(-28.0, 145.0, 0.0)
+		_arena_rim_light.light_color = Color("B8C7DC")
+		_arena_rim_light.light_energy = 0.22
+
+		_arena_env.ambient_light_color = Color("4A5568")
+		_arena_env.ambient_light_energy = 0.42
+		_arena_env.fog_light_color = Color("3E4652")
+		_arena_env.fog_density = 0.012
+		_arena_env.fog_light_energy = 0.46
+		_arena_env.fog_sky_affect = 0.65
+
+		_arena_sky.sky_top_color = Color("4A5464")
+		_arena_sky.sky_horizon_color = Color("6C7685")
+		_arena_sky.ground_horizon_color = Color("3E4550")
+		_arena_sky.ground_bottom_color = Color("2A3038")
+		_arena_sky.sky_energy_multiplier = 0.46
+		_arena_sky.ground_energy_multiplier = 0.38
+
+		if _arena_cliff_mat != null:
+			_arena_cliff_mat.albedo_color = Color("3A404A")
+		if _arena_curtain_mat != null:
+			_arena_curtain_mat.albedo_color = Color("3B434F")
+	elif _lighting_preset_index == 1:
+		# 2. 古刹黄昏（暖暮斜阳 + 紫灰环境光，接近真实武侠关卡氛围）
+		_arena_key_light.rotation_degrees = Vector3(-24.0, -52.0, 0.0)
+		_arena_key_light.light_color = Color("FFA96A")
+		_arena_key_light.light_energy = 0.95
+		_arena_key_light.shadow_opacity = 0.68
+		_arena_key_light.shadow_blur = 1.6
+
+		_arena_rim_light.rotation_degrees = Vector3(-22.0, 128.0, 0.0)
+		_arena_rim_light.light_color = Color("7C6F94")
+		_arena_rim_light.light_energy = 0.24
+
+		_arena_env.ambient_light_color = Color("5B4E68")
+		_arena_env.ambient_light_energy = 0.44
+		_arena_env.fog_light_color = Color("5C4652")
+		_arena_env.fog_density = 0.013
+		_arena_env.fog_light_energy = 0.54
+		_arena_env.fog_sky_affect = 0.60
+
+		_arena_sky.sky_top_color = Color("2E2A45")
+		_arena_sky.sky_horizon_color = Color("C87B56")
+		_arena_sky.ground_horizon_color = Color("4B3A44")
+		_arena_sky.ground_bottom_color = Color("2A232D")
+		_arena_sky.sky_energy_multiplier = 0.56
+		_arena_sky.ground_energy_multiplier = 0.36
+
+		if _arena_cliff_mat != null:
+			_arena_cliff_mat.albedo_color = Color("3D353C")
+		if _arena_curtain_mat != null:
+			_arena_curtain_mat.albedo_color = Color("4E3D49")
+	else:
+		# 3. 正午亮光（亮场景压测：检验特效在高环境光下是否发白或丢失层次）
+		_arena_key_light.rotation_degrees = Vector3(-72.0, -28.0, 0.0)
+		_arena_key_light.light_color = Color("FFF7EA")
+		_arena_key_light.light_energy = 1.35
+		_arena_key_light.shadow_opacity = 0.62
+		_arena_key_light.shadow_blur = 1.4
+
+		_arena_rim_light.rotation_degrees = Vector3(-30.0, 152.0, 0.0)
+		_arena_rim_light.light_color = Color("C8DCF4")
+		_arena_rim_light.light_energy = 0.28
+
+		_arena_env.ambient_light_color = Color("7D8FA8")
+		_arena_env.ambient_light_energy = 0.56
+		_arena_env.fog_light_color = Color("9DB1C7")
+		_arena_env.fog_density = 0.008
+		_arena_env.fog_light_energy = 0.72
+		_arena_env.fog_sky_affect = 0.50
+
+		_arena_sky.sky_top_color = Color("5383B8")
+		_arena_sky.sky_horizon_color = Color("B8CCE0")
+		_arena_sky.ground_horizon_color = Color("6B7682")
+		_arena_sky.ground_bottom_color = Color("4A525C")
+		_arena_sky.sky_energy_multiplier = 0.80
+		_arena_sky.ground_energy_multiplier = 0.52
+
+		if _arena_cliff_mat != null:
+			_arena_cliff_mat.albedo_color = Color("4C535E")
+		if _arena_curtain_mat != null:
+			_arena_curtain_mat.albedo_color = Color("91A6BC")
+
+func _cycle_lighting_preset() -> void:
+	var next_idx: int = (_lighting_preset_index + 1) % LIGHTING_PRESET_NAMES.size()
+	_apply_lighting_preset(next_idx)
+	var preset_name: String = LIGHTING_PRESET_NAMES[_lighting_preset_index]
+	show_feedback("光照预设 [F8]：%s（%d/%d）" % [preset_name, _lighting_preset_index + 1, LIGHTING_PRESET_NAMES.size()])
+
+func prop(asset: PackedScene, at: Vector3, yaw: float, size: float, solid: bool = false, override_mat: Material = null) -> void:
+	var inst: Node = asset.instantiate()
+	var item: Node3D = inst as Node3D
 	item.position = at
-	item.rotation_degrees.y = yaw + (90.0 if asset == WALL or asset == ARCH else 0.0)
+	item.rotation_degrees.y = yaw + (90.0 if asset == WALL else 0.0)
 	item.scale = Vector3.ONE * size
 	add_child(item)
-	if solid:
-		for node in item.find_children("*", "MeshInstance3D", true, false):
-			node.create_trimesh_collision()
+	if override_mat != null:
 		if item is MeshInstance3D:
-			item.create_trimesh_collision()
+			var root_mi: MeshInstance3D = item as MeshInstance3D
+			root_mi.material_override = override_mat
+		for node: Node in item.find_children("*", "MeshInstance3D", true, false):
+			var child_mi: MeshInstance3D = node as MeshInstance3D
+			if child_mi != null:
+				child_mi.material_override = override_mat
+	if solid:
+		for node: Node in item.find_children("*", "MeshInstance3D", true, false):
+			var solid_mi: MeshInstance3D = node as MeshInstance3D
+			if solid_mi != null:
+				solid_mi.create_trimesh_collision()
+		if item is MeshInstance3D:
+			(item as MeshInstance3D).create_trimesh_collision()
 
 func barrier(at: Vector3, size: Vector3) -> void:
 	var body := StaticBody3D.new()
@@ -227,70 +395,89 @@ func barrier(at: Vector3, size: Vector3) -> void:
 var camera_barriers: Array[StaticBody3D] = []
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.physical_keycode == KEY_F5 and event.pressed and not event.echo:
-		get_viewport().set_input_as_handled()
-		spawn_training_guard()
-		show_feedback("已生成新守卫（场上 %d 名）" % _get_alive_guard_count())
+	if event is InputEventKey:
+		var key_event: InputEventKey = event as InputEventKey
+		if key_event.pressed and not key_event.echo:
+			if key_event.physical_keycode == KEY_F5:
+				get_viewport().set_input_as_handled()
+				spawn_training_guard()
+				show_feedback("已生成新守卫（场上 %d 名）" % _get_alive_guard_count())
+			elif key_event.physical_keycode == KEY_F8:
+				get_viewport().set_input_as_handled()
+				_cycle_lighting_preset()
 
 func make_label(text: String, size: int, shade: Color) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", shade)
-	label.add_theme_color_override("font_outline_color", Color("101b19c0"))
-	label.add_theme_constant_override("outline_size", 3)
-	return label
+	return UIStyle.make_label(text, size, shade, 2)
 
 func bar(tint: Color) -> ProgressBar:
-	var progress := ProgressBar.new()
+	var progress: ProgressBar = ProgressBar.new()
 	progress.show_percentage = false
-	progress.custom_minimum_size = Vector2(188, 7)
-	var under := StyleBoxFlat.new()
-	under.bg_color = Color("162522c9")
-	var fill := StyleBoxFlat.new()
+	progress.custom_minimum_size = Vector2(204.0, 6.0)
+	var under: StyleBoxFlat = StyleBoxFlat.new()
+	under.bg_color = Color(0.039, 0.047, 0.063, 0.76)
+	under.border_color = Color(UIStyle.COL_ANTIQUE_GOLD.r, UIStyle.COL_ANTIQUE_GOLD.g, UIStyle.COL_ANTIQUE_GOLD.b, 0.42)
+	under.set_border_width_all(1)
+	under.set_corner_radius_all(1)
+	var fill: StyleBoxFlat = StyleBoxFlat.new()
 	fill.bg_color = tint
+	fill.set_corner_radius_all(1)
 	progress.add_theme_stylebox_override("background", under)
 	progress.add_theme_stylebox_override("fill", fill)
 	return progress
 
 func build_hud() -> void:
-	var hud := CanvasLayer.new()
+	var hud: CanvasLayer = CanvasLayer.new()
+	hud.name = "CombatHUDLayer"
 	add_child(hud)
 	damage_flash = ColorRect.new()
 	damage_flash.color = Color("9f372b00")
 	damage_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(damage_flash)
 	damage_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var stack := VBoxContainer.new()
-	var panel := PanelContainer.new()
-	panel.position = Vector2(20, 18)
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var backing := StyleBoxFlat.new()
-	backing.bg_color = Color("15221ec0")
-	backing.corner_radius_top_left = 4
-	backing.corner_radius_top_right = 4
-	backing.corner_radius_bottom_left = 4
-	backing.corner_radius_bottom_right = 4
-	backing.content_margin_left = 14
-	backing.content_margin_right = 14
-	backing.content_margin_top = 10
-	backing.content_margin_bottom = 9
-	panel.add_theme_stylebox_override("panel", backing)
-	hud.add_child(panel)
-	panel.add_child(stack)
-	stack.add_theme_constant_override("separation", 6)
-	stack.add_child(make_label("回环   /   遗迹试炼", 25, Color("f6e9cb")))
+
+	# 左上角试炼信息：移除实心黑矩形，改为左深右透明横向水墨渐隐底纹 + 极细古铜左竖线
+	training_info_panel = Control.new()
+	training_info_panel.name = "TrainingInfoPanel"
+	training_info_panel.position = Vector2(18.0, 16.0)
+	training_info_panel.size = Vector2(386.0, 124.0)
+	training_info_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	training_info_panel.theme = UIStyle.get_theme()
+	hud.add_child(training_info_panel)
+
+	var wash_bg: TextureRect = TextureRect.new()
+	wash_bg.name = "InkWashBackdrop"
+	wash_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wash_bg.texture = UIStyle.get_horizontal_ink_wash_texture(384, 128, 0.74)
+	wash_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	wash_bg.stretch_mode = TextureRect.STRETCH_SCALE
+	wash_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	training_info_panel.add_child(wash_bg)
+
+	var left_bronze_line: TextureRect = TextureRect.new()
+	left_bronze_line.name = "LeftBronzeLine"
+	left_bronze_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left_bronze_line.texture = UIStyle.get_vertical_bronze_line_texture(100)
+	left_bronze_line.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	left_bronze_line.stretch_mode = TextureRect.STRETCH_SCALE
+	left_bronze_line.position = Vector2(2.0, 12.0)
+	left_bronze_line.size = Vector2(2.0, 100.0)
+	training_info_panel.add_child(left_bronze_line)
+
+	var stack: VBoxContainer = VBoxContainer.new()
+	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.position = Vector2(15.0, 10.0)
+	stack.size = Vector2(356.0, 104.0)
+	stack.add_theme_constant_override("separation", 5)
+	training_info_panel.add_child(stack)
+	stack.add_child(make_label("回环   /   遗迹试炼", 24, Color("f6e9cb")))
 	guard_title_label = make_label("遗迹守卫（场上 1 名）", 13, Color("e1e9d9"))
 	stack.add_child(guard_title_label)
-	guard_bar = bar(Color("d39061"))
+	guard_bar = bar(UIStyle.COL_CINNABAR_BRIGHT)
 	guard_bar.max_value = TRAINING_GUARD_MAX_HEALTH
 	guard_bar.value = TRAINING_GUARD_MAX_HEALTH
 	stack.add_child(guard_bar)
 	status = make_label(" ", 15, Color("f7d7a2"))
 	stack.add_child(status)
-	var controls := make_label("WASD 移动   Shift 奔跑   空格 闪避   左键/J 普攻   F 弹反   1/2/3/4 武器技能   右键 强化闪避(分身)   E 附魔台   Tab 切武器   F5 生成敌人", 14, Color("f6e9cb"))
-	hud.add_child(controls)
-	controls.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 14)
 
 	var combat_node: Node = player.get_node_or_null("Combat") if is_instance_valid(player) else null
 	skill_hud = COMBAT_SKILL_HUD.new() as Control
@@ -298,16 +485,20 @@ func build_hud() -> void:
 	if skill_hud.has_method("bind_combat"):
 		skill_hud.bind_combat(combat_node)
 
-	enchant_forge_ui = ENCHANT_FORGE_UI.new() as CanvasLayer
-	add_child(enchant_forge_ui)
-	if enchant_forge_ui.has_method("bind_combat"):
-		enchant_forge_ui.bind_combat(combat_node)
 	outcome = make_label("", 32, Color("ffefcb"))
 	hud.add_child(outcome)
 	outcome.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	outcome.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	outcome.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	outcome.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	enchant_forge_ui = ENCHANT_FORGE_UI.new() as CanvasLayer
+	add_child(enchant_forge_ui)
+	if enchant_forge_ui.has_method("bind_combat"):
+		enchant_forge_ui.bind_combat(combat_node)
+	if enchant_forge_ui.has_method("bind_hud_nodes"):
+		var hud_nodes: Array[CanvasItem] = [skill_hud, training_info_panel, outcome]
+		enchant_forge_ui.bind_hud_nodes(hud_nodes)
 
 func refresh_health() -> void:
 	var alive_count: int = _get_alive_guard_count()

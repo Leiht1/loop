@@ -24,9 +24,9 @@ const ENHANCED_DODGE_COOLDOWN: float = 5.0
 const ENHANCED_DODGE_EARLY_SKILL_CANCEL_AT: float = 0.14
 const OVERLOAD_RESONANCE_RADIUS: float = 3.8
 const OVERLOAD_RESONANCE_DAMAGE: float = 260.0
-const OVERLOAD_RESONANCE_HITSTOP: float = 0.090
-const OVERLOAD_RESONANCE_STAGGER: float = 0.85
-const OVERLOAD_RESONANCE_KNOCKBACK: float = 4.2
+const OVERLOAD_RESONANCE_HITSTOP: float = 0.088
+const OVERLOAD_RESONANCE_STAGGER: float = 1.05
+const OVERLOAD_RESONANCE_KNOCKBACK: float = 6.8
 const OVERLOAD_RESONANCE_POSTURE_DAMAGE: float = 55.0
 
 signal weapon_equipped(weapon_data: WeaponData)
@@ -371,6 +371,7 @@ func _warmup_vfx_once() -> void:
 	await st.process_frame
 	if is_instance_valid(self) and is_instance_valid(controller) and controller.get_parent() != null:
 		CombatSFX.warmup()
+		VFXFactory.ensure_vfx_resources_cached()
 		CombatVFX.warmup_all_vfx(controller.get_parent(), controller.visual, weapon)
 
 func get_blend_tree_tail() -> String:
@@ -437,47 +438,155 @@ func _collect_resonance_targets(center: Vector3, radius: float, primary_target: 
 				targets.append(enemy_node)
 	return targets
 
+func _apply_resonance_camera_blast_pulse() -> void:
+	if not is_instance_valid(controller) or not is_instance_valid(controller.camera_rig):
+		return
+	var cam_rig: Node = controller.camera_rig
+	# 沉重低频震屏（克制不晕镜头，与现有震屏通道兼容）
+	if cam_rig.has_method("impulse_shake"):
+		cam_rig.impulse_shake(0.76, 0.30, Vector3(0.0, -0.09, 0.0), 0.72)
+	# FOV 瞬时重量脉冲：先快速微压 -2.2°（0.045s）-> 回弹 +3.5°（0.075s）-> 于 0.160s 内归位（总计 0.28s）
+	if "fov_offset" in cam_rig:
+		var prev_ftw: Variant = cam_rig.get("fov_tween")
+		if prev_ftw is Tween and is_instance_valid(prev_ftw):
+			(prev_ftw as Tween).kill()
+		var ftw: Tween = cam_rig.create_tween()
+		ftw.set_ignore_time_scale(true)
+		ftw.tween_property(cam_rig, "fov_offset", -2.2, 0.045).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		ftw.tween_property(cam_rig, "fov_offset", 3.5, 0.075).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		ftw.tween_property(cam_rig, "fov_offset", 0.0, 0.160).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		if "fov_tween" in cam_rig:
+			cam_rig.set("fov_tween", ftw)
+
 func _trigger_overload_resonance(center_target: Node3D, resonance_type: StringName) -> void:
 	if not is_instance_valid(center_target):
 		return
-	var burst_pos: Vector3 = center_target.global_position + Vector3.UP * 1.05
-	var targets: Array[Node3D] = _collect_resonance_targets(center_target.global_position, OVERLOAD_RESONANCE_RADIUS, center_target)
-	var burst_tint: Color = Color(1.0, 0.52, 0.90)
-
-	for t_node: Node3D in targets:
-		if not is_instance_valid(t_node):
-			continue
-		t_node.receive_hit(OVERLOAD_RESONANCE_DAMAGE)
-		var push: Vector3 = t_node.global_position - center_target.global_position
-		push.y = 0.0
-		if push.length_squared() < 0.04 and is_instance_valid(controller):
-			push = t_node.global_position - controller.global_position
-			push.y = 0.0
-		var push_dir: Vector3 = push.normalized() if push.length_squared() > 0.001 else Vector3.FORWARD
-		if t_node.has_method("apply_stagger"):
-			t_node.apply_stagger(OVERLOAD_RESONANCE_STAGGER)
-		if t_node.has_method("apply_hit_reaction"):
-			t_node.apply_hit_reaction(push_dir, OVERLOAD_RESONANCE_KNOCKBACK, OVERLOAD_RESONANCE_HITSTOP, burst_tint)
-		if t_node.has_method("apply_posture_damage"):
-			t_node.apply_posture_damage(OVERLOAD_RESONANCE_POSTURE_DAMAGE)
-		elif "posture" in t_node:
-			var cur_posture: float = float(t_node.get("posture"))
-			t_node.set("posture", maxf(0.0, cur_posture - OVERLOAD_RESONANCE_POSTURE_DAMAGE))
-
+	var center_pos: Vector3 = center_target.global_position
+	var burst_pos: Vector3 = center_pos + Vector3.UP * 1.05
+	var initial_targets: Array[Node3D] = _collect_resonance_targets(center_pos, OVERLOAD_RESONANCE_RADIUS, center_target)
+	var player_pos: Vector3 = controller.global_position if is_instance_valid(controller) else center_pos
+	# 保留原有 80ms~90ms 瞬时顿帧（严禁修改 Engine.time_scale 拉慢全局操作）
 	resonance_hitstop_remaining = maxf(resonance_hitstop_remaining, OVERLOAD_RESONANCE_HITSTOP)
 
+	var host: Node = null
 	if DisplayServer.get_name() != "headless":
-		var host: Node = controller.get_parent() if is_instance_valid(controller) else null
+		host = controller.get_parent() if is_instance_valid(controller) else null
 		if not is_instance_valid(host) and get_tree() != null:
 			host = get_tree().current_scene
-		VFXFactory.spawn_resonance_burst(resonance_type, burst_pos, host)
-		CombatSFX.play(self, &"ult_moon_shatter", 1.08, -0.4, 0.02)
-		CombatSFX.play(self, &"attack_hit_heavy", 0.78, 0.4, 0.02)
+		VFXFactory.spawn_resonance_burst(resonance_type, burst_pos, host, center_target)
+
+	# 三拍因果受击反馈 + 镜头脉冲 + 音效钩子精确同步（ignore_time_scale，与 1.15s 共鸣 VFX 严丝合缝）：
+	# - 0.08s：第 1 拍落雷音效钩子
+	# - 0.10s：第 1 拍落雷触身（短暂电麻定身 + 高频微抖 + 冷白瞬闪 + 周身蓝白微电弧）
+	# - 0.13s：主雷触地竖向微震屏
+	# - 0.24s：第 2 拍火爆音效钩子
+	# - 0.26s：第 2 拍火爆兑现高额共鸣伤害（血条拉出暖白延迟段）+ 大幅重受击后仰硬直与清晰击退 + FOV 脉冲(-2.2°->+3.5°->0° / 0.28s) + 沉重震屏
+	# - 0.30s：第 3 拍地环震荡音效钩子
+	var seq_tw: Tween = create_tween()
+	seq_tw.set_ignore_time_scale(true)
+
+	# t = 0.08s：第 1 拍落雷音效
+	seq_tw.tween_interval(0.08)
+	seq_tw.tween_callback(func() -> void:
+		if not is_instance_valid(self):
+			return
+		CombatSFX.play_resonance_beat(self, resonance_type, 1)
+	)
+
+	# t = 0.10s：第 1 拍落雷触身 —— 电麻定身、高频微小抖动、冷白瞬闪与周身细碎微电弧
+	seq_tw.tween_interval(0.02)
+	seq_tw.tween_callback(func() -> void:
+		if not is_instance_valid(self):
+			return
+		var elec_tint: Color = Color(0.76, 0.93, 1.0)
+		for t_node: Node3D in initial_targets:
+			if not is_instance_valid(t_node):
+				continue
+			if t_node.has_method("apply_lightning_stun_pulse"):
+				t_node.apply_lightning_stun_pulse(0.24, 0.16, 0.20, elec_tint)
+			elif t_node.has_method("apply_hit_reaction"):
+				t_node.apply_hit_reaction(Vector3.ZERO, 0.0, 0.12, elec_tint)
+			if DisplayServer.get_name() != "headless":
+				VFXFactory.spawn_enemy_residual_lightning(t_node, 0.95, 0.02)
+	)
+
+	# t = 0.13s：主雷触地瞬间 —— 干脆竖向微震屏
+	seq_tw.tween_interval(0.03)
+	seq_tw.tween_callback(func() -> void:
+		if DisplayServer.get_name() == "headless":
+			return
 		if is_instance_valid(controller) and is_instance_valid(controller.camera_rig):
 			if controller.camera_rig.has_method("impulse_shake"):
-				controller.camera_rig.impulse_shake(0.62, 0.24, Vector3(0.0, -0.07, 0.0), 0.78)
-			if controller.camera_rig.has_method("impulse_fov"):
-				controller.camera_rig.impulse_fov(-3.6, 0.03, 0.24)
+				controller.camera_rig.impulse_shake(0.38, 0.14, Vector3(0.0, -0.10, 0.0), 0.25)
+	)
+
+	# t = 0.24s：第 2 拍火爆音效
+	seq_tw.tween_interval(0.11)
+	seq_tw.tween_callback(func() -> void:
+		if not is_instance_valid(self):
+			return
+		CombatSFX.play_resonance_beat(self, resonance_type, 2)
+	)
+
+	# t = 0.26s：第 2 拍烈焰爆开 —— 兑现共鸣高额伤害 + 重受击后仰硬直与清晰击退 + 相机重量 FOV 脉冲与沉重震屏
+	seq_tw.tween_interval(0.02)
+	seq_tw.tween_callback(func() -> void:
+		if not is_instance_valid(self):
+			return
+		var blast_targets: Array[Node3D] = []
+		var seen: Dictionary = {}
+		for old_t: Node3D in initial_targets:
+			if is_instance_valid(old_t) and old_t.has_method("receive_hit"):
+				var tid: int = old_t.get_instance_id()
+				if not seen.has(tid):
+					seen[tid] = true
+					blast_targets.append(old_t)
+		var live_center: Vector3 = center_target.global_position if is_instance_valid(center_target) else center_pos
+		var refreshed: Array[Node3D] = _collect_resonance_targets(live_center, OVERLOAD_RESONANCE_RADIUS, center_target if is_instance_valid(center_target) else null)
+		for ref_t: Node3D in refreshed:
+			if is_instance_valid(ref_t):
+				var tid2: int = ref_t.get_instance_id()
+				if not seen.has(tid2):
+					seen[tid2] = true
+					blast_targets.append(ref_t)
+
+		# 炽火白金高亮受击闪色（绝不泛紫）
+		var blast_tint: Color = Color(1.0, 0.86, 0.58)
+		var origin_from: Vector3 = controller.global_position if is_instance_valid(controller) else player_pos
+		for t_node: Node3D in blast_targets:
+			if not is_instance_valid(t_node):
+				continue
+			t_node.receive_hit(OVERLOAD_RESONANCE_DAMAGE)
+			var push: Vector3 = t_node.global_position - live_center
+			push.y = 0.0
+			if push.length_squared() < 0.04:
+				push = t_node.global_position - origin_from
+				push.y = 0.0
+			var push_dir: Vector3 = push.normalized() if push.length_squared() > 0.001 else Vector3.FORWARD
+			if t_node.has_method("apply_heavy_blast_knockback"):
+				t_node.apply_heavy_blast_knockback(push_dir, OVERLOAD_RESONANCE_KNOCKBACK, OVERLOAD_RESONANCE_STAGGER, 0.06, blast_tint, 22.0)
+			else:
+				if t_node.has_method("apply_stagger"):
+					t_node.apply_stagger(OVERLOAD_RESONANCE_STAGGER)
+				if t_node.has_method("apply_hit_reaction"):
+					t_node.apply_hit_reaction(push_dir, OVERLOAD_RESONANCE_KNOCKBACK, 0.06, blast_tint)
+			if t_node.has_method("apply_posture_damage"):
+				t_node.apply_posture_damage(OVERLOAD_RESONANCE_POSTURE_DAMAGE)
+			elif "posture" in t_node:
+				var cur_posture: float = float(t_node.get("posture"))
+				t_node.set("posture", maxf(0.0, cur_posture - OVERLOAD_RESONANCE_POSTURE_DAMAGE))
+
+		if DisplayServer.get_name() != "headless":
+			_apply_resonance_camera_blast_pulse()
+	)
+
+	# t = 0.30s：第 3 拍地环震荡音效
+	seq_tw.tween_interval(0.04)
+	seq_tw.tween_callback(func() -> void:
+		if not is_instance_valid(self):
+			return
+		CombatSFX.play_resonance_beat(self, resonance_type, 3)
+	)
 
 	elemental_resonance_triggered.emit(resonance_type, center_target, burst_pos)
 
@@ -826,6 +935,7 @@ func equip_weapon(new_weapon: WeaponData) -> bool:
 	if not String(new_weapon.weapon_id).is_empty():
 		weapon.name = String(new_weapon.weapon_id).to_pascal_case()
 	weapon_model = weapon.apply_weapon_data(new_weapon)
+	VFXFactory.set_weapon_fire_coat(weapon, false)
 	sprint_grip_blend = 0.0
 	weapon.position = new_weapon.hand_offset_position
 	weapon.basis = new_weapon.get_hand_basis()
@@ -2363,7 +2473,15 @@ func _physics_process(delta: float) -> void:
 			entry["expires_at"] = float(entry["expires_at"]) + res_held
 		if resonance_hitstop_remaining > 0.0:
 			return
-	var active_skill := get_active_skill()
+	var active_skill: Node = get_active_skill()
+	if weapon != null:
+		var is_fire_skill_active: bool = (
+			active_skill != null
+			and active_skill != active_deflect_skill
+			and "element_type" in active_skill
+			and VFXFactory.normalize_element_type(active_skill.get("element_type")) == &"fire"
+		)
+		VFXFactory.set_weapon_fire_coat(weapon, is_fire_skill_active)
 	if active_skill != null:
 		if active_skill == active_deflect_skill and deflect_window_remaining > 0.0:
 			deflect_window_remaining = maxf(0.0, deflect_window_remaining - delta)
@@ -2731,16 +2849,8 @@ func _spawn_zanbato_finisher_slam_vfx(host: Node, origin: Vector3, fwd: Vector3)
 		if is_instance_valid(sparks):
 			sparks.queue_free())
 
-	# 6. 克制的落地瞬间暖钢反光点源
-	var flash := OmniLight3D.new()
-	flash.light_color = Color(1.0, 0.93, 0.78)
-	flash.light_energy = 2.6
-	flash.omni_range = 4.2
-	host.add_child(flash)
-	flash.global_position = slam_pt + Vector3.UP * 0.35
-	var f_tw := flash.create_tween()
-	f_tw.tween_property(flash, "light_energy", 0.0, 0.15).set_ease(Tween.EASE_OUT)
-	f_tw.tween_callback(flash.queue_free)
+	# 6. 克制的落地瞬间暖钢反光点源（复用无阴影池化点光）
+	VFXFactory.trigger_pooled_flash_light(host, slam_pt + Vector3.UP * 0.35, Color(1.0, 0.93, 0.78), 2.6, 4.2, 0.15, false)
 
 func _get_crescent_wave_mesh() -> Mesh:
 	if _cached_crescent_mesh != null:
@@ -2805,12 +2915,4 @@ func _spawn_long_blade_crescent_finisher_vfx(host: Node, origin: Vector3, fwd: V
 	var arc_pt: Vector3 = origin + fwd * 1.15 + Vector3.UP * 0.94
 	CombatVFX.spawn_shock_ring(host, arc_pt, Vector3.UP,
 		Color(0.84, 0.94, 1.0), Color(1.0, 0.95, 0.78), 3.6, 0.24)
-	var flash := OmniLight3D.new()
-	flash.light_color = Color(0.96, 0.97, 1.0)
-	flash.light_energy = 1.9
-	flash.omni_range = 4.0
-	host.add_child(flash)
-	flash.global_position = arc_pt + Vector3.UP * 0.15
-	var l_tw := flash.create_tween()
-	l_tw.tween_property(flash, "light_energy", 0.0, 0.13).set_ease(Tween.EASE_OUT)
-	l_tw.tween_callback(flash.queue_free)
+	VFXFactory.trigger_pooled_flash_light(host, arc_pt + Vector3.UP * 0.15, Color(0.96, 0.97, 1.0), 1.9, 4.0, 0.13, false)

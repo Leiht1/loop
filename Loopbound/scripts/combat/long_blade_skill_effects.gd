@@ -10,13 +10,21 @@ const VFX := preload("res://scripts/vfx/vfx_factory.gd")
 var weapon: Node3D
 var element_type: StringName = &"none"
 
-var ribbon := ImmediateMesh.new()
+var ribbon: ImmediateMesh = ImmediateMesh.new()
 var ribbon_visual: MeshInstance3D
 var ribbon_mat: ShaderMaterial
+var flame_outer_ribbon: ImmediateMesh = ImmediateMesh.new()
+var flame_outer_visual: MeshInstance3D
+var flame_outer_mat: ShaderMaterial
+var flame_outer_samples: Array = []
+var flame_outer_dissolve: float = 0.0
+var _trail_deflect_gold: bool = false
 var trail_active := false
 var trail_life := 0.24
 var trail_dissolve := 0.0
 var trail_samples: Array = []
+var _prev_outer_tip: Vector3 = Vector3.ZERO
+var _has_prev_outer: bool = false
 var _elem_trail_emit_timer: float = 0.0
 var active_nodes: Array[Node] = []
 
@@ -42,9 +50,36 @@ func _ready() -> void:
 	ribbon_visual.mesh = ribbon
 	ribbon_visual.material_override = ribbon_mat
 	ribbon_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ribbon_visual.add_to_group("persistent_weapon_trail")
 	add_child(ribbon_visual)
 	ribbon_visual.top_level = true
 	ribbon_visual.global_transform = Transform3D.IDENTITY
+
+	flame_outer_mat = VFX.create_slash_ribbon_material({
+		"weapon_style": &"long_blade",
+		"element_type": &"fire",
+		"fire_layer": 2,
+		"streak_density": 12.0,
+		"streak_stretch": 1.48,
+		"flow_speed": 6.4,
+		"tail_fray": 1.56,
+		"razor_position": 0.62,
+		"razor_width": 0.062,
+		"core_hdr": 2.25,
+		"edge_hdr": 1.42,
+		"ink_edge_strength": 0.88,
+		"opacity_scale": 0.92,
+		"render_priority": 1,
+	})
+	flame_outer_visual = MeshInstance3D.new()
+	flame_outer_visual.mesh = flame_outer_ribbon
+	flame_outer_visual.material_override = flame_outer_mat
+	flame_outer_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flame_outer_visual.add_to_group("persistent_weapon_trail")
+	flame_outer_visual.visible = false
+	add_child(flame_outer_visual)
+	flame_outer_visual.top_level = true
+	flame_outer_visual.global_transform = Transform3D.IDENTITY
 
 func _exit_tree() -> void:
 	if has_meta("_transferring_to_clone") and bool(get_meta("_transferring_to_clone")):
@@ -71,9 +106,15 @@ func _track_transient(node: Node, lifetime: float) -> void:
 func clear_active_vfx() -> void:
 	trail_active = false
 	trail_dissolve = 0.0
+	flame_outer_dissolve = 0.0
 	trail_samples.clear()
+	flame_outer_samples.clear()
 	if ribbon.get_surface_count() > 0:
 		ribbon.clear_surfaces()
+	if flame_outer_ribbon.get_surface_count() > 0:
+		flame_outer_ribbon.clear_surfaces()
+	if is_instance_valid(flame_outer_visual):
+		flame_outer_visual.visible = false
 	for n in active_nodes:
 		if is_instance_valid(n):
 			n.queue_free()
@@ -83,15 +124,34 @@ func set_blade_trail(enabled: bool, life := 0.24, core_hdr := 3.6, edge_col: Col
 		deflect_gold := false) -> void:
 	trail_active = enabled
 	trail_life = life
+	_trail_deflect_gold = deflect_gold
 	if enabled and ribbon_mat != null:
 		trail_dissolve = 0.0
-		var pal := VFX.get_deflect_gold_palette() if deflect_gold else VFX.get_weapon_palette(&"long_blade", element_type)
+		flame_outer_dissolve = 0.0
+		var is_fire_dual: bool = (element_type == &"fire" and not deflect_gold)
+		var pal: Dictionary = VFX.get_deflect_gold_palette() if deflect_gold else VFX.get_weapon_palette(&"long_blade", element_type)
 		ribbon_mat.set_shader_parameter("core_color", pal["core_color"])
 		ribbon_mat.set_shader_parameter("edge_color", edge_col if edge_col.r >= 0.0 else pal["edge_color"])
+		ribbon_mat.set_shader_parameter("mid_color", pal.get("mid_color", pal["edge_color"]))
 		ribbon_mat.set_shader_parameter("ink_edge_color", pal["ink_edge_color"])
+		ribbon_mat.set_shader_parameter("effect_mode", int(pal.get("effect_mode", 0)))
+		ribbon_mat.set_shader_parameter("fire_layer", 1 if is_fire_dual else 0)
 		ribbon_mat.set_shader_parameter("core_hdr", core_hdr)
 		ribbon_mat.set_shader_parameter("edge_hdr", 2.45 if deflect_gold else 1.45)
+		ribbon_mat.set_shader_parameter("opacity_scale", 0.96)
 		ribbon_mat.set_shader_parameter("dissolve_progress", 0.0)
+		if is_instance_valid(ribbon_visual):
+			ribbon_visual.visible = true
+			VFX.register_ambient_combat_vfx(ribbon_visual, [ribbon_mat], false, weapon)
+		if is_instance_valid(flame_outer_visual):
+			flame_outer_visual.visible = is_fire_dual
+			if is_fire_dual and flame_outer_mat != null:
+				VFX.register_ambient_combat_vfx(flame_outer_visual, [flame_outer_mat], false, weapon)
+		if flame_outer_mat != null:
+			flame_outer_mat.set_shader_parameter("opacity_scale", 0.92)
+			flame_outer_mat.set_shader_parameter("dissolve_progress", 0.0)
+	elif not enabled:
+		_has_prev_outer = false
 
 func _process(delta: float) -> void:
 	if DisplayServer.get_name() == "headless":
@@ -100,16 +160,37 @@ func _process(delta: float) -> void:
 		s[2] -= delta
 	while not trail_samples.is_empty() and trail_samples[0][2] <= 0.0:
 		trail_samples.pop_front()
+	for fs in flame_outer_samples:
+		fs[2] -= delta
+	while not flame_outer_samples.is_empty() and flame_outer_samples[0][2] <= 0.0:
+		flame_outer_samples.pop_front()
 
 	if trail_active and is_instance_valid(weapon):
 		trail_dissolve = 0.0
-		var blade := weapon.get_global_transform_interpolated()
+		flame_outer_dissolve = 0.0
+		var blade: Transform3D = weapon.get_global_transform_interpolated()
 		# 长刀宽幅水墨气浪采样（弧宽约直剑 1.7x）
-		var inner := blade * Vector3(0.0, 0.02, 0.0)
-		var tip_y := maxf(1.58, float(weapon.blade_length) + 0.42)
-		var outer := blade * Vector3(0.0, tip_y, 0.0)
+		var inner: Vector3 = blade * Vector3(0.0, 0.02, 0.0)
+		var tip_y: float = maxf(1.58, float(weapon.blade_length) + 0.42)
+		var outer: Vector3 = blade * Vector3(0.0, tip_y, 0.0)
 		trail_samples.append([inner, outer, trail_life, trail_life])
-		if element_type == &"fire" or element_type == &"lightning":
+		var is_fire_dual: bool = (element_type == &"fire" and not _trail_deflect_gold)
+		if is_fire_dual:
+			var outer_life: float = trail_life + 0.10
+			flame_outer_samples.append([inner, outer, outer_life, outer_life])
+		var tip_step_dist: float = outer.distance_to(_prev_outer_tip) if _has_prev_outer else 0.0
+		var prev_snap: Vector3 = _prev_outer_tip
+		_prev_outer_tip = outer
+		_has_prev_outer = true
+		if is_fire_dual:
+			_elem_trail_emit_timer -= delta
+			if _elem_trail_emit_timer <= 0.0:
+				_elem_trail_emit_timer = 0.075
+				var host: Node = _get_world_host()
+				if host != null:
+					var tangent: Vector3 = (outer - prev_snap).normalized() if tip_step_dist > 0.02 else (outer - inner).normalized()
+					VFX.spawn_fire_slash_sparks(host, outer, tangent, 7, 0.85, false)
+		elif element_type == &"lightning" and not _trail_deflect_gold:
 			_elem_trail_emit_timer -= delta
 			if _elem_trail_emit_timer <= 0.0:
 				_elem_trail_emit_timer = 0.075
@@ -117,15 +198,30 @@ func _process(delta: float) -> void:
 				if host != null:
 					VFX.spawn_element_accent_particles(host, outer, (outer - inner).normalized(), element_type, 0.85, false)
 	else:
+		_has_prev_outer = false
 		_elem_trail_emit_timer = 0.0
 		if not trail_samples.is_empty():
 			trail_dissolve = clampf(trail_dissolve + (delta * 0.85) / maxf(trail_life, 0.06), 0.0, 1.0)
 		else:
 			trail_dissolve = 0.0
+		if not flame_outer_samples.is_empty():
+			flame_outer_dissolve = clampf(flame_outer_dissolve + (delta * 0.85) / maxf(trail_life + 0.10, 0.12), 0.0, 1.0)
+		else:
+			flame_outer_dissolve = 0.0
 
 	if ribbon_mat != null:
 		ribbon_mat.set_shader_parameter("dissolve_progress", trail_dissolve)
 	VFX.rebuild_smooth_arc_ribbon(ribbon, trail_samples, 8, 3, 0.08)
+
+	if is_instance_valid(flame_outer_visual):
+		var show_outer: bool = not flame_outer_samples.is_empty()
+		flame_outer_visual.visible = show_outer
+		if flame_outer_mat != null:
+			flame_outer_mat.set_shader_parameter("dissolve_progress", flame_outer_dissolve)
+		if show_outer:
+			VFX.rebuild_widened_fire_ribbon(flame_outer_ribbon, flame_outer_samples, 1.75, 8, 3, 0.08)
+		elif flame_outer_ribbon.get_surface_count() > 0:
+			flame_outer_ribbon.clear_surfaces()
 
 func impact(position: Vector3, direction: Vector3, sweep: Vector3, burst_scale := 1.15,
 		deflect_gold := false) -> void:
@@ -251,7 +347,14 @@ func spawn_iai_impact(position: Vector3, direction: Vector3, sweep: Vector3) -> 
 			"ring_thickness": 0.09,
 			"core_hdr": 4.4,
 		})
-		VFX.spawn_element_accent_particles(host, position, axis, norm_elem, 1.05, true)
+		if norm_elem == &"fire":
+			VFX.spawn_fire_pierce(host, position, axis, {
+				"is_finisher": true,
+				"compact_hit": true,
+				"scale": 1.05,
+			})
+		else:
+			VFX.spawn_element_accent_particles(host, position, axis, norm_elem, 1.05, true)
 		return
 	CombatVFX.spawn_slash_mark(host, position, fwd, axis, Color(0.95, 0.97, 1.0), Color(0.68, 0.74, 0.82), 0.95, 0.22)
 	CombatVFX.spawn_shock_ring(host, position, fwd, Color(0.68, 0.74, 0.82), Color(0.95, 0.97, 1.0), 2.2, 0.22)
@@ -278,7 +381,18 @@ func spawn_iai_wind_arc(origin: Vector3, direction: Vector3) -> void:
 			"ring_thickness": 0.095,
 			"core_hdr": 4.5,
 		})
-		VFX.spawn_element_accent_particles(host, origin + Vector3.UP * 1.0 + fwd * 1.1, fwd, norm_elem, 1.15, false)
+		if norm_elem == &"fire":
+			var yaw: float = atan2(-fwd.x, -fwd.z)
+			VFX.spawn_fire_arc(host, origin + Vector3.UP * 1.02 + fwd * 0.45, Basis(Vector3.UP, yaw), {
+				"arc_deg": 175.0,
+				"inner_radius": 0.85,
+				"outer_radius": 2.35,
+				"travel_dist": 1.1,
+				"travel_dir": fwd,
+				"fire_lifetime": 0.48,
+			})
+		else:
+			VFX.spawn_element_accent_particles(host, origin + Vector3.UP * 1.0 + fwd * 1.1, fwd, norm_elem, 1.15, false)
 		return
 	CombatVFX.spawn_slash_mark(host, origin + Vector3.UP * 1.05 + fwd * 1.1, Vector3.UP, right,
 		Color(0.95, 0.97, 1.0), Color(0.84, 0.88, 0.94), 2.8, 0.28)

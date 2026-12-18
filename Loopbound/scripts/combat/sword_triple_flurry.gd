@@ -10,6 +10,7 @@ extends "res://scripts/combat/active_sword_skill.gd"
 const ACTION := "sword_triple_flurry"
 const SWORD_COMBO := preload("res://assets/animations/Sword_Combo.tres")
 const ZANBATO_FX := preload("res://scripts/combat/zanbato_skill_effects.gd")
+const VFX := preload("res://scripts/vfx/vfx_factory.gd")
 
 const DURATION := 0.92
 const SRC_END := 1.38
@@ -161,6 +162,12 @@ func step(delta: float) -> void:
 		hit1_fired = true
 		effects.spawn_slender_crescent(body.global_position, direction, -28.0,
 			Vector3(0.66, 0.48, 0.68), Vector3(1.20, 0.72, 1.18), 2.0, 0.24, 2.5, 1.00, false, 0)
+		if element_type == &"fire" and body.get_parent() != null:
+			VFX.spawn_fire_pierce(body.get_parent(), body.global_position + Vector3.UP * 1.00 + direction * 0.55, direction, {
+				"is_finisher": false,
+				"length": 2.4,
+				"scale": 0.78,
+			})
 		var h1 := _apply_flurry_hit(hit1_multiplier, 0.65, 0.024, (-right + Vector3.UP * 0.45).normalized(), false)
 		if h1:
 			CombatSFX.play(self, &"attack_hit_light", 1.12, -4.5, 0.02)
@@ -170,6 +177,12 @@ func step(delta: float) -> void:
 		CombatSFX.play(self, &"attack_light_swing", 1.06, -3.2, 0.02)
 		effects.spawn_slender_crescent(body.global_position, direction, 30.0,
 			Vector3(0.70, 0.50, 0.72), Vector3(1.28, 0.75, 1.24), 2.2, 0.24, 2.65, 1.04, false, 0)
+		if element_type == &"fire" and body.get_parent() != null:
+			VFX.spawn_fire_pierce(body.get_parent(), body.global_position + Vector3.UP * 1.04 + direction * 0.55, direction, {
+				"is_finisher": false,
+				"length": 2.6,
+				"scale": 0.82,
+			})
 		var h2 := _apply_flurry_hit(hit2_multiplier, 0.75, 0.026, (right - Vector3.UP * 0.45).normalized(), false)
 		if h2:
 			CombatSFX.play(self, &"attack_hit_light", 1.06, -4.0, 0.02)

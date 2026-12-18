@@ -20,6 +20,8 @@ var roll_impulse := 0.0
 var base_fov := 75.0
 var fov_offset := 0.0
 var fov_tween: Tween
+var dodge_fov_offset: float = 0.0
+var dodge_fov_tween: Tween = null
 var roll_follow_weight := 0.0
 var cinematic_yaw_offset := 0.0
 var cinematic_distance_offset := 0.0
@@ -77,6 +79,17 @@ func impulse_fov(delta_fov: float, in_time := 0.06, out_time := 0.22) -> void:
 	fov_tween.tween_property(self, "fov_offset", delta_fov, maxf(in_time, 0.01)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	fov_tween.tween_property(self, "fov_offset", 0.0, maxf(out_time, 0.02)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
+## 强化闪避专属独立微 FOV 拉伸通道（+2.8°~+3.5°，0.16s 平滑回弹，与现有震屏及受击 FOV 互不冲突）
+func impulse_dodge_fov(delta_fov: float = 3.2, total_duration: float = 0.16) -> void:
+	if is_instance_valid(dodge_fov_tween):
+		dodge_fov_tween.kill()
+	var dur: float = maxf(total_duration, 0.06)
+	var in_t: float = clampf(dur * 0.24, 0.02, 0.05)
+	var out_t: float = maxf(dur - in_t, 0.04)
+	dodge_fov_tween = create_tween()
+	dodge_fov_tween.tween_property(self, "dodge_fov_offset", delta_fov, in_t).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	dodge_fov_tween.tween_property(self, "dodge_fov_offset", 0.0, out_t).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
 func set_cinematic_framing(yaw_rad: float, dist_add: float, anchor_shift: Vector3, blend: float) -> void:
 	cinematic_yaw_offset = yaw_rad
 	cinematic_distance_offset = dist_add
@@ -100,7 +113,7 @@ func _process(delta: float) -> void:
 	camera.h_offset = (sin(impact_phase) + 0.35 * sin(impact_phase * 2.1)) * energy * shake_amp + local_punch.x
 	camera.v_offset = (cos(impact_phase * 0.87) + 0.25 * cos(impact_phase * 1.8)) * energy * shake_amp * 0.55 + local_punch.y
 	camera.rotation.z = roll_impulse
-	camera.fov = clampf(base_fov + fov_offset, 54.0, 88.0)
+	camera.fov = clampf(base_fov + fov_offset + dodge_fov_offset, 54.0, 88.0)
 	var target_pitch_yaw := cinematic_yaw_offset * cinematic_blend
 	pitch.rotation.y = lerpf(pitch.rotation.y, target_pitch_yaw, 1.0 - exp(-9.5 * delta))
 	var anchor := target.get_global_transform_interpolated().origin + Vector3.UP * 1.25 + cinematic_anchor_offset * cinematic_blend

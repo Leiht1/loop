@@ -45,6 +45,7 @@ func _ready() -> void:
 	ribbon_visual.mesh = ribbon
 	ribbon_visual.material_override = ribbon_mat
 	ribbon_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ribbon_visual.add_to_group("persistent_weapon_trail")
 	add_child(ribbon_visual)
 	ribbon_visual.top_level = true
 	ribbon_visual.global_transform = Transform3D.IDENTITY
@@ -90,13 +91,20 @@ func set_blade_trail(enabled: bool, life := 0.16, core_hdr := 3.4, edge_col: Col
 		has_prev_sample = false
 	elif ribbon_mat != null:
 		trail_fade_dissolve = 0.0
-		var pal := VFX.get_deflect_gold_palette() if deflect_gold else VFX.get_element_palette(element_type)
+		var pal: Dictionary = VFX.get_deflect_gold_palette() if deflect_gold else VFX.get_element_palette(element_type)
+		var eff_mode: int = int(pal.get("effect_mode", 0))
 		ribbon_mat.set_shader_parameter("core_color", pal["core_color"])
 		ribbon_mat.set_shader_parameter("edge_color", edge_col if edge_col.r >= 0.0 else pal["edge_color"])
+		ribbon_mat.set_shader_parameter("mid_color", pal.get("mid_color", pal["edge_color"]))
 		ribbon_mat.set_shader_parameter("ink_edge_color", pal["ink_edge_color"])
+		ribbon_mat.set_shader_parameter("effect_mode", eff_mode)
 		ribbon_mat.set_shader_parameter("core_hdr", core_hdr)
 		ribbon_mat.set_shader_parameter("edge_hdr", 2.35 if deflect_gold else 1.35)
+		ribbon_mat.set_shader_parameter("opacity_scale", 0.94)
 		ribbon_mat.set_shader_parameter("dissolve_progress", 0.0)
+		if is_instance_valid(ribbon_visual):
+			ribbon_visual.visible = true
+			VFX.register_ambient_combat_vfx(ribbon_visual, [ribbon_mat], false, weapon)
 
 func _process(delta: float) -> void:
 	if DisplayServer.get_name() == "headless":
@@ -117,10 +125,27 @@ func _update_blade_ribbon(delta: float) -> void:
 		var tip_y := maxf(1.02, float(weapon.blade_length) + 0.22)
 		var outer := blade * Vector3(0.0, tip_y, 0.0)
 		trail_samples.append([inner, outer, trail_life, trail_life])
+		var blade_move_dist: float = outer.distance_to(prev_tip) if has_prev_sample else 0.0
+		var prev_outer_snap: Vector3 = prev_tip
 		prev_base = inner
 		prev_tip = outer
 		has_prev_sample = true
-		if element_type == &"fire" or element_type == &"lightning":
+		if element_type == &"fire":
+			_elem_trail_emit_timer -= delta
+			if _elem_trail_emit_timer <= 0.0 or blade_move_dist >= 0.34:
+				_elem_trail_emit_timer = 0.055
+				var host: Node = _get_world_host()
+				if host != null:
+					var fire_pts: Array[Vector3] = [outer]
+					if blade_move_dist >= 0.34:
+						fire_pts.append(prev_outer_snap.lerp(outer, 0.5))
+					VFX.spawn_fire_trail(host, outer, (outer - inner).normalized(), {
+						"world_points": fire_pts,
+						"scale": 0.64,
+						"lifetime": 0.42,
+						"amount": 4 if fire_pts.size() == 1 else 6,
+					})
+		elif element_type == &"lightning":
 			_elem_trail_emit_timer -= delta
 			if _elem_trail_emit_timer <= 0.0:
 				_elem_trail_emit_timer = 0.075

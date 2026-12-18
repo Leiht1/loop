@@ -209,6 +209,28 @@ func _physics_process(delta: float) -> void:
 			next_streak_at += GROUND_STREAK_STEP
 		wave["next_streak_at"] = next_streak_at
 
+		# 火附魔剑气波：沿刀气波背脊持续吐出贴近波体的翻涌序列帧火浪与轻烟（高度压低不挡视野）
+		if DisplayServer.get_name() != "headless" and element_type == &"fire":
+			var next_fire_at: float = float(wave.get("next_fire_at", 0.45))
+			var host_w: Node = body.get_parent()
+			if host_w != null:
+				while next_fire_at <= next_dist and next_fire_at < float(wave["max_range"]) - 0.35:
+					var f_center: Vector3 = origin + dir * next_fire_at - dir * 0.25
+					var right_w: Vector3 = dir.cross(Vector3.UP).normalized()
+					var spine_pts: Array[Vector3] = [
+						f_center - right_w * (0.55 if is_heavy else 0.72),
+						f_center,
+						f_center + right_w * (0.55 if is_heavy else 0.72),
+					]
+					VFX.spawn_fire_trail(host_w, f_center, dir, {
+						"world_points": spine_pts,
+						"scale": 0.92 if is_heavy else 0.74,
+						"lifetime": 0.38 if is_heavy else 0.32,
+						"amount": 9 if is_heavy else 6,
+					})
+					next_fire_at += 1.05
+			wave["next_fire_at"] = next_fire_at
+
 		# 同步刀气网格位移与渐隐进度
 		var vis: Node3D = wave.get("visual", null)
 		if is_instance_valid(vis):
@@ -375,6 +397,7 @@ func _fire_slash_and_wave(slash_idx: int) -> void:
 		"cast_id": cast_id,
 		"hit_ids": {},
 		"next_streak_at": 0.65,
+		"next_fire_at": 0.45,
 		"rot": rot,
 		"start_scl": start_scl,
 		"end_scl": end_scl,
@@ -434,7 +457,8 @@ func _fire_slash_and_wave(slash_idx: int) -> void:
 					"ink_edge_strength": 0.72,
 				})
 				VFX.spawn_ground_dust_burst(host, body.global_position + Vector3.UP * 0.12 + direction * 0.95, direction, 18, 1.05, 4.2, 1.35, false)
-			VFX.spawn_element_accent_particles(host, origin, direction, element_type, 1.4 if is_heavy else 1.0)
+			if element_type != &"fire":
+				VFX.spawn_element_accent_particles(host, origin, direction, element_type, 1.4 if is_heavy else 1.0)
 		if is_instance_valid(body.camera_rig):
 			if body.camera_rig.has_method("impulse_shake"):
 				body.camera_rig.impulse_shake(0.58 if is_heavy else 0.24, 0.20 if is_heavy else 0.11,
@@ -567,26 +591,30 @@ func _attach_wave_visual(wave: Dictionary) -> void:
 	root.global_transform = Transform3D(rot.scaled_local(start_scl), origin)
 	root.reset_physics_interpolation()
 
-	# 1. 外层：宽幅水墨气浪溶解层（slash_ribbon.gdshader，带偏浓青墨暗边与高速丝缕尾流）
-	var wmat := VFX.create_slash_ribbon_material({
+	# 1. 外层：宽幅水墨气浪溶解层 / 火属性宽幅流体外焰层（slash_ribbon.gdshader）
+	var is_fire_wave: bool = (element_type == &"fire")
+	var wmat: ShaderMaterial = VFX.create_slash_ribbon_material({
 		"weapon_style": &"long_blade",
 		"element_type": element_type,
+		"fire_layer": 2 if is_fire_wave else 0,
 		"streak_density": 14.0 if is_heavy else 12.0,
 		"streak_stretch": 1.65,
 		"flow_speed": 6.4,
 		"tail_fray": 1.72,
-		"razor_position": 0.89,
+		"razor_position": 0.64 if is_fire_wave else 0.89,
 		"razor_width": 0.072 if is_heavy else 0.062,
 		"core_hdr": 4.8 if is_heavy else 3.9,
 		"edge_hdr": 1.65 if is_heavy else 1.45,
-		"ink_edge_strength": 0.82,
+		"ink_edge_strength": 0.88 if is_fire_wave else 0.82,
 		"opacity_scale": 0.96,
 		"render_priority": 2,
 	})
-	var main_mesh := MeshInstance3D.new()
+	var main_mesh: MeshInstance3D = MeshInstance3D.new()
 	main_mesh.mesh = wmesh
 	main_mesh.material_override = wmat
 	main_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if is_fire_wave:
+		main_mesh.scale = Vector3(1.22, 1.0, 1.22)
 	root.add_child(main_mesh)
 
 	# 2. 内层：高 HDR 银白核心立体叠加层（slash_ribbon_core.gdshader，双层微错位形成饱满立体半月波）

@@ -12,6 +12,7 @@ extends CharacterBody3D
 var dodge_distance := 1.6
 var dodge_entry_velocity := Vector3.ZERO
 const VFX := preload("res://scripts/vfx/vfx_factory.gd")
+const ENHANCED_DODGE_RIM_SHADER: Shader = preload("res://assets/vfx/common/enhanced_dodge_rim.gdshader")
 const DODGE_DURATION := 0.64
 const ENHANCED_DODGE_DURATION: float = 0.16
 const ENHANCED_DODGE_DISTANCE_SCALE: float = 0.5
@@ -38,12 +39,18 @@ var dodge_pitch_deg := -7.0
 var dodge_roll_deg := 5.0
 var dodge_afterimage_timer := 0.0
 var dodge_brake_ring_fired := false
+var enhanced_afterimage_stage: int = 0
+var enhanced_arrival_fx_fired: bool = false
 var visual_lean_pitch := 0.0
 var visual_lean_roll := 0.0
 var prev_visual_yaw := 0.0
 var camera_rig: Node3D
 var visual: Node3D
 var animation_driver: Node
+var _enhanced_rim_mat: ShaderMaterial = null
+var _enhanced_rim_timer: float = 0.0
+var _enhanced_rim_duration: float = 0.18
+var _enhanced_rim_meshes: Array[MeshInstance3D] = []
 
 func combat_locked() -> bool:
 	var combat := get_node_or_null("Combat")
@@ -84,6 +91,7 @@ func on_move_cancel_from_combat(direction: Vector3) -> void:
 		animation_driver.prime_locomotion_blend(locomotion_blend(local_motion), target_speed)
 
 func _physics_process(delta: float) -> void:
+	_update_enhanced_dodge_rim_sheen(delta)
 	if ui_input_blocked:
 		velocity.x = move_toward(velocity.x, 0.0, deceleration * delta)
 		velocity.z = move_toward(velocity.z, 0.0, deceleration * delta)
@@ -226,6 +234,54 @@ func locomotion_blend(local_velocity: Vector3) -> Vector2:
 	var run_weight := clampf((speed - walk_speed) / maxf(run_speed - walk_speed, 0.01), 0.0, 1.0)
 	return motion.normalized() * (2.0 * (walk_weight + run_weight))
 
+func trigger_enhanced_dodge_rim_sheen(duration: float = 0.18) -> void:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(visual):
+		return
+	if _enhanced_rim_mat == null:
+		_enhanced_rim_mat = ShaderMaterial.new()
+		_enhanced_rim_mat.shader = ENHANCED_DODGE_RIM_SHADER
+		_enhanced_rim_mat.set_shader_parameter("rim_color", Color(0.94, 0.98, 1.0))
+		_enhanced_rim_mat.set_shader_parameter("jade_tint", Color(0.74, 0.90, 0.99))
+		_enhanced_rim_mat.set_shader_parameter("rim_power", 2.75)
+		_enhanced_rim_mat.set_shader_parameter("rim_hdr", 2.15)
+		_enhanced_rim_mat.set_shader_parameter("opacity_scale", 0.92)
+	_enhanced_rim_mat.set_shader_parameter("progress", 0.0)
+	_enhanced_rim_duration = maxf(duration, 0.06)
+	_enhanced_rim_timer = _enhanced_rim_duration
+	_enhanced_rim_meshes.clear()
+	var nodes: Array[Node] = visual.find_children("*", "MeshInstance3D", true, false)
+	for n: Node in nodes:
+		var mi: MeshInstance3D = n as MeshInstance3D
+		if mi == null or mi.mesh is ImmediateMesh:
+			continue
+		mi.material_overlay = _enhanced_rim_mat
+		_enhanced_rim_meshes.append(mi)
+
+func _update_enhanced_dodge_rim_sheen(delta: float) -> void:
+	if _enhanced_rim_timer <= 0.0:
+		return
+	_enhanced_rim_timer = maxf(0.0, _enhanced_rim_timer - delta)
+	var u: float = 1.0 - clampf(_enhanced_rim_timer / maxf(_enhanced_rim_duration, 0.01), 0.0, 1.0)
+	if _enhanced_rim_mat != null:
+		_enhanced_rim_mat.set_shader_parameter("progress", u)
+	if _enhanced_rim_timer <= 0.0:
+		for mi: MeshInstance3D in _enhanced_rim_meshes:
+			if is_instance_valid(mi) and mi.material_overlay == _enhanced_rim_mat:
+				mi.material_overlay = null
+		_enhanced_rim_meshes.clear()
+
+func _fire_enhanced_dodge_arrival_fx() -> void:
+	if enhanced_arrival_fx_fired:
+		return
+	enhanced_arrival_fx_fired = true
+	if DisplayServer.get_name() == "headless":
+		return
+	var parent: Node = get_parent()
+	if parent != null:
+		VFX.spawn_enhanced_dodge_arrival_burst(parent, global_position)
+	# 落点凝形：0.18s 精致冷白菲涅尔边缘轮廓流光（Rim Sheen）替代粗糙整身泛白
+	trigger_enhanced_dodge_rim_sheen(0.18)
+
 func resolve_enhanced_dodge_direction(current_direction: Vector3 = Vector3.ZERO) -> Vector3:
 	# 方向优先级：当前按住的 WASD -> 0.25s 记忆缓冲方向 -> 角色当前面朝方向
 	var flat_cur: Vector3 = Vector3(current_direction.x, 0.0, current_direction.z)
@@ -290,6 +346,8 @@ func start_dodge(direction: Vector3, skip_combat_cancel: bool = false, enhanced:
 	dodge_elapsed = 0.0
 	dodge_afterimage_timer = 0.015
 	dodge_brake_ring_fired = false
+	enhanced_afterimage_stage = 0
+	enhanced_arrival_fx_fired = false
 	dodging = true
 	animation_driver.play_dodge(dodge_style)
 	CombatSFX.play(self, &"dodge_qinggong", 1.24 if enhanced else 1.0, -2.5 if enhanced else -3.5, 0.03)
@@ -297,7 +355,8 @@ func start_dodge(direction: Vector3, skip_combat_cancel: bool = false, enhanced:
 		var parent: Node = get_parent()
 		if parent != null:
 			if enhanced:
-				# 强化闪避专属：纯白 / 冷白 HDR 拖尾光带，从分身起手位置拉向本体落点后迅速消散
+				# 强化闪避三段式招牌特效：阶段 1（原地脱壳波纹 + 水墨银屑）+ 阶段 2（双层流光丝带 + 破空闪线）
+				VFX.spawn_enhanced_dodge_origin_burst(parent, global_position, dodge_direction)
 				VFX.spawn_enhanced_dodge_trail(parent, self, global_position, dodge_direction, current_dodge_duration)
 			else:
 				# 普通闪避：起步瞬间墨雾扩散环（水墨浓暗边 + 淡灰烟芯，呼应水墨残影）
@@ -312,10 +371,14 @@ func start_dodge(direction: Vector3, skip_combat_cancel: bool = false, enhanced:
 					"ink_edge_strength": 0.92,
 					"opacity_scale": 0.82,
 				})
-		if is_instance_valid(camera_rig) and camera_rig.has_method("impulse_fov"):
+		if is_instance_valid(camera_rig):
 			if enhanced:
-				camera_rig.impulse_fov(4.2, 0.04, 0.16)
-			else:
+				# 强化闪避瞬时微 FOV 拉伸（+3.2°，0.16s 平滑回弹，与现有震屏互不冲突）
+				if camera_rig.has_method("impulse_dodge_fov"):
+					camera_rig.impulse_dodge_fov(3.2, ENHANCED_DODGE_DURATION)
+				elif camera_rig.has_method("impulse_fov"):
+					camera_rig.impulse_fov(3.2, 0.038, 0.122)
+			elif camera_rig.has_method("impulse_fov"):
 				camera_rig.impulse_fov(2.6, 0.08, 0.24)
 
 func dodge_progress(phase: float) -> float:
@@ -366,27 +429,42 @@ func update_dodge(delta: float, direction: Vector3) -> void:
 	var target_pitch: float = deg_to_rad(dodge_pitch_deg) * glide_env
 	var target_roll: float = deg_to_rad(dodge_roll_deg) * glide_env
 	update_body_lean(target_pitch, target_roll, delta, 24.0 if is_enhanced_dodge else 18.0)
-	# 普通闪避走水墨残影，强化闪避改由纯白 HDR 拖尾光带呈现以拉开视觉辨识度
-	if DisplayServer.get_name() != "headless" and not is_enhanced_dodge:
-		if phase < 0.58:
-			dodge_afterimage_timer -= delta
-			if dodge_afterimage_timer <= 0.0:
-				dodge_afterimage_timer = DODGE_AFTERIMAGE_INTERVAL
-				CombatVFX.spawn_ink_afterimage(visual, get_parent(), 0.44, -dodge_direction, 0.92)
-		elif not dodge_brake_ring_fired and phase >= 0.58:
-			dodge_brake_ring_fired = true
-			if get_parent() != null:
-				VFX.spawn_shockwave_ring(get_parent(), global_position + Vector3.UP * 0.08, Vector3.UP, 1.25, 0.24, {
-					"core_color": Color(0.74, 0.77, 0.80),
-					"edge_color": Color(0.16, 0.19, 0.24),
-					"ink_edge_color": Color(0.03, 0.035, 0.045),
-					"ring_thickness": 0.10,
-					"radial_streaks": 14.0,
-					"core_hdr": 1.05,
-					"edge_hdr": 0.58,
-					"ink_edge_strength": 0.90,
-					"opacity_scale": 0.76,
-				})
+	# 强化闪避阶段 2 路径定格残像（2~3 帧冷白描边玄墨残影）+ 阶段 3 落点凝形（0.14s~0.16s）
+	if DisplayServer.get_name() != "headless":
+		if is_enhanced_dodge:
+			var parent_node: Node = get_parent()
+			if parent_node != null:
+				if enhanced_afterimage_stage == 0 and phase >= 0.22:
+					enhanced_afterimage_stage = 1
+					VFX.spawn_enhanced_dodge_afterimage(visual, parent_node, -dodge_direction, 0.16)
+				elif enhanced_afterimage_stage == 1 and phase >= 0.50:
+					enhanced_afterimage_stage = 2
+					VFX.spawn_enhanced_dodge_afterimage(visual, parent_node, -dodge_direction, 0.17)
+				elif enhanced_afterimage_stage == 2 and phase >= 0.78:
+					enhanced_afterimage_stage = 3
+					VFX.spawn_enhanced_dodge_afterimage(visual, parent_node, -dodge_direction, 0.18)
+			if not enhanced_arrival_fx_fired and phase >= 0.875:
+				_fire_enhanced_dodge_arrival_fx()
+		else:
+			if phase < 0.58:
+				dodge_afterimage_timer -= delta
+				if dodge_afterimage_timer <= 0.0:
+					dodge_afterimage_timer = DODGE_AFTERIMAGE_INTERVAL
+					CombatVFX.spawn_ink_afterimage(visual, get_parent(), 0.44, -dodge_direction, 0.92)
+			elif not dodge_brake_ring_fired and phase >= 0.58:
+				dodge_brake_ring_fired = true
+				if get_parent() != null:
+					VFX.spawn_shockwave_ring(get_parent(), global_position + Vector3.UP * 0.08, Vector3.UP, 1.25, 0.24, {
+						"core_color": Color(0.74, 0.77, 0.80),
+						"edge_color": Color(0.16, 0.19, 0.24),
+						"ink_edge_color": Color(0.03, 0.035, 0.045),
+						"ring_thickness": 0.10,
+						"radial_streaks": 14.0,
+						"core_hdr": 1.05,
+						"edge_hdr": 0.58,
+						"ink_edge_strength": 0.90,
+						"opacity_scale": 0.76,
+					})
 	# Keep the glide aligned with travel, then turn smoothly back to camera facing during the brake slide.
 	var facing: float = dodge_facing_before_roll if Input.is_key_pressed(KEY_ALT) else camera_rig.rotation.y
 	dodge_return_yaw += angle_difference(dodge_return_yaw, facing)
@@ -397,6 +475,8 @@ func update_dodge(delta: float, direction: Vector3) -> void:
 	animation_driver.update_motion(locomotion_speed, delta)
 	if dodge_elapsed >= dur:
 		var was_enhanced: bool = is_enhanced_dodge
+		if was_enhanced and not enhanced_arrival_fx_fired:
+			_fire_enhanced_dodge_arrival_fx()
 		dodging = false
 		is_enhanced_dodge = false
 		current_dodge_duration = DODGE_DURATION
@@ -410,6 +490,8 @@ func update_dodge(delta: float, direction: Vector3) -> void:
 func cancel_dodge_for_action() -> void:
 	if not dodging:
 		return
+	if is_enhanced_dodge and not enhanced_arrival_fx_fired:
+		_fire_enhanced_dodge_arrival_fx()
 	dodging = false
 	is_enhanced_dodge = false
 	current_dodge_duration = DODGE_DURATION

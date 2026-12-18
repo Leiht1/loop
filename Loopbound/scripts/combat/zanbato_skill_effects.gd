@@ -23,13 +23,21 @@ var element_type: StringName = &"none"
 var wind_blade_mesh: ArrayMesh
 
 # 实时世界空间厚重刀锋拖尾丝带（新底座 slash_ribbon + 柔和弧形样条重建）
-var ribbon := ImmediateMesh.new()
+var ribbon: ImmediateMesh = ImmediateMesh.new()
 var ribbon_visual: MeshInstance3D
 var ribbon_mat: ShaderMaterial
+var flame_outer_ribbon: ImmediateMesh = ImmediateMesh.new()
+var flame_outer_visual: MeshInstance3D
+var flame_outer_mat: ShaderMaterial
+var flame_outer_samples: Array = []
+var flame_outer_dissolve: float = 0.0
+var _trail_deflect_gold: bool = false
 var trail_active := false
 var trail_life := 0.28
 var trail_dissolve := 0.0
 var trail_samples: Array = []
+var _prev_outer_tip: Vector3 = Vector3.ZERO
+var _has_prev_outer: bool = false
 var _elem_trail_emit_timer: float = 0.0
 
 # 活跃的破风弯刃 / 瞬态节点
@@ -61,9 +69,36 @@ func _ready() -> void:
 	ribbon_visual.mesh = ribbon
 	ribbon_visual.material_override = ribbon_mat
 	ribbon_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ribbon_visual.add_to_group("persistent_weapon_trail")
 	add_child(ribbon_visual)
 	ribbon_visual.top_level = true
 	ribbon_visual.global_transform = Transform3D.IDENTITY
+
+	flame_outer_mat = VFX.create_slash_ribbon_material({
+		"weapon_style": &"zanbato",
+		"element_type": &"fire",
+		"fire_layer": 2,
+		"streak_density": 10.0,
+		"streak_stretch": 1.32,
+		"flow_speed": 6.2,
+		"tail_fray": 1.52,
+		"razor_position": 0.62,
+		"razor_width": 0.072,
+		"core_hdr": 2.30,
+		"edge_hdr": 1.44,
+		"ink_edge_strength": 0.90,
+		"opacity_scale": 0.93,
+		"render_priority": 1,
+	})
+	flame_outer_visual = MeshInstance3D.new()
+	flame_outer_visual.mesh = flame_outer_ribbon
+	flame_outer_visual.material_override = flame_outer_mat
+	flame_outer_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flame_outer_visual.add_to_group("persistent_weapon_trail")
+	flame_outer_visual.visible = false
+	add_child(flame_outer_visual)
+	flame_outer_visual.top_level = true
+	flame_outer_visual.global_transform = Transform3D.IDENTITY
 
 func _exit_tree() -> void:
 	if has_meta("_transferring_to_clone") and bool(get_meta("_transferring_to_clone")):
@@ -142,9 +177,15 @@ func _track_transient(node: Node, lifetime: float) -> void:
 func clear_active_vfx() -> void:
 	trail_active = false
 	trail_dissolve = 0.0
+	flame_outer_dissolve = 0.0
 	trail_samples.clear()
+	flame_outer_samples.clear()
 	if ribbon.get_surface_count() > 0:
 		ribbon.clear_surfaces()
+	if flame_outer_ribbon.get_surface_count() > 0:
+		flame_outer_ribbon.clear_surfaces()
+	if is_instance_valid(flame_outer_visual):
+		flame_outer_visual.visible = false
 	for entry in active_blades:
 		if is_instance_valid(entry.node):
 			entry.node.queue_free()
@@ -158,15 +199,34 @@ func set_blade_trail(enabled: bool, life := 0.28, core_hdr := 3.9, edge_col: Col
 		deflect_gold := false) -> void:
 	trail_active = enabled
 	trail_life = life
+	_trail_deflect_gold = deflect_gold
 	if enabled and ribbon_mat != null:
 		trail_dissolve = 0.0
-		var pal := VFX.get_deflect_gold_palette() if deflect_gold else VFX.get_weapon_palette(&"zanbato", element_type)
+		flame_outer_dissolve = 0.0
+		var is_fire_dual: bool = (element_type == &"fire" and not deflect_gold)
+		var pal: Dictionary = VFX.get_deflect_gold_palette() if deflect_gold else VFX.get_weapon_palette(&"zanbato", element_type)
 		ribbon_mat.set_shader_parameter("core_color", pal["core_color"])
 		ribbon_mat.set_shader_parameter("edge_color", edge_col if edge_col.r >= 0.0 else pal["edge_color"])
+		ribbon_mat.set_shader_parameter("mid_color", pal.get("mid_color", pal["edge_color"]))
 		ribbon_mat.set_shader_parameter("ink_edge_color", pal["ink_edge_color"])
+		ribbon_mat.set_shader_parameter("effect_mode", int(pal.get("effect_mode", 0)))
+		ribbon_mat.set_shader_parameter("fire_layer", 1 if is_fire_dual else 0)
 		ribbon_mat.set_shader_parameter("core_hdr", core_hdr)
 		ribbon_mat.set_shader_parameter("edge_hdr", 2.5 if deflect_gold else 1.52)
+		ribbon_mat.set_shader_parameter("opacity_scale", 0.96)
 		ribbon_mat.set_shader_parameter("dissolve_progress", 0.0)
+		if is_instance_valid(ribbon_visual):
+			ribbon_visual.visible = true
+			VFX.register_ambient_combat_vfx(ribbon_visual, [ribbon_mat], false, weapon)
+		if is_instance_valid(flame_outer_visual):
+			flame_outer_visual.visible = is_fire_dual
+			if is_fire_dual and flame_outer_mat != null:
+				VFX.register_ambient_combat_vfx(flame_outer_visual, [flame_outer_mat], false, weapon)
+		if flame_outer_mat != null:
+			flame_outer_mat.set_shader_parameter("opacity_scale", 0.93)
+			flame_outer_mat.set_shader_parameter("dissolve_progress", 0.0)
+	elif not enabled:
+		_has_prev_outer = false
 
 func _process(delta: float) -> void:
 	if DisplayServer.get_name() == "headless":
@@ -179,16 +239,37 @@ func _update_blade_ribbon(delta: float) -> void:
 		s[2] -= delta
 	while not trail_samples.is_empty() and trail_samples[0][2] <= 0.0:
 		trail_samples.pop_front()
+	for fs in flame_outer_samples:
+		fs[2] -= delta
+	while not flame_outer_samples.is_empty() and flame_outer_samples[0][2] <= 0.0:
+		flame_outer_samples.pop_front()
 
 	if trail_active and is_instance_valid(weapon):
 		trail_dissolve = 0.0
-		var blade := weapon.get_global_transform_interpolated()
+		flame_outer_dissolve = 0.0
+		var blade: Transform3D = weapon.get_global_transform_interpolated()
 		# 斩马刀超厚重宽幅采样：内沿逼近握柄、外沿强势延展
-		var inner := blade * Vector3(0.0, -0.05, 0.0)
-		var tip_y := maxf(1.85, float(weapon.blade_length) + 0.50)
-		var outer := blade * Vector3(0.0, tip_y, 0.0)
+		var inner: Vector3 = blade * Vector3(0.0, -0.05, 0.0)
+		var tip_y: float = maxf(1.85, float(weapon.blade_length) + 0.50)
+		var outer: Vector3 = blade * Vector3(0.0, tip_y, 0.0)
 		trail_samples.append([inner, outer, trail_life, trail_life])
-		if element_type == &"fire" or element_type == &"lightning":
+		var is_fire_dual: bool = (element_type == &"fire" and not _trail_deflect_gold)
+		if is_fire_dual:
+			var outer_life: float = trail_life + 0.11
+			flame_outer_samples.append([inner, outer, outer_life, outer_life])
+		var tip_step_dist: float = outer.distance_to(_prev_outer_tip) if _has_prev_outer else 0.0
+		var prev_snap: Vector3 = _prev_outer_tip
+		_prev_outer_tip = outer
+		_has_prev_outer = true
+		if is_fire_dual:
+			_elem_trail_emit_timer -= delta
+			if _elem_trail_emit_timer <= 0.0:
+				_elem_trail_emit_timer = 0.078
+				var host: Node = _get_world_host()
+				if host != null:
+					var tangent: Vector3 = (outer - prev_snap).normalized() if tip_step_dist > 0.02 else (outer - inner).normalized()
+					VFX.spawn_fire_slash_sparks(host, outer, tangent, 8, 0.95, false)
+		elif element_type == &"lightning" and not _trail_deflect_gold:
 			_elem_trail_emit_timer -= delta
 			if _elem_trail_emit_timer <= 0.0:
 				_elem_trail_emit_timer = 0.075
@@ -196,16 +277,31 @@ func _update_blade_ribbon(delta: float) -> void:
 				if host != null:
 					VFX.spawn_element_accent_particles(host, outer, (outer - inner).normalized(), element_type, 0.95, false)
 	else:
+		_has_prev_outer = false
 		_elem_trail_emit_timer = 0.0
 		if not trail_samples.is_empty():
 			# 溶解速率偏慢（0.62x）体现重刀千钧沉重拖曳感
 			trail_dissolve = clampf(trail_dissolve + (delta * 0.62) / maxf(trail_life, 0.08), 0.0, 1.0)
 		else:
 			trail_dissolve = 0.0
+		if not flame_outer_samples.is_empty():
+			flame_outer_dissolve = clampf(flame_outer_dissolve + (delta * 0.62) / maxf(trail_life + 0.11, 0.14), 0.0, 1.0)
+		else:
+			flame_outer_dissolve = 0.0
 
 	if ribbon_mat != null:
 		ribbon_mat.set_shader_parameter("dissolve_progress", trail_dissolve)
 	VFX.rebuild_smooth_arc_ribbon(ribbon, trail_samples, 8, 3, 0.08)
+
+	if is_instance_valid(flame_outer_visual):
+		var show_outer: bool = not flame_outer_samples.is_empty()
+		flame_outer_visual.visible = show_outer
+		if flame_outer_mat != null:
+			flame_outer_mat.set_shader_parameter("dissolve_progress", flame_outer_dissolve)
+		if show_outer:
+			VFX.rebuild_widened_fire_ribbon(flame_outer_ribbon, flame_outer_samples, 1.80, 8, 3, 0.08)
+		elif flame_outer_ribbon.get_surface_count() > 0:
+			flame_outer_ribbon.clear_surfaces()
 
 func _update_active_blades(delta: float) -> void:
 	for i in range(active_blades.size() - 1, -1, -1):
@@ -539,7 +635,8 @@ func spawn_charge_crescent_arc(origin: Vector3, forward: Vector3) -> void:
 	VFX.spawn_rock_debris(host, origin + Vector3.UP * 0.16 + fwd * 1.35, fwd, 14, 1.0)
 	_spawn_steel_sparks(host, slash_origin + fwd * 0.65, (fwd * 0.82 + Vector3.UP * 0.35).normalized(), 26, 0.36, 4.5, 11.5)
 	_spawn_flash_light(host, slash_origin + fwd * 0.5, SILVER_CORE, 3.4, 5.6, 0.18)
-	VFX.spawn_element_accent_particles(host, slash_origin + fwd * 0.8, fwd, element_type, 1.4)
+	if element_type != &"fire":
+		VFX.spawn_element_accent_particles(host, slash_origin + fwd * 0.8, fwd, element_type, 1.4)
 
 # ==============================================================================
 # E 裂地重砸：厚重竖直劈地弧光 + 三层扩散 shockwave_ring + 裂纹贴花 + 碎石扬尘 + 重星芒
@@ -659,7 +756,13 @@ func spawn_earth_slam_vfx(origin: Vector3, forward: Vector3) -> void:
 	VFX.spawn_ground_dust_burst(host, slam_pt + Vector3.UP * 0.18, fwd, 28, 1.15, 4.8, 1.65, true)
 	VFX.spawn_rock_debris(host, slam_pt + Vector3.UP * 0.14, Vector3.UP, 28, 1.35, 78.0)
 	_spawn_steel_sparks(host, slam_pt + Vector3.UP * 0.12, (Vector3.UP * 0.85 + fwd * 0.35).normalized(), 32, 0.42, 4.6, 12.2)
-	VFX.spawn_element_accent_particles(host, slam_pt + Vector3.UP * 0.25, Vector3.UP, element_type, 1.7)
+	if element_type == &"fire":
+		VFX.spawn_fire_burst(host, slam_pt + Vector3.UP * 0.14, 1.28, {
+			"ring_radius": 1.15,
+			"lifetime": 0.54,
+		})
+	else:
+		VFX.spawn_element_accent_particles(host, slam_pt + Vector3.UP * 0.25, Vector3.UP, element_type, 1.7)
 
 # ==============================================================================
 # R 断浪横扫：330°~360° 超厚重双层环形气浪刀带 + 强空气扭曲波纹 + 全周向气尘外推
@@ -701,6 +804,7 @@ func spawn_whirl_cleave_vfx(origin: Vector3, forward: Vector3) -> void:
 			"edge_hdr": 1.75 if layer == 0 else 1.45,
 			"ink_edge_strength": 0.86,
 			"dual_layer": layer == 0,
+			"skip_fire_preset": layer != 0,
 		})
 
 	# 2. 4 道外溢飞白破风弯刃
@@ -770,7 +874,8 @@ func spawn_whirl_cleave_vfx(origin: Vector3, forward: Vector3) -> void:
 	VFX.spawn_rock_debris(host, origin + Vector3.UP * 0.14, Vector3.UP, 18, 1.05, 130.0)
 	_spawn_steel_sparks(host, center, Vector3.UP * 0.25 + fwd * 0.4, 34, 0.40, 5.2, 12.6, 180.0)
 	_spawn_flash_light(host, center, SILVER_CORE, 3.8, 6.8, 0.20)
-	VFX.spawn_element_accent_particles(host, center, fwd, element_type, 1.6)
+	if element_type != &"fire":
+		VFX.spawn_element_accent_particles(host, center, fwd, element_type, 1.6)
 
 # ==============================================================================
 # F 断空霸斩（终极技）：高空下劈光柱 + 巨型双层刀罡 + 巨型裂地冲击波 + 重型星芒爆点
@@ -967,10 +1072,20 @@ func spawn_sky_breaker_wave(origin: Vector3, forward: Vector3, is_detonation := 
 	VFX.spawn_ground_dust_burst(host, det_center + Vector3.UP * 0.20, fwd, 34, 1.95, 5.8, 1.90, true)
 	VFX.spawn_rock_debris(host, det_center + Vector3.UP * 0.16, (Vector3.UP * 0.8 + fwd * 0.4).normalized(), 34, 1.55, 84.0)
 	_spawn_steel_sparks(host, det_center + Vector3.UP * 0.35, (Vector3.UP * 0.85 + fwd * 0.35).normalized(), 40, 0.48, 5.2, 14.5, 82.0)
-	VFX.spawn_element_accent_particles(host, det_center + Vector3.UP * 0.5, fwd, element_type, 2.0)
+	if element_type == &"fire":
+		VFX.spawn_fire_burst(host, det_center + Vector3.UP * 0.16, 1.55, {
+			"ring_radius": 1.45,
+			"lifetime": 0.58,
+		})
+	else:
+		VFX.spawn_element_accent_particles(host, det_center + Vector3.UP * 0.5, fwd, element_type, 2.0)
 
 func _spawn_ground_wind_ring(host: Node, at: Vector3, size_m: float, duration: float, intensity := 0.95, finisher := 0.5) -> void:
-	var ring := MeshInstance3D.new()
+	# 白光替换制：火/雷附魔技能跳过原无属性白色地面扩散风环
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	if norm_elem == &"fire" or norm_elem == &"lightning":
+		return
+	var ring: MeshInstance3D = MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(size_m, size_m)
 	ring.mesh = plane

@@ -1,10 +1,18 @@
 shader_type spatial;
 render_mode unshaded, cull_back, blend_mix, depth_draw_always, shadows_disabled, fog_disabled;
 
-// 水墨残影着色器：焦墨浓淡剪影（墨黑为主体，杜绝变白雾）+ 极细宣纸飞白勾边 + 墨烟随风散逸
+// 水墨残影 / 强化闪避玄墨玉芒分身着色器：
+// - 默认参数兼容普通闪避浓墨剪影
+// - 启用 rim_strength / dissolve_bottom_up 后呈现半透明深玄墨内芯 + 高亮冷白/玄玉菲涅尔边缘光 + 自下而上水墨噪波溶解
 uniform vec3 ink_core_color : source_color = vec3(0.012, 0.015, 0.022);
 uniform vec3 ink_mid_color : source_color = vec3(0.055, 0.065, 0.082);
 uniform vec3 dry_brush_color : source_color = vec3(0.76, 0.80, 0.84);
+uniform vec3 rim_color : source_color = vec3(0.90, 0.97, 1.0);
+uniform float rim_strength : hint_range(0.0, 4.0) = 0.0;
+uniform float rim_power : hint_range(1.0, 6.0) = 2.6;
+uniform float rim_hdr : hint_range(0.5, 3.0) = 1.95;
+uniform float core_opacity : hint_range(0.10, 1.0) = 0.94;
+uniform float dissolve_bottom_up : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 drift_dir = vec3(0.0, 0.25, 0.0);
 uniform float progress : hint_range(0.0, 1.0) = 0.0;
 uniform float seed_offset = 0.0;
@@ -77,9 +85,11 @@ void fragment() {
 	float ink_density = clamp(ink_wash * 0.70 + brush_fibers * 0.30, 0.0, 1.0);
 	float height_grad = clamp(v_local_pos.y / 1.75, 0.0, 1.0);
 
-	// 飞白撕裂溶解：随 progress 推进从下摆与边缘碎成墨丝与墨点
-	float dissolve_field = ink_density * 0.74 + (1.0 - fresnel_soft) * 0.12 + height_grad * 0.16;
-	float cut = pow(progress, 1.12) * 1.10;
+	// 飞白撕裂溶解：普通模式全局水墨散逸；分身模式（dissolve_bottom_up > 0.5）自下而上噪波溶解
+	float default_field = ink_density * 0.74 + (1.0 - fresnel_soft) * 0.12 + height_grad * 0.16;
+	float bottom_up_field = height_grad * 0.56 + ink_density * 0.40 + fresnel_sharp * 0.08;
+	float dissolve_field = mix(default_field, bottom_up_field, dissolve_bottom_up);
+	float cut = pow(progress, 1.10) * 1.12;
 	float edge_width = mix(0.11, 0.22, progress);
 	float alpha_mask = smoothstep(cut - 0.04, cut + edge_width, dissolve_field);
 
@@ -93,8 +103,18 @@ void fragment() {
 	vec3 col = mix(ink_core_color, ink_mid_color, clamp((1.0 - ink_density) * 0.78 + fresnel_soft * 0.32 + progress * 0.20, 0.0, 1.0));
 	col = mix(col, dry_brush_color, feibai * 0.42);
 
-	float life_fade = pow(1.0 - progress, 1.12);
-	float final_alpha = clamp((0.76 + 0.22 * (1.0 - fresnel_soft)) * alpha_mask * life_fade * opacity_scale, 0.0, 0.94);
+	// 强化闪避分身/残影模式：半透明深玄墨内芯 + 高亮冷白/玄玉菲涅尔边缘光
+	float jade_rim = pow(1.0 - ndotv, rim_power);
+	float rim_active = clamp(rim_strength, 0.0, 4.0);
+	float rim_factor = clamp((jade_rim * (0.78 + 0.28 * brush_fibers) + dissolve_edge * 0.55) * rim_active, 0.0, 1.0);
+	float life_fade = pow(1.0 - progress, 1.08);
+	if (rim_active > 0.001) {
+		col = mix(col, rim_color * rim_hdr, clamp(rim_factor * 0.92, 0.0, 1.0));
+	}
+
+	float interior_alpha = mix(0.76 + 0.22 * (1.0 - fresnel_soft), core_opacity, step(0.001, rim_active));
+	float rim_alpha_boost = clamp(jade_rim * 0.52 * min(rim_active, 1.5), 0.0, 0.48);
+	float final_alpha = clamp((interior_alpha + rim_alpha_boost) * alpha_mask * life_fade * opacity_scale, 0.0, 0.94);
 	if (final_alpha < 0.015) {
 		discard;
 	}

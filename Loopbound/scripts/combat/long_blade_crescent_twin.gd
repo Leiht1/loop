@@ -361,7 +361,8 @@ func _spawn_slash1_vfx(radius: float) -> void:
 		"ink_edge_strength": 0.72,
 	})
 	CombatVFX.spawn_afterimage(body.visual, host, SILVER_BODY, SILVER_RIM, 0.22, 2.4)
-	VFX.spawn_element_accent_particles(host, gather_pt, direction, element_type, 1.1)
+	if element_type != &"fire":
+		VFX.spawn_element_accent_particles(host, gather_pt, direction, element_type, 1.1)
 
 func _spawn_slash2_x_vfx(radius: float) -> void:
 	if DisplayServer.get_name() == "headless" or body == null or body.get_parent() == null:
@@ -418,6 +419,7 @@ func _spawn_slash2_x_vfx(radius: float) -> void:
 			"ink_edge_strength": 0.84,
 			"opacity_scale": 0.78,
 			"dual_layer": true,
+			"skip_fire_preset": true,
 		})
 
 	# 3. 交汇点扩散空气冲击波环（新底座 shockwave_ring）+ 残影 + 冷白闪光
@@ -432,7 +434,8 @@ func _spawn_slash2_x_vfx(radius: float) -> void:
 	})
 	VFX.spawn_ground_dust_burst(host, body.global_position + Vector3.UP * 0.14 + direction * 0.65, direction, 16, 1.1, 3.8, 1.30, true)
 	CombatVFX.spawn_afterimage(body.visual, host, SILVER_BODY, SILVER_CORE, 0.24, 2.7)
-	VFX.spawn_element_accent_particles(host, burst_pt, direction, element_type, 1.35)
+	if element_type != &"fire":
+		VFX.spawn_element_accent_particles(host, burst_pt, direction, element_type, 1.35)
 
 	var flash := OmniLight3D.new()
 	flash.light_color = SILVER_CORE

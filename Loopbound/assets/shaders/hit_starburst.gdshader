@@ -9,10 +9,10 @@ uniform vec3 ink_edge_color : source_color = vec3(0.08, 0.11, 0.17);
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 
 uniform float progress : hint_range(0.0, 1.0) = 0.0;
-uniform float core_hdr : hint_range(1.0, 10.0) = 5.2;
-uniform float edge_hdr : hint_range(0.4, 5.0) = 1.8;
-uniform float ink_edge_strength : hint_range(0.0, 1.0) = 0.55;
-uniform float opacity_scale : hint_range(0.05, 1.5) = 0.98;
+uniform float core_hdr : hint_range(1.0, 4.5) = 2.45;
+uniform float edge_hdr : hint_range(0.4, 2.6) = 1.18;
+uniform float ink_edge_strength : hint_range(0.0, 1.0) = 0.62;
+uniform float opacity_scale : hint_range(0.05, 1.5) = 0.95;
 
 void fragment() {
 	// UV.x: 0..1 沿星芒切割线长轴（0.5 为命中交点中心）

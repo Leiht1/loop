@@ -16,8 +16,19 @@ const WINDUP := 0.75
 const ATTACK_END := 1.28
 const REACH := 2.05
 const RESONANCE_IMMUNITY_DURATION: float = 2.5
-const HP_BAR_TEX_W: int = 128
-const HP_BAR_TEX_H: int = 14
+const HP_BAR_TEX_W: int = 512
+const HP_BAR_TEX_H: int = 56
+const HP_TRAIL_HOLD_SEC: float = 0.25
+const HP_TRAIL_DECAY_SPEED: float = 1.65
+const UIStyle: GDScript = preload("res://assets/ui/theme/loopbound_ui_style.gd")
+const VFXFactoryScript: GDScript = preload("res://scripts/vfx/vfx_factory.gd")
+const MAIN_FONT_PATH: String = "res://assets/fonts/SourceHanSerifCN-SemiBold.otf"
+const CALLIGRAPHY_FONT_PATH: String = "res://assets/fonts/MaShanZheng-Regular.ttf"
+const MARK_FIRE_CHAR_COLOR: Color = Color(1.0, 0.93, 0.74, 1.0)
+const MARK_LIGHTNING_CHAR_COLOR: Color = Color(0.929, 0.976, 1.0, 1.0)
+const MARK_MERGE_SPLIT_OFFSET: float = 0.32
+const MARK_MERGE_IMPACT_TIME: float = 0.08
+const MARK_IMMUNITY_REVEAL_DELAY: float = 0.30
 
 @export var max_health: float = 3000.0
 @export var awareness := 10.0
@@ -35,8 +46,12 @@ var flash_duration := 0.14
 var hitstop_timer := 0.0
 var hit_shake_timer := 0.0
 var hit_shake_phase := 0.0
+var _elec_stun_shake_timer: float = 0.0
+var _elec_stun_shake_phase: float = 0.0
 var knockback_velocity := Vector3.ZERO
 var rig_base_pos := Vector3.ZERO
+var _rig_base_rot_x: float = 0.0
+var _recoil_tilt_tween: Tween = null
 var flash_material := ShaderMaterial.new()
 var meshes: Array[Node] = []
 
@@ -45,12 +60,33 @@ var active_element_mark: StringName = &""
 var mark_source_cast_id: int = 0
 var resonance_immunity_timer: float = 0.0
 var _mark_pulse_time: float = 0.0
+var _hp_trail_ratio: float = 1.0
+var _hp_trail_hold_timer: float = 0.0
+var _hp_last_drawn_ratio: float = -1.0
+var _hp_last_drawn_trail: float = -1.0
+
 var _hp_bar_sprite: Sprite3D = null
 var _hp_bar_image: Image = null
 var _hp_bar_texture: ImageTexture = null
+var _hp_name_label: Label3D = null
 var _hp_text_label: Label3D = null
-var _element_mark_label: Label3D = null
+var _mark_anchor: Node3D = null
+var _mark_seal_sprite: Sprite3D = null
+var _mark_char_label: Label3D = null
+var _immunity_cd_label: Label3D = null
 var _mark_pop_tween: Tween = null
+var _resonance_merge_active: bool = false
+var _resonance_merge_root: Node3D = null
+var _resonance_merge_tween: Tween = null
+
+static var _hp_frame_img_cache: Image = null
+static var _seal_tex_fire: Texture2D = null
+static var _seal_tex_lightning: Texture2D = null
+static var _seal_tex_immune: Texture2D = null
+static var _main_font_cache: Font = null
+static var _calligraphy_font_cache: Font = null
+static var _merge_spark_procs: Array[ParticleProcessMaterial] = []
+static var _merge_spark_meshes: Array[BoxMesh] = []
 
 @onready var rig: Node3D = $Rig
 @onready var clips: AnimationPlayer = rig.find_child("AnimationPlayer", true, false)
@@ -60,6 +96,7 @@ func _ready() -> void:
 	add_to_group("enemies")
 	health = max_health
 	rig_base_pos = rig.position
+	_rig_base_rot_x = rig.rotation.x
 	flash_material.shader = preload("res://assets/vfx/common/hit_flash.gdshader")
 	flash_material.set_shader_parameter("flash_color", Color(1.0, 0.85, 0.65))
 	flash_material.set_shader_parameter("strength", 0.0)
@@ -80,21 +117,28 @@ func _ready() -> void:
 func _build_overhead_status_ui() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	# 1. 头顶血量数字（y = 2.02，紧贴血条下方）
+	_ensure_overhead_art_assets()
+
+	var main_font: Font = _get_overhead_font(MAIN_FONT_PATH, false)
+	var seal_font: Font = _get_overhead_font(CALLIGRAPHY_FONT_PATH, true)
+
+	# 1. 头顶血量数字（y = 2.04，紧贴水墨血条下方）
 	_hp_text_label = Label3D.new()
 	_hp_text_label.name = "OverheadHPText"
 	_hp_text_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_hp_text_label.shaded = false
-	_hp_text_label.pixel_size = 0.0042
-	_hp_text_label.font_size = 26
-	_hp_text_label.outline_size = 7
-	_hp_text_label.modulate = Color(0.96, 0.94, 0.86, 0.96)
-	_hp_text_label.outline_modulate = Color(0.06, 0.08, 0.10, 0.92)
-	_hp_text_label.position = Vector3(0.0, 2.02, 0.0)
+	_hp_text_label.pixel_size = 0.0034
+	if main_font != null:
+		_hp_text_label.font = main_font
+	_hp_text_label.font_size = 22
+	_hp_text_label.outline_size = 6
+	_hp_text_label.modulate = Color(0.9255, 0.9059, 0.8627, 0.92)
+	_hp_text_label.outline_modulate = Color(0.0392, 0.0471, 0.0627, 0.94)
+	_hp_text_label.position = Vector3(0.0, 2.04, 0.0)
 	_hp_text_label.render_priority = 10
 	add_child(_hp_text_label)
 
-	# 2. 头顶 3D 血条（y = 2.18，高对比暖橙红血条，与上方元素印记错开高度）
+	# 2. 成品古铜端饰暗朱砂水墨血条 + 0.25s 暖白延迟残影（y = 2.18）
 	_hp_bar_image = Image.create(HP_BAR_TEX_W, HP_BAR_TEX_H, false, Image.FORMAT_RGBA8)
 	_hp_bar_texture = ImageTexture.create_from_image(_hp_bar_image)
 	_hp_bar_sprite = Sprite3D.new()
@@ -102,105 +146,527 @@ func _build_overhead_status_ui() -> void:
 	_hp_bar_sprite.texture = _hp_bar_texture
 	_hp_bar_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_hp_bar_sprite.shaded = false
-	_hp_bar_sprite.pixel_size = 0.0085
+	_hp_bar_sprite.pixel_size = 0.0025
 	_hp_bar_sprite.position = Vector3(0.0, 2.18, 0.0)
 	_hp_bar_sprite.render_priority = 11
 	add_child(_hp_bar_sprite)
 
-	# 3. 血条正上方 3D 头顶元素印记 / 共鸣免疫提示（y = 2.58，与血条保持充足垂直间距不遮挡）
-	_element_mark_label = Label3D.new()
-	_element_mark_label.name = "OverheadElementMark"
-	_element_mark_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_element_mark_label.shaded = false
-	_element_mark_label.pixel_size = 0.0054
-	_element_mark_label.font_size = 74
-	_element_mark_label.outline_size = 14
-	_element_mark_label.position = Vector3(0.0, 2.58, 0.0)
-	_element_mark_label.render_priority = 14
-	_element_mark_label.visible = false
-	add_child(_element_mark_label)
+	# 3. 敌人名称（y = 2.31，象牙白字，思源宋体）
+	_hp_name_label = Label3D.new()
+	_hp_name_label.name = "OverheadEnemyName"
+	_hp_name_label.text = "荒墟守卫"
+	_hp_name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_hp_name_label.shaded = false
+	_hp_name_label.pixel_size = 0.0038
+	if main_font != null:
+		_hp_name_label.font = main_font
+	_hp_name_label.font_size = 30
+	_hp_name_label.outline_size = 8
+	_hp_name_label.modulate = Color(0.9255, 0.9059, 0.8627, 0.96)
+	_hp_name_label.outline_modulate = Color(0.0392, 0.0471, 0.0627, 0.94)
+	_hp_name_label.position = Vector3(0.0, 2.31, 0.0)
+	_hp_name_label.render_priority = 12
+	add_child(_hp_name_label)
 
-func _refresh_overhead_hp_bar() -> void:
+	# 4. 血条正上方错层成品石刻印章风印记（y = 2.68，外环石刻底 + 马善政毛笔楷书 3D Label3D「火/雷/免」）
+	_mark_anchor = Node3D.new()
+	_mark_anchor.name = "OverheadElementMarkAnchor"
+	_mark_anchor.position = Vector3(0.0, 2.68, 0.0)
+	_mark_anchor.visible = false
+	add_child(_mark_anchor)
+
+	_mark_seal_sprite = Sprite3D.new()
+	_mark_seal_sprite.name = "OverheadMarkSeal"
+	_mark_seal_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_mark_seal_sprite.shaded = false
+	_mark_seal_sprite.pixel_size = 0.0024
+	_mark_seal_sprite.render_priority = 14
+	_mark_anchor.add_child(_mark_seal_sprite)
+
+	_mark_char_label = Label3D.new()
+	_mark_char_label.name = "OverheadMarkChar"
+	_mark_char_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_mark_char_label.shaded = false
+	_mark_char_label.no_depth_test = true
+	_mark_char_label.pixel_size = 0.0030
+	if seal_font != null:
+		_mark_char_label.font = seal_font
+	_mark_char_label.font_size = 76
+	_mark_char_label.outline_size = 16
+	_mark_char_label.outline_modulate = Color(0.032, 0.038, 0.050, 0.98)
+	_mark_char_label.position = Vector3(0.0, 0.01, 0.0)
+	_mark_char_label.render_priority = 15
+	_mark_anchor.add_child(_mark_char_label)
+
+	_immunity_cd_label = Label3D.new()
+	_immunity_cd_label.name = "OverheadImmunityCD"
+	_immunity_cd_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_immunity_cd_label.shaded = false
+	_immunity_cd_label.no_depth_test = true
+	_immunity_cd_label.pixel_size = 0.0030
+	if main_font != null:
+		_immunity_cd_label.font = main_font
+	_immunity_cd_label.font_size = 34
+	_immunity_cd_label.outline_size = 8
+	_immunity_cd_label.position = Vector3(0.0, -0.14, 0.0)
+	_immunity_cd_label.modulate = Color(0.88, 0.90, 0.92, 0.96)
+	_immunity_cd_label.outline_modulate = Color(0.04, 0.05, 0.06, 0.96)
+	_immunity_cd_label.render_priority = 16
+	_immunity_cd_label.visible = false
+	_mark_anchor.add_child(_immunity_cd_label)
+
+static func _get_overhead_font(font_path: String, is_calligraphy: bool) -> Font:
+	if is_calligraphy and _calligraphy_font_cache != null:
+		return _calligraphy_font_cache
+	if not is_calligraphy and _main_font_cache != null:
+		return _main_font_cache
+	var resolved: Font = null
+	if ResourceLoader.exists(font_path):
+		var loaded: Resource = load(font_path)
+		if loaded is Font:
+			resolved = loaded as Font
+	if resolved == null:
+		var abs_path: String = ProjectSettings.globalize_path(font_path)
+		if FileAccess.file_exists(abs_path):
+			var ff: FontFile = FontFile.new()
+			if ff.load_dynamic_font(abs_path) == OK:
+				ff.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
+				resolved = ff
+	if resolved == null:
+		resolved = UIStyle.get_wuxia_font()
+	if is_calligraphy:
+		_calligraphy_font_cache = resolved
+	else:
+		_main_font_cache = resolved
+	return resolved
+
+static func _build_seal_medallion_texture(source_tex: Texture2D, center_tint: Color, strip_purple: bool = false) -> Texture2D:
+	if source_tex == null:
+		return null
+	var src_img: Image = source_tex.get_image()
+	if src_img == null or src_img.is_empty():
+		return source_tex
+	var img: Image = src_img.duplicate() as Image
+	if img.get_format() != Image.FORMAT_RGBA8:
+		img.convert(Image.FORMAT_RGBA8)
+	var w: int = img.get_width()
+	var h: int = img.get_height()
+	var cx: float = float(w - 1) * 0.5
+	var cy: float = float(h - 1) * 0.5
+	var inv_r: float = 1.0 / maxf(minf(cx, cy), 1.0)
+	for y: int in range(h):
+		for x: int in range(w):
+			var px: Color = img.get_pixel(x, y)
+			if px.a < 0.02:
+				continue
+			if strip_purple and px.r > px.g * 1.05 and px.b > px.g * 1.05:
+				# 彻底清除雷印贴图中任何紫色/品红色相，映射至纯自然电蓝/纯白
+				var lum: float = clampf(px.r * 0.30 + px.g * 0.40 + px.b * 0.30, 0.0, 1.0)
+				var sky_blue: Color = Color(0.118, 0.533, 1.0, px.a).lerp(Color(0.929, 0.976, 1.0, px.a), smoothstep(0.45, 0.95, lum))
+				px = Color(sky_blue.r, sky_blue.g, sky_blue.b, px.a)
+			var dx: float = (float(x) - cx) * inv_r
+			var dy: float = (float(y) - cy) * inv_r
+			var dist: float = sqrt(dx * dx + dy * dy)
+			# 保留外圈石刻环、火/雷光效与右上锁扣，柔和压暗中心区以承托马善政书法 3D Label3D 字符（无重影）
+			var center_mask: float = 1.0 - smoothstep(0.42, 0.64, dist)
+			if center_mask > 0.001:
+				var darkened: Color = px.lerp(Color(center_tint.r, center_tint.g, center_tint.b, px.a), center_mask * 0.90)
+				img.set_pixel(x, y, darkened)
+			elif strip_purple:
+				img.set_pixel(x, y, px)
+	return ImageTexture.create_from_image(img)
+
+static func _ensure_overhead_art_assets() -> void:
+	if _seal_tex_fire == null:
+		_seal_tex_fire = _build_seal_medallion_texture(UIStyle.get_ui_texture("seal_fire.png"), Color(0.18, 0.08, 0.04, 1.0), false)
+	if _seal_tex_lightning == null:
+		_seal_tex_lightning = _build_seal_medallion_texture(UIStyle.get_ui_texture("seal_lightning.png"), Color(0.04, 0.10, 0.18, 1.0), true)
+	if _seal_tex_immune == null:
+		_seal_tex_immune = _build_seal_medallion_texture(UIStyle.get_ui_texture("seal_immune.png"), Color(0.11, 0.12, 0.14, 1.0), false)
+	if _hp_frame_img_cache == null:
+		var frame_tex: Texture2D = UIStyle.get_ui_texture("enemy_hp_frame.png")
+		if frame_tex != null:
+			var img: Image = frame_tex.get_image()
+			if img != null and not img.is_empty():
+				if img.get_width() != HP_BAR_TEX_W or img.get_height() != HP_BAR_TEX_H:
+					img.resize(HP_BAR_TEX_W, HP_BAR_TEX_H, Image.INTERPOLATE_LANCZOS)
+				if img.get_format() != Image.FORMAT_RGBA8:
+					img.convert(Image.FORMAT_RGBA8)
+				_hp_frame_img_cache = img
+
+func _refresh_overhead_hp_bar(force_redraw: bool = false) -> void:
 	if state == State.DEAD:
 		if is_instance_valid(_hp_bar_sprite):
 			_hp_bar_sprite.visible = false
+		if is_instance_valid(_hp_name_label):
+			_hp_name_label.visible = false
 		if is_instance_valid(_hp_text_label):
 			_hp_text_label.visible = false
 		return
 	var ratio: float = clampf(health / maxf(max_health, 1.0), 0.0, 1.0)
+	if _hp_trail_ratio < ratio:
+		_hp_trail_ratio = ratio
 	if is_instance_valid(_hp_text_label):
 		_hp_text_label.visible = true
 		_hp_text_label.text = "%d / %d" % [int(ceil(health)), int(round(max_health))]
+	if is_instance_valid(_hp_name_label):
+		_hp_name_label.visible = true
 	if _hp_bar_image == null or _hp_bar_texture == null or not is_instance_valid(_hp_bar_sprite):
 		return
 	_hp_bar_sprite.visible = true
-	var border_col: Color = Color(0.10, 0.12, 0.14, 0.94)
-	var bg_col: Color = Color(0.12, 0.15, 0.18, 0.86)
-	var fill_col: Color = Color(0.92, 0.34, 0.22, 1.0) if ratio > 0.3 else Color(1.0, 0.22, 0.18, 1.0)
-	var fill_hi: Color = fill_col.lightened(0.24)
-	var inner_w: int = HP_BAR_TEX_W - 4
-	var filled_px: int = int(round(float(inner_w) * ratio))
-	_hp_bar_image.fill(border_col)
-	for y: int in range(2, HP_BAR_TEX_H - 2):
-		for x: int in range(2, HP_BAR_TEX_W - 2):
-			if (x - 2) < filled_px:
-				_hp_bar_image.set_pixel(x, y, fill_hi if y <= 4 else fill_col)
+	if not force_redraw and absf(ratio - _hp_last_drawn_ratio) < 0.001 and absf(_hp_trail_ratio - _hp_last_drawn_trail) < 0.001:
+		return
+	_hp_last_drawn_ratio = ratio
+	_hp_last_drawn_trail = _hp_trail_ratio
+	_ensure_overhead_art_assets()
+
+	_hp_bar_image.fill(Color(0.0, 0.0, 0.0, 0.0))
+
+	# 内槽区域与成品 enemy_hp_frame.png 挖空窗口严格对齐
+	var bar_left: int = 44
+	var bar_right: int = HP_BAR_TEX_W - 44
+	var bar_top: int = 16
+	var bar_bottom: int = 38
+	var bar_w: int = bar_right - bar_left
+	var filled_x: int = bar_left + int(round(float(bar_w) * ratio))
+	var trail_x: int = bar_left + int(round(float(bar_w) * _hp_trail_ratio))
+
+	var ink_bg: Color = Color(0.0392, 0.0471, 0.0627, 0.92)
+	var cinnabar_dark: Color = Color(0.6000, 0.1333, 0.1333, 1.0)    # #992222
+	var cinnabar_bright: Color = Color(0.7882, 0.2314, 0.2314, 1.0)  # #C93B3B
+	var trail_warm: Color = Color(0.95, 0.90, 0.80, 0.94)
+
+	# 1. 绘制暗朱砂水墨血条主体与 0.25s 暖白受击延迟残影
+	for y: int in range(bar_top, bar_bottom):
+		var v: float = clampf(float(y - bar_top) / maxf(float(bar_bottom - bar_top - 1), 1.0), 0.0, 1.0)
+		for x: int in range(bar_left, bar_right):
+			if x < filled_x:
+				var u: float = clampf(float(x - bar_left) / maxf(float(bar_w), 1.0), 0.0, 1.0)
+				var c: Color = cinnabar_dark.lerp(cinnabar_bright, 0.30 + 0.70 * u)
+				if v < 0.26:
+					c = c.lightened(0.18)
+				elif v > 0.74:
+					c = c.darkened(0.24)
+				if filled_x - x <= 3 and ratio < 0.995:
+					c = c.lerp(Color(1.0, 0.84, 0.68, 1.0), 0.58)
+				_hp_bar_image.set_pixel(x, y, c)
+			elif x < trail_x:
+				_hp_bar_image.set_pixel(x, y, trail_warm)
 			else:
-				_hp_bar_image.set_pixel(x, y, bg_col)
+				_hp_bar_image.set_pixel(x, y, ink_bg)
+
+	# 2. 四等分暗金水墨刻度线
+	for q: int in range(1, 4):
+		var tx: int = bar_left + int(round(float(bar_w) * float(q) * 0.25))
+		for y: int in range(bar_top + 1, bar_bottom - 1):
+			var prev: Color = _hp_bar_image.get_pixel(tx, y)
+			_hp_bar_image.set_pixel(tx, y, prev.darkened(0.32))
+
+	# 3. 将成品雕纹古铜菱形端饰血条外框 Alpha 叠加至顶层
+	if _hp_frame_img_cache != null:
+		_hp_bar_image.blend_rect(_hp_frame_img_cache, Rect2i(0, 0, HP_BAR_TEX_W, HP_BAR_TEX_H), Vector2i.ZERO)
+
 	_hp_bar_texture.update(_hp_bar_image)
 
 func _refresh_element_mark_visual(pop_in: bool = false) -> void:
-	if not is_instance_valid(_element_mark_label):
+	if not is_instance_valid(_mark_anchor) or not is_instance_valid(_mark_seal_sprite):
 		return
 	if state == State.DEAD:
-		_element_mark_label.visible = false
+		_cancel_dual_mark_merge()
+		_mark_anchor.visible = false
 		return
+	if _resonance_merge_active:
+		# 双印合体演出期间由合体动画接管头顶显示，0.28s 后再平滑浮现灰色「免」印
+		_mark_anchor.visible = false
+		return
+	_ensure_overhead_art_assets()
+
 	if resonance_immunity_timer > 0.0:
-		_element_mark_label.visible = true
-		_element_mark_label.font_size = 36
-		_element_mark_label.outline_size = 8
-		_element_mark_label.text = "共鸣免疫 %.1fs" % maxf(0.1, resonance_immunity_timer)
-		_element_mark_label.modulate = Color(0.72, 0.76, 0.80, 0.84)
-		_element_mark_label.outline_modulate = Color(0.10, 0.12, 0.15, 0.88)
-		_element_mark_label.scale = Vector3.ONE
+		_mark_anchor.visible = true
+		if not is_instance_valid(_mark_pop_tween) or not _mark_pop_tween.is_running():
+			_mark_anchor.scale = Vector3.ONE * 0.94
+		_mark_seal_sprite.texture = _seal_tex_immune
+		_mark_seal_sprite.modulate = Color(0.86, 0.88, 0.91, 0.92)
+		if is_instance_valid(_mark_char_label):
+			_mark_char_label.visible = true
+			_mark_char_label.text = "免"
+			_mark_char_label.font_size = 64
+			_mark_char_label.position = Vector3(0.0, 0.045, 0.0)
+			_mark_char_label.modulate = Color(0.82, 0.85, 0.88, 0.94)
+		if is_instance_valid(_immunity_cd_label):
+			_immunity_cd_label.visible = true
+			_immunity_cd_label.text = "%.1fs" % maxf(0.1, resonance_immunity_timer)
 		return
+
+	if is_instance_valid(_immunity_cd_label):
+		_immunity_cd_label.visible = false
+	_mark_seal_sprite.modulate = Color.WHITE
+
 	if active_element_mark == &"fire":
-		_element_mark_label.visible = true
-		_element_mark_label.font_size = 76
-		_element_mark_label.outline_size = 14
-		_element_mark_label.text = "火"
-		_element_mark_label.modulate = Color(1.60, 0.56, 0.16, 1.0)
-		_element_mark_label.outline_modulate = Color(0.32, 0.04, 0.02, 0.96)
+		_mark_anchor.visible = true
+		_mark_seal_sprite.texture = _seal_tex_fire
+		if is_instance_valid(_mark_char_label):
+			_mark_char_label.visible = true
+			_mark_char_label.text = "火"
+			_mark_char_label.font_size = 76
+			_mark_char_label.position = Vector3(0.0, 0.01, 0.0)
+			_mark_char_label.modulate = MARK_FIRE_CHAR_COLOR
 		if pop_in:
 			_play_mark_pop()
 	elif active_element_mark == &"lightning":
-		_element_mark_label.visible = true
-		_element_mark_label.font_size = 76
-		_element_mark_label.outline_size = 14
-		_element_mark_label.text = "雷"
-		_element_mark_label.modulate = Color(0.84, 0.64, 1.65, 1.0)
-		_element_mark_label.outline_modulate = Color(0.15, 0.04, 0.34, 0.96)
+		_mark_anchor.visible = true
+		_mark_seal_sprite.texture = _seal_tex_lightning
+		if is_instance_valid(_mark_char_label):
+			_mark_char_label.visible = true
+			_mark_char_label.text = "雷"
+			_mark_char_label.font_size = 76
+			_mark_char_label.position = Vector3(0.0, 0.01, 0.0)
+			_mark_char_label.modulate = MARK_LIGHTNING_CHAR_COLOR
 		if pop_in:
 			_play_mark_pop()
 	else:
-		_element_mark_label.visible = false
-		_element_mark_label.scale = Vector3.ONE
+		_mark_anchor.visible = false
+		_mark_anchor.scale = Vector3.ONE
+		if is_instance_valid(_mark_char_label):
+			_mark_char_label.visible = false
 
 func _play_mark_pop() -> void:
-	if not is_instance_valid(_element_mark_label):
+	if not is_instance_valid(_mark_anchor):
 		return
 	if is_instance_valid(_mark_pop_tween):
 		_mark_pop_tween.kill()
-	_element_mark_label.scale = Vector3.ONE * 0.52
+	_mark_anchor.scale = Vector3.ONE * 0.52
 	_mark_pop_tween = create_tween()
-	_mark_pop_tween.tween_property(_element_mark_label, "scale", Vector3.ONE * 1.18, 0.08).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_mark_pop_tween.tween_property(_element_mark_label, "scale", Vector3.ONE, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_mark_pop_tween.tween_property(_mark_anchor, "scale", Vector3.ONE * 1.16, 0.08).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_mark_pop_tween.tween_property(_mark_anchor, "scale", Vector3.ONE, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+func _cancel_dual_mark_merge() -> void:
+	_resonance_merge_active = false
+	if is_instance_valid(_resonance_merge_tween):
+		_resonance_merge_tween.kill()
+	_resonance_merge_tween = null
+	if is_instance_valid(_resonance_merge_root):
+		_resonance_merge_root.queue_free()
+	_resonance_merge_root = null
+
+func _create_temp_seal_unit(element_type: StringName) -> Dictionary:
+	_ensure_overhead_art_assets()
+	var seal_font: Font = _get_overhead_font(CALLIGRAPHY_FONT_PATH, true)
+	var holder: Node3D = Node3D.new()
+	var sprite: Sprite3D = Sprite3D.new()
+	sprite.texture = _seal_tex_fire if element_type == &"fire" else _seal_tex_lightning
+	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sprite.shaded = false
+	sprite.pixel_size = 0.0024
+	sprite.render_priority = 17
+	holder.add_child(sprite)
+
+	var lbl: Label3D = Label3D.new()
+	lbl.text = "火" if element_type == &"fire" else "雷"
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.shaded = false
+	lbl.no_depth_test = true
+	lbl.pixel_size = 0.0030
+	if seal_font != null:
+		lbl.font = seal_font
+	lbl.font_size = 76
+	lbl.outline_size = 16
+	lbl.outline_modulate = Color(0.032, 0.038, 0.050, 0.98)
+	lbl.modulate = MARK_FIRE_CHAR_COLOR if element_type == &"fire" else MARK_LIGHTNING_CHAR_COLOR
+	lbl.position = Vector3(0.0, 0.01, 0.0)
+	lbl.render_priority = 18
+	holder.add_child(lbl)
+	return {"node": holder, "sprite": sprite, "label": lbl}
+
+func _get_camera_horizontal_right() -> Vector3:
+	var vp: Viewport = get_viewport()
+	var cam: Camera3D = vp.get_camera_3d() if vp != null else null
+	if cam != null:
+		var r: Vector3 = cam.global_basis.x
+		r.y = 0.0
+		if r.length_squared() > 0.0001:
+			return r.normalized()
+	return Vector3.RIGHT
+
+func _spawn_overhead_merge_burst_fx(world_pos: Vector3) -> void:
+	var host: Node = get_parent()
+	if not is_instance_valid(host) and get_tree() != null:
+		host = get_tree().current_scene
+	if not is_instance_valid(host):
+		return
+	# 白光替换制：彻底移除头顶无属性白金圆环与白光十字星芒，仅保留克制的橙红炽火 + 自然蓝白细碎火星
+	if _merge_spark_procs.is_empty():
+		var spark_colors: Array[Color] = [
+			Color(1.0, 0.384, 0.063, 0.95),
+			Color(0.341, 0.769, 1.0, 0.95),
+		]
+		for c_idx: int in range(2):
+			var proc: ParticleProcessMaterial = ParticleProcessMaterial.new()
+			proc.set_particle_flag(ParticleProcessMaterial.PARTICLE_FLAG_ALIGN_Y_TO_VELOCITY, true)
+			proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+			proc.emission_sphere_radius = 0.08
+			proc.direction = Vector3.UP
+			proc.spread = 180.0
+			proc.initial_velocity_min = 1.5
+			proc.initial_velocity_max = 3.2
+			proc.gravity = Vector3.ZERO
+			proc.damping_min = 8.5
+			proc.damping_max = 12.5
+			proc.color = spark_colors[c_idx]
+			_merge_spark_procs.append(proc)
+
+			var smesh: BoxMesh = BoxMesh.new()
+			smesh.size = Vector3(0.010, 0.056, 0.010)
+			var smat: StandardMaterial3D = StandardMaterial3D.new()
+			smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			smat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+			smat.albedo_color = spark_colors[c_idx]
+			smat.emission_enabled = true
+			smat.emission = spark_colors[c_idx]
+			smat.emission_energy_multiplier = 1.45
+			smesh.material = smat
+			_merge_spark_meshes.append(smesh)
+	for s_idx: int in range(2):
+		var sparks: GPUParticles3D = GPUParticles3D.new()
+		sparks.emitting = false
+		sparks.amount = 6
+		sparks.lifetime = 0.18
+		sparks.one_shot = true
+		sparks.explosiveness = 0.98
+		sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sparks.process_material = _merge_spark_procs[s_idx]
+		sparks.draw_pass_1 = _merge_spark_meshes[s_idx]
+		sparks.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Y_TO_VELOCITY
+		host.add_child(sparks)
+		sparks.global_position = world_pos
+		sparks.reset_physics_interpolation()
+		sparks.restart()
+		sparks.emitting = true
+		var clean_tw: Tween = sparks.create_tween()
+		clean_tw.set_ignore_time_scale(true)
+		clean_tw.tween_interval(0.24)
+		clean_tw.tween_callback(sparks.queue_free)
+
+## 头顶「双印合体炸裂」三拍同步演出（ignore_time_scale，不受 90ms 顿帧卡死）：
+## - 第 1 拍（0.00s~0.08s）：旧印 A 与新触发印 B 对称错开 ±0.32m 后强加速弧线猛撞重合，瞬间放大至 1.28 并泛白金核心
+## - 第 2 拍（0.08s）：与 3D 爆雷共鸣同一帧炸开白金扩散环 + 橙红/蓝白碎星火花后消散
+## - 第 3 拍（0.28s 后）：平滑浮现低调灰色 2.5s 共鸣免疫石印（「免」）
+func _play_dual_mark_merge_sequence(mark_a: StringName, mark_b: StringName) -> void:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(_mark_anchor):
+		_refresh_element_mark_visual(false)
+		return
+	_cancel_dual_mark_merge()
+	_resonance_merge_active = true
+	_mark_anchor.visible = false
+
+	var merge_root: Node3D = Node3D.new()
+	merge_root.name = "DualMarkMergeFx"
+	merge_root.position = _mark_anchor.position
+	add_child(merge_root)
+	_resonance_merge_root = merge_root
+
+	var unit_a: Dictionary = _create_temp_seal_unit(mark_a)
+	var unit_b: Dictionary = _create_temp_seal_unit(mark_b)
+	var node_a: Node3D = unit_a["node"] as Node3D
+	var node_b: Node3D = unit_b["node"] as Node3D
+	var spr_a: Sprite3D = unit_a["sprite"] as Sprite3D
+	var spr_b: Sprite3D = unit_b["sprite"] as Sprite3D
+	var lbl_a: Label3D = unit_a["label"] as Label3D
+	var lbl_b: Label3D = unit_b["label"] as Label3D
+	merge_root.add_child(node_a)
+	merge_root.add_child(node_b)
+
+	var base_lbl_a: Color = lbl_a.modulate
+	var base_lbl_b: Color = lbl_b.modulate
+	var white_gold: Color = Color(1.0, 0.97, 0.84, 1.0)
+
+	var tw: Tween = create_tween()
+	tw.set_ignore_time_scale(true)
+	_resonance_merge_tween = tw
+
+	# 第 1 拍（0.00s ~ 0.08s）：先左右错开至 ±0.32m，再强加速弧线猛撞正中心重合
+	tw.tween_method(func(t: float) -> void:
+		if not is_instance_valid(merge_root):
+			return
+		var cam_right: Vector3 = _get_camera_horizontal_right()
+		var local_right: Vector3 = global_basis.inverse() * cam_right
+		local_right.y = 0.0
+		local_right = local_right.normalized() if local_right.length_squared() > 0.0001 else Vector3.RIGHT
+		var sep: float
+		var arc_y: float
+		var scl: float
+		var flash_w: float = 0.0
+		if t < 0.026:
+			# 0.000s ~ 0.026s 迅速左右对称错开至 ±0.32m
+			var u_split: float = clampf(t / 0.026, 0.0, 1.0)
+			var ease_split: float = 1.0 - pow(1.0 - u_split, 2.2)
+			sep = lerpf(0.06, MARK_MERGE_SPLIT_OFFSET, ease_split)
+			arc_y = sin(u_split * PI * 0.5) * 0.065
+			scl = lerpf(0.92, 1.04, ease_split)
+		else:
+			# 0.026s ~ 0.080s 强加速弧线猛撞正中心重合，撞击瞬间放大至 1.28 并泛白金核心
+			var u_slam: float = clampf((t - 0.026) / maxf(MARK_MERGE_IMPACT_TIME - 0.026, 0.01), 0.0, 1.0)
+			var accel: float = pow(u_slam, 2.55)
+			sep = lerpf(MARK_MERGE_SPLIT_OFFSET, 0.0, accel)
+			arc_y = sin((1.0 - u_slam) * PI) * 0.075
+			scl = lerpf(1.02, 1.28, pow(u_slam, 2.2))
+			flash_w = smoothstep(0.68, 1.0, u_slam)
+		node_a.position = -local_right * sep + Vector3.UP * arc_y
+		node_b.position = local_right * sep + Vector3.UP * arc_y
+		node_a.scale = Vector3.ONE * scl
+		node_b.scale = Vector3.ONE * scl
+		spr_a.modulate = Color.WHITE.lerp(white_gold * 1.55, flash_w)
+		spr_b.modulate = Color.WHITE.lerp(white_gold * 1.55, flash_w)
+		lbl_a.modulate = base_lbl_a.lerp(white_gold, flash_w)
+		lbl_b.modulate = base_lbl_b.lerp(white_gold, flash_w)
+	, 0.0, MARK_MERGE_IMPACT_TIME, MARK_MERGE_IMPACT_TIME)
+
+	# 第 2 拍（0.08s 同一帧同步爆裂）：炸开白金扩散环 + 橙红蓝白碎星火花，合体双印立刻消散
+	tw.tween_callback(func() -> void:
+		if not is_instance_valid(self) or state == State.DEAD:
+			return
+		var burst_world: Vector3 = global_position + _mark_anchor.position
+		_spawn_overhead_merge_burst_fx(burst_world)
+		if is_instance_valid(merge_root):
+			merge_root.visible = false
+	)
+
+	# 第 3 拍（0.28s 后）：平滑浮现低调灰色 2.5s 共鸣免疫石印（「免」）
+	tw.tween_interval(maxf(0.05, MARK_IMMUNITY_REVEAL_DELAY - MARK_MERGE_IMPACT_TIME))
+	tw.tween_callback(func() -> void:
+		if not is_instance_valid(self):
+			return
+		if is_instance_valid(_resonance_merge_root):
+			_resonance_merge_root.queue_free()
+		_resonance_merge_root = null
+		_resonance_merge_active = false
+		_resonance_merge_tween = null
+		if state == State.DEAD:
+			return
+		_refresh_element_mark_visual(false)
+		if is_instance_valid(_mark_anchor) and _mark_anchor.visible:
+			if is_instance_valid(_mark_pop_tween):
+				_mark_pop_tween.kill()
+			_mark_anchor.scale = Vector3.ONE * 0.68
+			if is_instance_valid(_mark_seal_sprite):
+				_mark_seal_sprite.modulate.a = 0.0
+			if is_instance_valid(_mark_char_label):
+				_mark_char_label.modulate.a = 0.0
+			_mark_pop_tween = create_tween().set_parallel()
+			_mark_pop_tween.set_ignore_time_scale(true)
+			_mark_pop_tween.tween_property(_mark_anchor, "scale", Vector3.ONE * 0.94, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			if is_instance_valid(_mark_seal_sprite):
+				_mark_pop_tween.tween_property(_mark_seal_sprite, "modulate:a", 0.92, 0.14).set_ease(Tween.EASE_OUT)
+			if is_instance_valid(_mark_char_label):
+				_mark_pop_tween.tween_property(_mark_char_label, "modulate:a", 0.94, 0.14).set_ease(Tween.EASE_OUT)
+	)
 
 ## 元素命中结算：
 ## - 共鸣免疫期内（2.5s）无法挂新标记也无法触发共鸣
 ## - 无标记时挂载新属性并绑定 source_cast_id
 ## - 同属性再次命中仅维持原印记、不触发共鸣
-## - 火 + 雷双向组合命中立即清除印记、挂上 2.5s 共鸣免疫 CD，并返回 triggered_resonance = true
+## - 火 + 雷双向组合命中启动头顶双印合体三拍演出、挂上 2.5s 共鸣免疫 CD，并返回 triggered_resonance = true
 func apply_element_hit(element_type: StringName, source_cast_id: int) -> Dictionary:
 	if state == State.DEAD or finished_round:
 		return {"triggered_resonance": false, "combo_key": &""}
@@ -217,10 +683,11 @@ func apply_element_hit(element_type: StringName, source_cast_id: int) -> Diction
 	if active_element_mark == element_type:
 		return {"triggered_resonance": false, "combo_key": &""}
 	if (active_element_mark == &"fire" and element_type == &"lightning") or (active_element_mark == &"lightning" and element_type == &"fire"):
+		var prev_mark: StringName = active_element_mark
 		active_element_mark = &""
 		mark_source_cast_id = 0
 		resonance_immunity_timer = RESONANCE_IMMUNITY_DURATION
-		_refresh_element_mark_visual(false)
+		_play_dual_mark_merge_sequence(prev_mark, element_type)
 		return {"triggered_resonance": true, "combo_key": &"fire_lightning"}
 	return {"triggered_resonance": false, "combo_key": &""}
 
@@ -238,21 +705,40 @@ func play(clip: StringName, rate := 1.0) -> void:
 	clips.play(clip, 0.10, rate)
 
 func _physics_process(delta: float) -> void:
+	# 0.25s 受击暖白延迟血条残影更新
+	if state != State.DEAD:
+		var cur_ratio: float = clampf(health / maxf(max_health, 1.0), 0.0, 1.0)
+		if _hp_trail_ratio > cur_ratio:
+			if _hp_trail_hold_timer > 0.0:
+				_hp_trail_hold_timer = maxf(0.0, _hp_trail_hold_timer - delta)
+			else:
+				_hp_trail_ratio = move_toward(_hp_trail_ratio, cur_ratio, delta * HP_TRAIL_DECAY_SPEED)
+				_refresh_overhead_hp_bar()
+
 	if resonance_immunity_timer > 0.0:
 		resonance_immunity_timer = maxf(0.0, resonance_immunity_timer - delta)
 		_refresh_element_mark_visual(false)
-	elif active_element_mark != &"" and state != State.DEAD and is_instance_valid(_element_mark_label):
+	elif active_element_mark != &"" and state != State.DEAD and is_instance_valid(_mark_anchor):
 		_mark_pulse_time += delta
 		if not is_instance_valid(_mark_pop_tween) or not _mark_pop_tween.is_running():
-			var pulse_s: float = 1.0 + 0.06 * sin(_mark_pulse_time * 8.5)
-			_element_mark_label.scale = Vector3.ONE * pulse_s
+			var pulse_s: float = 1.0 + 0.05 * sin(_mark_pulse_time * 7.5)
+			_mark_anchor.scale = Vector3.ONE * pulse_s
 	if flash_timer > 0.0:
 		flash_timer = maxf(0.0, flash_timer - delta)
 		flash_material.set_shader_parameter("strength", clampf(flash_timer / maxf(flash_duration, 0.01), 0.0, 1.0))
 		if flash_timer <= 0.0:
 			for mesh in meshes:
 				mesh.material_overlay = null
-	if hit_shake_timer > 0.0:
+	if _elec_stun_shake_timer > 0.0:
+		_elec_stun_shake_timer = maxf(0.0, _elec_stun_shake_timer - delta)
+		_elec_stun_shake_phase += delta * 295.0
+		var elec_amp: float = 0.044 * clampf(_elec_stun_shake_timer / 0.16, 0.25, 1.0)
+		rig.position = rig_base_pos + Vector3(
+			sin(_elec_stun_shake_phase) * elec_amp,
+			cos(_elec_stun_shake_phase * 1.43) * (elec_amp * 0.32),
+			cos(_elec_stun_shake_phase * 1.21) * elec_amp
+		)
+	elif hit_shake_timer > 0.0:
 		hit_shake_timer = maxf(0.0, hit_shake_timer - delta)
 		hit_shake_phase += delta * 185.0
 		var amp := 0.068 * clampf(hit_shake_timer / 0.14, 0.0, 1.0)
@@ -372,6 +858,7 @@ func receive_hit(amount: float) -> void:
 	if state == State.DEAD or finished_round:
 		return
 	health = maxf(0.0, health - amount)
+	_hp_trail_hold_timer = HP_TRAIL_HOLD_SEC
 	flash_duration = 0.12
 	flash_timer = flash_duration
 	flash_material.set_shader_parameter("flash_color", Color(1.0, 0.82, 0.56))
@@ -384,6 +871,11 @@ func receive_hit(amount: float) -> void:
 		state = State.DEAD
 		collision_layer = 0
 		velocity = Vector3.ZERO
+		_elec_stun_shake_timer = 0.0
+		if is_instance_valid(_recoil_tilt_tween):
+			_recoil_tilt_tween.kill()
+			_recoil_tilt_tween = null
+		rig.rotation.x = _rig_base_rot_x
 		active_element_mark = &""
 		mark_source_cast_id = 0
 		resonance_immunity_timer = 0.0
@@ -415,6 +907,50 @@ func apply_hit_reaction(impulse_dir: Vector3, knockback: float, hitstop_sec: flo
 	flash_material.set_shader_parameter("strength", 1.15)
 	for mesh in meshes:
 		mesh.material_overlay = flash_material
+
+## 第 1 拍先导引雷锁定触身受击反馈（0.10s ~ 0.30s）：电麻定身 + 高频微抖 + 冷白瞬闪，无缝衔接 0.30s 主雷砸地引爆
+func apply_lightning_stun_pulse(stun_duration: float = 0.28, hitstop_sec: float = 0.18,
+		shake_duration: float = 0.24, flash_tint: Color = Color(0.76, 0.93, 1.0)) -> void:
+	if state == State.DEAD or finished_round:
+		return
+	tell.hide()
+	strike_pending = false
+	state = State.HURT
+	timer = maxf(timer, maxf(stun_duration, 0.26))
+	hitstop_timer = maxf(hitstop_timer, maxf(hitstop_sec, 0.18))
+	_elec_stun_shake_timer = maxf(_elec_stun_shake_timer, maxf(shake_duration, 0.22))
+	flash_duration = maxf(0.20, hitstop_sec)
+	flash_timer = maxf(flash_timer, flash_duration)
+	flash_material.set_shader_parameter("flash_color", flash_tint.lerp(Color.WHITE, 0.58))
+	flash_material.set_shader_parameter("strength", 1.32)
+	for mesh: Node in meshes:
+		if mesh is GeometryInstance3D:
+			(mesh as GeometryInstance3D).material_overlay = flash_material
+
+## 第 2 拍火爆引燃重受击反馈（0.26s）：大幅后仰硬直 + 清晰击退位移 + 明显血条延迟白段
+func apply_heavy_blast_knockback(impulse_dir: Vector3, knockback: float, stagger_sec: float,
+		hitstop_sec: float, tint: Color, tilt_deg: float = 22.0) -> void:
+	if state == State.DEAD or finished_round:
+		return
+	_elec_stun_shake_timer = 0.0
+	_hp_trail_hold_timer = maxf(_hp_trail_hold_timer, 0.34)
+	tell.hide()
+	strike_pending = false
+	state = State.HURT
+	timer = maxf(timer, stagger_sec)
+	play(HURT, 0.80)
+	apply_hit_reaction(impulse_dir, knockback, hitstop_sec, tint)
+	if is_instance_valid(_recoil_tilt_tween):
+		_recoil_tilt_tween.kill()
+	var back_pitch: float = _rig_base_rot_x - deg_to_rad(clampf(tilt_deg, 10.0, 32.0))
+	var tilt_tw: Tween = create_tween()
+	_recoil_tilt_tween = tilt_tw
+	tilt_tw.tween_property(rig, "rotation:x", back_pitch, 0.09).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tilt_tw.tween_interval(0.16)
+	tilt_tw.tween_property(rig, "rotation:x", _rig_base_rot_x, 0.36).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tilt_tw.tween_callback(func() -> void:
+		_recoil_tilt_tween = null
+	)
 
 func end_round() -> void:
 	finished_round = true

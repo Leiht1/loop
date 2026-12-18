@@ -12,6 +12,7 @@ const WARMUP_SHADERS := [
 	preload("res://assets/shaders/slash_ribbon_core.gdshader"),
 	preload("res://assets/shaders/shockwave_ring.gdshader"),
 	preload("res://assets/shaders/hit_starburst.gdshader"),
+	preload("res://assets/shaders/vfx_nb_luma.gdshader"),
 	preload("res://assets/vfx/common/afterimage_ghost.gdshader"),
 	preload("res://assets/vfx/common/ink_afterimage.gdshader"),
 	preload("res://assets/vfx/common/slash_mark.gdshader"),
@@ -46,6 +47,7 @@ const WARMUP_SHADERS := [
 const WARMUP_CANVAS_SHADERS := [
 	preload("res://assets/vfx/moon_cleave/impact_frame.gdshader"),
 	preload("res://assets/vfx/phantom_blade_dance/crimson_impact_frame.gdshader"),
+	preload("res://assets/shaders/resonance_contrast_overlay.gdshader"),
 ]
 
 # Pre-bakes the Ranger's skinned meshes ONCE into a single merged GPU-resident ArrayMesh (1 draw call!)
@@ -298,19 +300,21 @@ static func spawn_shock_ring(parent: Node, point: Vector3, normal: Vector3,
 	tween.tween_callback(mesh_node.queue_free)
 
 static func configure_hdr_glow(env: Environment) -> void:
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.glow_enabled = true
 	env.glow_normalized = false
-	env.glow_intensity = 0.46
-	env.glow_strength = 0.88
-	env.glow_bloom = 0.08
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
-	env.glow_hdr_threshold = 1.0
+	env.glow_intensity = 0.42
+	env.glow_strength = 0.86
+	env.glow_bloom = 0.06
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.glow_hdr_threshold = 1.25
 	env.glow_hdr_scale = 2.0
 	env.glow_hdr_luminance_cap = 10.0
+	# 仅开启第 2~4 级（0-indexed: 1, 2, 3），抬高阈值与压低泛光，只保留锐光晕绝不把闪电晕成棉花团
 	env.set_glow_level(0, 0.0)
-	env.set_glow_level(1, 0.85)
-	env.set_glow_level(2, 0.95)
-	env.set_glow_level(3, 0.52)
-	env.set_glow_level(4, 0.20)
+	env.set_glow_level(1, 0.72)
+	env.set_glow_level(2, 0.78)
+	env.set_glow_level(3, 0.38)
+	env.set_glow_level(4, 0.0)
 	env.set_glow_level(5, 0.0)
 	env.set_glow_level(6, 0.0)

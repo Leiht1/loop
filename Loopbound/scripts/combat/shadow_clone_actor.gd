@@ -9,7 +9,8 @@ extends CharacterBody3D
 
 const HERO_MODEL_SCENE: PackedScene = preload("res://assets/characters/hero/xianxia_hero.glb")
 const WEAPON_SCRIPT: Script = preload("res://scripts/combat/weapon.gd")
-const GHOST_SHADER: Shader = preload("res://assets/vfx/common/afterimage_ghost.gdshader")
+const GHOST_SHADER: Shader = preload("res://assets/vfx/common/ink_afterimage.gdshader")
+const VFXFactoryScript: GDScript = preload("res://scripts/vfx/vfx_factory.gd")
 
 const LINGER_DURATION: float = 0.8
 const FADE_DURATION: float = 0.28
@@ -46,6 +47,8 @@ var _clone_weapon: Node3D = null
 var _clone_anim_player: AnimationPlayer = null
 var _clone_tree: AnimationTree = null
 var _ghost_materials: Array[ShaderMaterial] = []
+var _vapor_ink_particles: CPUParticles3D = null
+var _vapor_silver_particles: GPUParticles3D = null
 
 var _taken_skill: Node = null
 var _anim_action_name: String = ""
@@ -119,36 +122,37 @@ func record_executed_skill(_skill: Node, _cast_position: Vector3, _cast_directio
 
 
 static func get_element_ghost_palette(element_type: StringName) -> Dictionary:
+	# 彻底去紫：强化闪避分身主体统一为深玄墨内芯 + 冷白/玄玉菲涅尔边缘光，保留纯色相查询兼容
 	match element_type:
 		&"fire":
 			return {
-				"body": Color(0.28, 0.08, 0.03),
-				"rim": Color(1.0, 0.48, 0.16),
-				"intensity": 2.65,
+				"body": Color(0.018, 0.022, 0.032),
+				"rim": Color(0.92, 0.97, 1.0),
+				"intensity": 1.95,
 			}
 		&"lightning":
 			return {
-				"body": Color(0.14, 0.07, 0.30),
-				"rim": Color(0.68, 0.44, 1.0),
-				"intensity": 2.85,
+				"body": Color(0.016, 0.024, 0.038),
+				"rim": Color(0.88, 0.96, 1.0),
+				"intensity": 1.95,
 			}
 		&"ice":
 			return {
-				"body": Color(0.05, 0.16, 0.28),
-				"rim": Color(0.42, 0.90, 1.0),
-				"intensity": 2.55,
+				"body": Color(0.016, 0.024, 0.036),
+				"rim": Color(0.88, 0.96, 1.0),
+				"intensity": 1.95,
 			}
 		&"wind":
 			return {
-				"body": Color(0.05, 0.22, 0.15),
-				"rim": Color(0.46, 0.95, 0.70),
-				"intensity": 2.45,
+				"body": Color(0.016, 0.024, 0.032),
+				"rim": Color(0.90, 0.97, 1.0),
+				"intensity": 1.95,
 			}
 		_:
 			return {
-				"body": Color(0.06, 0.11, 0.22),
-				"rim": Color(0.72, 0.92, 1.0),
-				"intensity": 2.25,
+				"body": Color(0.016, 0.020, 0.030),
+				"rim": Color(0.90, 0.97, 1.0),
+				"intensity": 1.95,
 			}
 
 
@@ -205,6 +209,7 @@ func _build_clone_rig(spawn_position: Vector3, visual_yaw: float, weapon_data: W
 			_clone_weapon.damage = float(source_weapon.damage)
 
 	_apply_ghost_materials(visual)
+	_attach_clone_vapor_particles(visual)
 	_build_clone_animation_tree(idle_clip, action_name, action_clip, start_elapsed)
 	reset_physics_interpolation()
 
@@ -214,16 +219,26 @@ func _apply_ghost_materials(root_node: Node) -> void:
 	if DisplayServer.get_name() == "headless" or not is_instance_valid(root_node):
 		return
 	var palette: Dictionary = get_element_ghost_palette(source_element)
-	var body_col: Color = palette.get("body", Color(0.06, 0.11, 0.22)) as Color
-	var rim_col: Color = palette.get("rim", Color(0.72, 0.92, 1.0)) as Color
-	var energy: float = float(palette.get("intensity", 2.25))
+	var body_col: Color = palette.get("body", Color(0.016, 0.020, 0.030)) as Color
+	var rim_col: Color = palette.get("rim", Color(0.90, 0.97, 1.0)) as Color
+	var energy: float = float(palette.get("intensity", 1.95))
 
+	# 升级分身外观材质：半透明深玄墨内芯 + 高亮冷白/玄玉菲涅尔边缘光 + 自下而上水墨噪波溶解
 	var shared_mat: ShaderMaterial = ShaderMaterial.new()
 	shared_mat.shader = GHOST_SHADER
-	shared_mat.set_shader_parameter("body_color", body_col)
+	shared_mat.set_shader_parameter("ink_core_color", body_col)
+	shared_mat.set_shader_parameter("ink_mid_color", Color(0.050, 0.062, 0.084))
+	shared_mat.set_shader_parameter("dry_brush_color", Color(0.84, 0.92, 0.98))
 	shared_mat.set_shader_parameter("rim_color", rim_col)
-	shared_mat.set_shader_parameter("intensity", energy)
-	shared_mat.set_shader_parameter("progress", 0.06)
+	shared_mat.set_shader_parameter("rim_strength", energy)
+	shared_mat.set_shader_parameter("rim_power", 2.55)
+	shared_mat.set_shader_parameter("rim_hdr", 1.95)
+	shared_mat.set_shader_parameter("core_opacity", 0.56)
+	shared_mat.set_shader_parameter("dissolve_bottom_up", 1.0)
+	shared_mat.set_shader_parameter("drift_dir", Vector3(0.0, 0.35, 0.0))
+	shared_mat.set_shader_parameter("seed_offset", randf_range(0.0, 48.0))
+	shared_mat.set_shader_parameter("opacity_scale", 0.94)
+	shared_mat.set_shader_parameter("progress", 0.02)
 	_ghost_materials.append(shared_mat)
 
 	var meshes: Array[Node] = root_node.find_children("*", "MeshInstance3D", true, false)
@@ -233,6 +248,82 @@ func _apply_ghost_materials(root_node: Node) -> void:
 			continue
 		mi.material_override = shared_mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _attach_clone_vapor_particles(root_node: Node3D) -> void:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(root_node):
+		return
+	# 持续微微蒸腾的极细暗墨微粒（blend_mix）
+	var ink_vapor: CPUParticles3D = CPUParticles3D.new()
+	ink_vapor.name = "CloneInkVapor"
+	ink_vapor.amount = 10
+	ink_vapor.lifetime = 0.56
+	ink_vapor.one_shot = false
+	ink_vapor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var iq: QuadMesh = QuadMesh.new()
+	iq.size = Vector2(0.11, 0.11)
+	var imat: StandardMaterial3D = StandardMaterial3D.new()
+	imat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	imat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	imat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+	imat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	imat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	imat.vertex_color_use_as_albedo = true
+	imat.albedo_texture = VFXFactoryScript.get_soft_smoke_texture()
+	imat.albedo_color = Color(0.04, 0.05, 0.07, 0.48)
+	iq.material = imat
+	ink_vapor.mesh = iq
+	ink_vapor.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	ink_vapor.emission_box_extents = Vector3(0.24, 0.62, 0.24)
+	ink_vapor.direction = Vector3.UP
+	ink_vapor.spread = 22.0
+	ink_vapor.gravity = Vector3(0.0, 0.45, 0.0)
+	ink_vapor.initial_velocity_min = 0.35
+	ink_vapor.initial_velocity_max = 0.85
+	ink_vapor.scale_amount_min = 0.65
+	ink_vapor.scale_amount_max = 1.15
+	var iramp: Gradient = Gradient.new()
+	iramp.offsets = PackedFloat32Array([0.0, 0.28, 1.0])
+	iramp.colors = PackedColorArray([Color(1.0, 1.0, 1.0, 0.0), Color(1.0, 1.0, 1.0, 0.78), Color(1.0, 1.0, 1.0, 0.0)])
+	ink_vapor.color_ramp = iramp
+	ink_vapor.position = Vector3(0.0, 0.86, 0.0)
+	root_node.add_child(ink_vapor)
+	ink_vapor.emitting = true
+	_vapor_ink_particles = ink_vapor
+
+	# 极细冷银玉光微粒（轻微上升，增强玄玉分身灵动感）
+	var silver_vapor: GPUParticles3D = GPUParticles3D.new()
+	silver_vapor.name = "CloneSilverVapor"
+	silver_vapor.amount = 8
+	silver_vapor.lifetime = 0.50
+	silver_vapor.one_shot = false
+	silver_vapor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var sproc: ParticleProcessMaterial = ParticleProcessMaterial.new()
+	sproc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	sproc.emission_box_extents = Vector3(0.26, 0.65, 0.26)
+	sproc.direction = Vector3.UP
+	sproc.spread = 18.0
+	sproc.initial_velocity_min = 0.45
+	sproc.initial_velocity_max = 1.05
+	sproc.gravity = Vector3(0.0, 0.35, 0.0)
+	sproc.color = Color(0.92, 0.97, 1.0, 0.72)
+	silver_vapor.process_material = sproc
+	var smesh: BoxMesh = BoxMesh.new()
+	smesh.size = Vector3(0.008, 0.042, 0.008)
+	var smat: StandardMaterial3D = StandardMaterial3D.new()
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	smat.albedo_color = Color(0.94, 0.98, 1.0, 0.72)
+	smat.emission_enabled = true
+	smat.emission = Color(0.84, 0.94, 1.0)
+	smat.emission_energy_multiplier = 1.85
+	smesh.material = smat
+	silver_vapor.draw_pass_1 = smesh
+	silver_vapor.position = Vector3(0.0, 0.88, 0.0)
+	root_node.add_child(silver_vapor)
+	silver_vapor.emitting = true
+	_vapor_silver_particles = silver_vapor
 
 
 func _build_clone_animation_tree(idle_clip: Animation, action_name: String, action_clip: Animation,
@@ -531,14 +622,19 @@ func _enter_lingering() -> void:
 
 func _step_lingering(delta: float) -> void:
 	_linger_remaining = maxf(0.0, _linger_remaining - delta)
-	# 余韵停顿期间保持轻微的残影光呼吸感
-	var pulse: float = 0.08 + 0.05 * sin(_linger_remaining * 14.0)
+	# 余韵停顿期间保持冷白玄玉菲涅尔边缘光呼吸感（不提前溶解）
+	var rim_pulse: float = 1.82 + 0.28 * sin(_linger_remaining * 12.0)
 	for mat: ShaderMaterial in _ghost_materials:
 		if is_instance_valid(mat):
-			mat.set_shader_parameter("progress", pulse)
+			mat.set_shader_parameter("progress", 0.02)
+			mat.set_shader_parameter("rim_strength", rim_pulse)
 	if _linger_remaining <= 0.0:
 		# 分身打完招式并度过 0.8s 残影余韵后，立即通知清除该次释放挂在敌人头顶的元素印记
 		_notify_cast_lifecycle_ended()
+		if is_instance_valid(_vapor_ink_particles):
+			_vapor_ink_particles.emitting = false
+		if is_instance_valid(_vapor_silver_particles):
+			_vapor_silver_particles.emitting = false
 		lifecycle_state = &"fading"
 		_fade_elapsed = 0.0
 
@@ -546,7 +642,8 @@ func _step_lingering(delta: float) -> void:
 func _step_fading(delta: float) -> void:
 	_fade_elapsed += delta
 	var u: float = clampf(_fade_elapsed / maxf(FADE_DURATION, 0.01), 0.0, 1.0)
-	var prog: float = lerpf(0.08, 1.0, u)
+	# 水墨自下而上噪波溶解
+	var prog: float = lerpf(0.02, 1.0, u)
 	for mat: ShaderMaterial in _ghost_materials:
 		if is_instance_valid(mat):
 			mat.set_shader_parameter("progress", prog)

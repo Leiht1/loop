@@ -15,9 +15,14 @@ const STEEL_EDGE := Color(0.58, 0.72, 0.86)
 
 var weapon: Node3D
 var element_type: StringName = &"none"
-var ribbon := ImmediateMesh.new()
+var ribbon: ImmediateMesh = ImmediateMesh.new()
 var ribbon_visual: MeshInstance3D
 var ribbon_mat: ShaderMaterial
+var flame_outer_ribbon: ImmediateMesh = ImmediateMesh.new()
+var flame_outer_visual: MeshInstance3D
+var flame_outer_mat: ShaderMaterial
+var flame_outer_samples: Array = []
+var flame_outer_dissolve: float = 0.0
 var trail_active := false
 var trail_life := 0.18
 var trail_dissolve := 0.0
@@ -54,6 +59,30 @@ func _ready() -> void:
 	add_child(ribbon_visual)
 	ribbon_visual.top_level = true
 	ribbon_visual.global_transform = Transform3D.IDENTITY
+
+	flame_outer_mat = VFX.create_slash_ribbon_material({
+		"element_type": &"fire",
+		"fire_layer": 2,
+		"streak_density": 14.0,
+		"streak_stretch": 1.65,
+		"flow_speed": 6.4,
+		"tail_fray": 1.48,
+		"razor_position": 0.62,
+		"razor_width": 0.055,
+		"core_hdr": 2.25,
+		"edge_hdr": 1.38,
+		"ink_edge_strength": 0.88,
+		"opacity_scale": 0.92,
+		"render_priority": 1,
+	})
+	flame_outer_visual = MeshInstance3D.new()
+	flame_outer_visual.mesh = flame_outer_ribbon
+	flame_outer_visual.material_override = flame_outer_mat
+	flame_outer_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flame_outer_visual.visible = false
+	add_child(flame_outer_visual)
+	flame_outer_visual.top_level = true
+	flame_outer_visual.global_transform = Transform3D.IDENTITY
 
 func _exit_tree() -> void:
 	if has_meta("_transferring_to_clone") and bool(get_meta("_transferring_to_clone")):
@@ -106,9 +135,15 @@ func clear_active_vfx() -> void:
 	trail_active = false
 	has_prev_sample = false
 	trail_dissolve = 0.0
+	flame_outer_dissolve = 0.0
 	trail_samples.clear()
+	flame_outer_samples.clear()
 	if ribbon.get_surface_count() > 0:
 		ribbon.clear_surfaces()
+	if flame_outer_ribbon.get_surface_count() > 0:
+		flame_outer_ribbon.clear_surfaces()
+	if is_instance_valid(flame_outer_visual):
+		flame_outer_visual.visible = false
 	for n in active_nodes:
 		if is_instance_valid(n):
 			n.queue_free()
@@ -121,11 +156,19 @@ func set_blade_trail(enabled: bool, life := 0.18) -> void:
 		has_prev_sample = false
 	elif ribbon_mat != null:
 		trail_dissolve = 0.0
-		var pal := VFX.get_element_palette(element_type)
+		flame_outer_dissolve = 0.0
+		var pal: Dictionary = VFX.get_element_palette(element_type)
 		ribbon_mat.set_shader_parameter("core_color", pal["core_color"])
 		ribbon_mat.set_shader_parameter("edge_color", pal["edge_color"])
+		ribbon_mat.set_shader_parameter("mid_color", pal.get("mid_color", pal["edge_color"]))
 		ribbon_mat.set_shader_parameter("ink_edge_color", pal["ink_edge_color"])
+		ribbon_mat.set_shader_parameter("effect_mode", int(pal.get("effect_mode", 0)))
+		ribbon_mat.set_shader_parameter("fire_layer", 1 if element_type == &"fire" else 0)
 		ribbon_mat.set_shader_parameter("dissolve_progress", 0.0)
+		if is_instance_valid(flame_outer_visual):
+			flame_outer_visual.visible = (element_type == &"fire")
+		if flame_outer_mat != null:
+			flame_outer_mat.set_shader_parameter("dissolve_progress", 0.0)
 
 func _process(delta: float) -> void:
 	if DisplayServer.get_name() == "headless":
@@ -137,18 +180,36 @@ func _update_ribbon(delta: float) -> void:
 		s[2] -= delta
 	while not trail_samples.is_empty() and trail_samples[0][2] <= 0.0:
 		trail_samples.pop_front()
+	for fs in flame_outer_samples:
+		fs[2] -= delta
+	while not flame_outer_samples.is_empty() and flame_outer_samples[0][2] <= 0.0:
+		flame_outer_samples.pop_front()
 
 	if trail_active and is_instance_valid(weapon):
 		trail_dissolve = 0.0
-		var blade := weapon.get_global_transform_interpolated()
-		var inner := blade * Vector3(0.0, 0.30, 0.0)
-		var tip_y := maxf(0.98, float(weapon.blade_length) + 0.22)
-		var outer := blade * Vector3(0.0, tip_y, 0.0)
+		flame_outer_dissolve = 0.0
+		var blade: Transform3D = weapon.get_global_transform_interpolated()
+		var inner: Vector3 = blade * Vector3(0.0, 0.30, 0.0)
+		var tip_y: float = maxf(0.98, float(weapon.blade_length) + 0.22)
+		var outer: Vector3 = blade * Vector3(0.0, tip_y, 0.0)
+		var prev_tip_snap: Vector3 = prev_tip
+		var had_prev: bool = has_prev_sample
 		trail_samples.append([inner, outer, trail_life, trail_life])
+		if element_type == &"fire":
+			var outer_life: float = trail_life + 0.10
+			flame_outer_samples.append([inner, outer, outer_life, outer_life])
 		prev_base = inner
 		prev_tip = outer
 		has_prev_sample = true
-		if element_type == &"fire" or element_type == &"lightning":
+		if element_type == &"fire":
+			_elem_trail_emit_timer -= delta
+			if _elem_trail_emit_timer <= 0.0:
+				_elem_trail_emit_timer = 0.075
+				var host: Node = _get_world_host()
+				if host != null:
+					var tangent: Vector3 = (outer - prev_tip_snap).normalized() if (had_prev and outer.distance_squared_to(prev_tip_snap) > 0.0004) else (outer - inner).normalized()
+					VFX.spawn_fire_slash_sparks(host, outer, tangent, 6, 0.72, false)
+		elif element_type == &"lightning":
 			_elem_trail_emit_timer -= delta
 			if _elem_trail_emit_timer <= 0.0:
 				_elem_trail_emit_timer = 0.075
@@ -162,11 +223,24 @@ func _update_ribbon(delta: float) -> void:
 			trail_dissolve = clampf(trail_dissolve + delta / maxf(trail_life, 0.06), 0.0, 1.0)
 		else:
 			trail_dissolve = 0.0
+		if not flame_outer_samples.is_empty():
+			flame_outer_dissolve = clampf(flame_outer_dissolve + delta / maxf(trail_life + 0.10, 0.12), 0.0, 1.0)
+		else:
+			flame_outer_dissolve = 0.0
 
 	if ribbon_mat != null:
 		ribbon_mat.set_shader_parameter("dissolve_progress", trail_dissolve)
-
 	VFX.rebuild_smooth_arc_ribbon(ribbon, trail_samples, 8, 3, 0.08)
+
+	if is_instance_valid(flame_outer_visual):
+		var show_outer: bool = (element_type == &"fire" or not flame_outer_samples.is_empty()) and not flame_outer_samples.is_empty()
+		flame_outer_visual.visible = show_outer
+		if flame_outer_mat != null:
+			flame_outer_mat.set_shader_parameter("dissolve_progress", flame_outer_dissolve)
+		if show_outer:
+			VFX.rebuild_widened_fire_ribbon(flame_outer_ribbon, flame_outer_samples, 1.75, 8, 3, 0.08)
+		elif flame_outer_ribbon.get_surface_count() > 0:
+			flame_outer_ribbon.clear_surfaces()
 
 # ==============================================================================
 # 1. 短距前冲起手：脚跟与低拖剑尖迸出细碎银星
@@ -198,6 +272,7 @@ func spawn_rapid_needle(origin: Vector3, thrust_dir: Vector3, lateral_offset: Ve
 
 	VFX.spawn_pierce_beam(host, start_pt, dir, {
 		"element_type": element_type,
+		"is_finisher": false,
 		"length": length_m,
 		"width": minf(width_m, 0.22),
 		"advance": 1.15,
@@ -232,6 +307,7 @@ func spawn_finisher_thrust(origin: Vector3, forward: Vector3) -> void:
 	var start_main := origin + Vector3.UP * 1.02 + fwd * 0.35
 	VFX.spawn_pierce_beam(host, start_main, fwd, {
 		"element_type": element_type,
+		"is_finisher": true,
 		"length": 5.4,
 		"width": 0.36,
 		"advance": 1.45,
@@ -244,6 +320,7 @@ func spawn_finisher_thrust(origin: Vector3, forward: Vector3) -> void:
 	})
 	VFX.spawn_pierce_beam(host, start_main + right * 0.14 + Vector3.UP * 0.06, (fwd + right * 0.08).normalized(), {
 		"element_type": element_type,
+		"skip_fire_preset": true,
 		"length": 4.2,
 		"width": 0.16,
 		"advance": 1.20,
@@ -253,6 +330,7 @@ func spawn_finisher_thrust(origin: Vector3, forward: Vector3) -> void:
 	})
 	VFX.spawn_pierce_beam(host, start_main - right * 0.14 - Vector3.UP * 0.06, (fwd - right * 0.08).normalized(), {
 		"element_type": element_type,
+		"skip_fire_preset": true,
 		"length": 4.2,
 		"width": 0.16,
 		"advance": 1.20,
@@ -453,12 +531,4 @@ func _spawn_ground_dust(host: Node, at: Vector3, amount: int, lifetime: float, r
 	_track_transient(dust, lifetime + 0.14)
 
 func _spawn_flash_light(host: Node, at: Vector3, col: Color, energy: float, rng: float, dur: float) -> void:
-	var flash := OmniLight3D.new()
-	flash.light_color = col
-	flash.light_energy = energy
-	flash.omni_range = rng
-	host.add_child(flash)
-	flash.global_position = at
-	var tw := flash.create_tween()
-	tw.tween_property(flash, "light_energy", 0.0, dur).set_ease(Tween.EASE_OUT)
-	tw.tween_callback(flash.queue_free)
+	VFX.trigger_pooled_flash_light(host, at, col, energy, rng, dur, false)
