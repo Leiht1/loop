@@ -1,6 +1,9 @@
 class_name VFXFactory
 extends RefCounted
 
+# 保留用户选择：关闭技能及战斗扬尘，元素烟雾与火星独立保留。
+static var ground_dust_enabled := false
+
 ## 通用高级战斗特效底座工厂：
 ## - 统一暴露三色色彩架构（core_color / edge_color / ink_edge_color），默认无属性锐利银白/冷钢色，
 ##   支持后续秘境附魔（fire / thunder / ice / wind）按需传参一键换色。
@@ -2889,6 +2892,8 @@ static func spawn_rock_debris(parent: Node, point: Vector3, impulse_dir: Vector3
 
 static func spawn_ground_dust_burst(parent: Node, point: Vector3, forward: Vector3,
 		amount := 14, radius := 0.85, vel_max := 3.2, scale_max := 1.2, radial := true) -> void:
+	if not ground_dust_enabled:
+		return
 	if DisplayServer.get_name() == "headless" or not is_instance_valid(parent):
 		return
 	var dust: CPUParticles3D = CPUParticles3D.new()
@@ -4528,6 +4533,8 @@ static func _spawn_resonance_refraction_shockwave(host: Node, ground_pos: Vector
 
 ## 第 3 拍单层贴地柔和暖灰石尘气浪（ground_dust_shockwave.png，#9A958E，峰值透明度 0.24~0.34，绝不遮盖熔岩地裂）
 static func _spawn_resonance_torn_blast_wave(host: Node, ground_pos: Vector3, ground_nrm: Vector3, ground_cfg: Dictionary) -> void:
+	if not ground_dust_enabled:
+		return
 	if DisplayServer.get_name() == "headless" or not is_instance_valid(host):
 		return
 	ensure_vfx_resources_cached()

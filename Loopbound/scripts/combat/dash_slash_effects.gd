@@ -296,7 +296,7 @@ func set_wake(forward: Vector3, emitting: bool) -> void:
 	wake.emitting = emitting
 	ground_wake.global_position = global_position - forward * 0.34 + Vector3.UP * 0.18
 	ground_wake.direction = (-forward + Vector3.UP * 0.19).normalized()
-	ground_wake.emitting = emitting
+	ground_wake.emitting = emitting and VFXFactory.ground_dust_enabled
 
 func impact(point: Vector3, forward: Vector3, sweep_direction: Vector3) -> void:
 	var host := get_parent().get_parent()

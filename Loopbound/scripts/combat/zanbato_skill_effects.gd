@@ -1108,6 +1108,8 @@ func _spawn_ground_wind_ring(host: Node, at: Vector3, size_m: float, duration: f
 	tw.chain().tween_callback(ring.queue_free)
 
 func _spawn_ground_dust(host: Node, at: Vector3, amount: int, lifetime: float, ring_r: float, vel_max: float, scale_max: float) -> void:
+	if not VFX.ground_dust_enabled:
+		return
 	var dust := CPUParticles3D.new()
 	dust.emitting = false
 	dust.amount = amount

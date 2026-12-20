@@ -330,7 +330,7 @@ func _process(delta: float) -> void:
 		wind_layers[i].set_shader_parameter("intensity", strength)
 		wind_layers[i].set_shader_parameter("burst", burst_level)
 		wind_layers[i].set_shader_parameter("finisher", finisher)
-	dust_material.set_shader_parameter("intensity", strength)
+	dust_material.set_shader_parameter("intensity", strength if VFXFactory.ground_dust_enabled else 0.0)
 	ground_ring.visible = strength > 0.01
 	if ground_ring.visible:
 		ground_ring_material.set_shader_parameter("intensity", strength)

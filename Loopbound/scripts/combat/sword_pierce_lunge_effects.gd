@@ -493,6 +493,8 @@ func _spawn_drifting_motes(host: Node, at: Vector3, amount: int, lifetime: float
 	_track_transient(motes, lifetime + 0.14)
 
 func _spawn_ground_dust(host: Node, at: Vector3, amount: int, lifetime: float, ring_r: float, vel_max: float, scale_max: float) -> void:
+	if not VFX.ground_dust_enabled:
+		return
 	var dust := CPUParticles3D.new()
 	dust.emitting = false
 	dust.amount = amount

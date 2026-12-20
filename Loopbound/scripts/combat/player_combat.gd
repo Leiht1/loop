@@ -2696,6 +2696,7 @@ func _spawn_zanbato_finisher_slam_vfx(host: Node, origin: Vector3, fwd: Vector3)
 
 	# 3. 贴地环形扬尘气浪（复用软深度混合体积烟尘着色器，呈现真实重劈震地扬尘）
 	var dust := CPUParticles3D.new()
+	dust.visible = VFXFactory.ground_dust_enabled
 	dust.emitting = false
 	dust.amount = 22
 	dust.lifetime = 0.56

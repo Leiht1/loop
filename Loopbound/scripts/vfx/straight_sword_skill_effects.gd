@@ -264,6 +264,8 @@ func spawn_deflect_gold_pierce(origin: Vector3, forward: Vector3, length_m := 4.
 	})
 
 func spawn_step_dust(origin: Vector3, forward: Vector3, heavy := false) -> void:
+	if not VFX.ground_dust_enabled:
+		return
 	if DisplayServer.get_name() == "headless":
 		return
 	var host := _get_world_host()
