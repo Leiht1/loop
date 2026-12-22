@@ -20,6 +20,7 @@ const ARC_ANGLE_DEG := 300.0
 const BLADE_REACH_MULTIPLIER := 1.8
 
 const STEEL_TINT := Color(0.92, 0.96, 1.0)
+const FIRE_HIT_TINT := Color(1.0, 0.54, 0.16)
 const SILVER_RIM := Color(0.84, 0.92, 1.0)
 const SILVER_CORE := Color(0.98, 0.99, 1.0)
 const SILVER_BODY := Color(0.06, 0.09, 0.13)
@@ -36,6 +37,8 @@ const SILVER_BODY := Color(0.06, 0.09, 0.13)
 
 var slash1_fired := false
 var slash2_fired := false
+var fire_wave1_spawned: bool = false
+var fire_wave2_spawned: bool = false
 var impact_hold_remaining := 0.0
 var arc_shape := CylinderShape3D.new()
 var arc_query := PhysicsShapeQueryParameters3D.new()
@@ -138,11 +141,15 @@ func _get_arc_radius() -> float:
 	return base_len * BLADE_REACH_MULTIPLIER
 
 func try_cast(facing: Vector3) -> bool:
+	var is_pure_fire: bool = (VFX.normalize_element_type(element_type) == &"fire")
+	var cast_tint: Color = FIRE_HIT_TINT if is_pure_fire else STEEL_TINT
 	if not begin_cast(facing, cooldown, Vector2(-1.0, -1.0), slash1_damage_multiplier,
-			slash1_stagger, 0.0, slash1_hitstop, STEEL_TINT):
+			slash1_stagger, 0.0, slash1_hitstop, cast_tint):
 		return false
 	slash1_fired = false
 	slash2_fired = false
+	fire_wave1_spawned = false
+	fire_wave2_spawned = false
 	impact_hold_remaining = 0.0
 	body.velocity = Vector3.ZERO
 	if effects != null:
@@ -189,9 +196,16 @@ func _execute_slash1() -> void:
 	var dmg := base_dmg * slash1_damage_multiplier
 	var gather_center := body.global_position + direction * (radius * 0.52)
 	var right := direction.cross(Vector3.UP).normalized()
+	var is_pure_fire: bool = (VFX.normalize_element_type(element_type) == &"fire")
+	var react_tint: Color = FIRE_HIT_TINT if is_pure_fire else STEEL_TINT
 
 	CombatSFX.play(self, &"attack_heavy_swing", 1.06, -1.6, 0.02)
-	_spawn_slash1_vfx(radius)
+	if is_pure_fire:
+		if not fire_wave1_spawned:
+			fire_wave1_spawned = true
+			_spawn_pure_fire_slash_wave(1, radius)
+	else:
+		_spawn_slash1_vfx(radius)
 
 	if not targets.is_empty():
 		impact_hold_remaining = slash1_hitstop
@@ -207,7 +221,7 @@ func _execute_slash1() -> void:
 			var pull_dir := to_center.normalized() if dist > 0.28 else direction
 			var pull_force := clampf(dist * 1.45, 1.35, pull_strength) if dist > 0.28 else 0.35
 			if t_node.has_method("apply_hit_reaction"):
-				t_node.apply_hit_reaction(pull_dir, pull_force, slash1_hitstop, STEEL_TINT)
+				t_node.apply_hit_reaction(pull_dir, pull_force, slash1_hitstop, react_tint)
 			var hit_pt := t_node.global_position + Vector3.UP * 1.02
 			if effects != null and effects.has_method("impact"):
 				effects.impact(hit_pt, pull_dir, right)
@@ -224,9 +238,16 @@ func _execute_slash2() -> void:
 	var base_dmg := float(weapon.damage) if is_instance_valid(weapon) else 25.0
 	var dmg := base_dmg * slash2_damage_multiplier
 	var right := direction.cross(Vector3.UP).normalized()
+	var is_pure_fire: bool = (VFX.normalize_element_type(element_type) == &"fire")
+	var react_tint: Color = FIRE_HIT_TINT if is_pure_fire else STEEL_TINT
 
 	CombatSFX.play(self, &"attack_heavy_swing", 0.88, -0.8, 0.02)
-	_spawn_slash2_x_vfx(radius)
+	if is_pure_fire:
+		if not fire_wave2_spawned:
+			fire_wave2_spawned = true
+			_spawn_pure_fire_slash_wave(2, radius)
+	else:
+		_spawn_slash2_x_vfx(radius)
 
 	if not targets.is_empty():
 		impact_hold_remaining = slash2_hitstop
@@ -239,7 +260,7 @@ func _execute_slash2() -> void:
 			away.y = 0.0
 			var push_dir := (direction * 0.65 + away.normalized() * 0.35).normalized() if away.length_squared() > 0.04 else direction
 			if t_node.has_method("apply_hit_reaction"):
-				t_node.apply_hit_reaction(push_dir, slash2_knockback, slash2_hitstop, STEEL_TINT)
+				t_node.apply_hit_reaction(push_dir, slash2_knockback, slash2_hitstop, react_tint)
 			var hit_pt := t_node.global_position + Vector3.UP * 1.08
 			if effects != null and effects.has_method("impact"):
 				effects.impact(hit_pt, push_dir, (right * -0.75 + Vector3.UP * 0.66).normalized())
@@ -283,9 +304,22 @@ func step(delta: float) -> void:
 	body.velocity.y = -6.0
 	body.move_and_slide()
 
+	var is_pure_fire: bool = (VFX.normalize_element_type(element_type) == &"fire")
 	if effects != null and effects.has_method("set_blade_trail"):
-		var trail_on := (elapsed >= 0.10 and elapsed <= 0.42) or (elapsed >= 0.52 and elapsed <= 0.86)
-		effects.set_blade_trail(trail_on, 0.25, 3.7)
+		if is_pure_fire:
+			# 纯火标杆模式：彻底关闭原白光/旧双层丝带底片，完全交由高分段 3D 纯火挥砍母版驱动
+			effects.set_blade_trail(false)
+		else:
+			var trail_on := (elapsed >= 0.10 and elapsed <= 0.42) or (elapsed >= 0.52 and elapsed <= 0.86)
+			effects.set_blade_trail(trail_on, 0.25, 3.7)
+
+	if is_pure_fire:
+		if not fire_wave1_spawned and elapsed >= 0.10:
+			fire_wave1_spawned = true
+			_spawn_pure_fire_slash_wave(1, _get_arc_radius())
+		if not fire_wave2_spawned and elapsed >= 0.52:
+			fire_wave2_spawned = true
+			_spawn_pure_fire_slash_wave(2, _get_arc_radius())
 
 	if not slash1_fired and elapsed >= SLASH1_HIT_TIME:
 		slash1_fired = true
@@ -317,8 +351,46 @@ func cancel(preserve_momentum := false, fadeout_time := 0.10) -> void:
 	end_cast(true, fadeout_time)
 
 # ==============================================================================
-# 视觉特效：300° 宽幅水墨圆月刀罡 + 聚怪向内气流丝线 + 0.25s 空中「X 型水墨圆月虚影」
+# 视觉特效：
+# - &"fire"：电影级纯火四层挥砍母版（1:1 锁死 300° 居中外径、零白光底、暗烟托底、切线/擦地火星、扫掠暖橙动态光）
+# - &"none" / 其他属性：保持原版 300° 水墨圆月刀罡与 X 型虚影不变
 # ==============================================================================
+
+func _spawn_pure_fire_slash_wave(segment_index: int, radius: float) -> void:
+	if DisplayServer.get_name() == "headless" or body == null or body.get_parent() == null:
+		return
+	var host: Node = body.get_parent()
+	var yaw: float = atan2(-direction.x, -direction.z)
+	var is_second: bool = (segment_index >= 2)
+	var y_off: float = 1.05 if is_second else 0.98
+	var roll_deg: float = 24.0 if is_second else -14.0
+	var sweep_sign: float = 1.0 if is_second else -1.0
+	var arc_basis: Basis = Basis(Vector3.UP, yaw) * Basis(Vector3.FORWARD, deg_to_rad(roll_deg))
+	var fallback_pos: Vector3 = body.global_position
+	var anchor_cb: Callable = func() -> Vector3:
+		return body.global_position if is_instance_valid(body) else fallback_pos
+
+	# XZ 圆心严格锚定在 body.global_position（零前移、零偏左/偏右旋转漂移），确保 300° 外锋与 _query_arc_targets 1:1 重合
+	var origin: Vector3 = Vector3(fallback_pos.x, fallback_pos.y + y_off, fallback_pos.z)
+	VFX.spawn_cinematic_fire_slash_wave(host, origin, arc_basis, {
+		"arc_deg": ARC_ANGLE_DEG,
+		"hit_radius": radius,
+		"outer_expand_ratio": 1.024 if is_second else 1.020,
+		"inner_radius": radius * (0.33 if is_second else 0.36),
+		"sweep_dir_sign": sweep_sign,
+		"stereo_thickness": 0.38 if is_second else 0.34,
+		"duration": 0.52 if is_second else 0.48,
+		"sweep_duration": 0.17,
+		"erode_start_time": 0.23 if is_second else 0.21,
+		"height_offset": y_off,
+		"ground_y": fallback_pos.y,
+		"anchor_getter": anchor_cb,
+		"core_hdr": 1.78 if is_second else 1.68,
+		"lead_edge_boost": 0.38 if is_second else 0.35,
+		"smoke_amount": 26 if is_second else 22,
+		"ember_amount": 38 if is_second else 32,
+		"light_energy": 3.75 if is_second else 3.35,
+	})
 
 func _spawn_slash1_vfx(radius: float) -> void:
 	if DisplayServer.get_name() == "headless" or body == null or body.get_parent() == null:
