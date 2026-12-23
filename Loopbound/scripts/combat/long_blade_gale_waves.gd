@@ -13,6 +13,7 @@ const ACTION := "long_blade_gale_waves"
 const KATANA_COMBO := preload("res://assets/animations/long_blade/long_blade_katana_combo.tres")
 const LONG_BLADE_FX := preload("res://scripts/combat/long_blade_skill_effects.gd")
 const VFX := preload("res://scripts/vfx/vfx_factory.gd")
+const LB_ELEM_VFX := preload("res://scripts/vfx/long_blade_element_vfx.gd")
 const GROUND_DUST_SHADER := preload("res://assets/vfx/dash_slash/ground_dust.gdshader")
 
 const DURATION := 1.24
@@ -21,6 +22,8 @@ const WAVE_RANGE := 11.0
 const GROUND_STREAK_STEP := 1.25
 
 const STEEL_TINT := Color(0.92, 0.96, 1.0)
+const FIRE_HIT_TINT := Color(1.0, 0.54, 0.16)
+const LIGHTNING_HIT_TINT := Color(0.42, 0.82, 1.0)
 const SILVER_RIM := Color(0.84, 0.92, 1.0)
 const SILVER_CORE := Color(0.98, 0.99, 1.0)
 const SILVER_BODY := Color(0.06, 0.09, 0.13)
@@ -162,8 +165,10 @@ func _get_melee_radius() -> float:
 	return base_len * 1.18
 
 func try_cast(facing: Vector3) -> bool:
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	var cast_tint: Color = FIRE_HIT_TINT if norm_elem == &"fire" else (LIGHTNING_HIT_TINT if norm_elem == &"lightning" else STEEL_TINT)
 	if not begin_cast(facing, cooldown, Vector2(-1.0, -1.0), wave1_damage_multiplier,
-			0.24, 1.4, 0.0, STEEL_TINT):
+			0.24, 1.4, 0.0, cast_tint):
 		return false
 	fired_count = 0
 	impact_hold_remaining = 0.0
@@ -199,37 +204,26 @@ func _physics_process(delta: float) -> void:
 		if world != null:
 			_sample_wave_hits(world, wave, prev_pos, next_pos)
 
-		# 地面风压划痕生成
+		# 地面风压划痕 / 元素轨迹余韵生成
 		var next_streak_at: float = float(wave["next_streak_at"])
 		var ground_y: float = float(wave["ground_y"])
 		var is_heavy: bool = bool(wave["is_heavy"])
-		while next_streak_at <= next_dist and next_streak_at < float(wave["max_range"]) - 0.25:
-			var streak_pos := Vector3(origin.x + dir.x * next_streak_at, ground_y, origin.z + dir.z * next_streak_at)
-			_spawn_ground_wind_streak(streak_pos, dir, is_heavy)
-			next_streak_at += GROUND_STREAK_STEP
-		wave["next_streak_at"] = next_streak_at
-
-		# 火附魔剑气波：沿刀气波背脊持续吐出贴近波体的翻涌序列帧火浪与轻烟（高度压低不挡视野）
-		if DisplayServer.get_name() != "headless" and element_type == &"fire":
-			var next_fire_at: float = float(wave.get("next_fire_at", 0.45))
+		var is_elem_wave: bool = bool(wave.get("element_vfx", false))
+		var wave_elem: StringName = wave.get("element_type", &"none")
+		if is_elem_wave:
 			var host_w: Node = body.get_parent()
-			if host_w != null:
-				while next_fire_at <= next_dist and next_fire_at < float(wave["max_range"]) - 0.35:
-					var f_center: Vector3 = origin + dir * next_fire_at - dir * 0.25
-					var right_w: Vector3 = dir.cross(Vector3.UP).normalized()
-					var spine_pts: Array[Vector3] = [
-						f_center - right_w * (0.55 if is_heavy else 0.72),
-						f_center,
-						f_center + right_w * (0.55 if is_heavy else 0.72),
-					]
-					VFX.spawn_fire_trail(host_w, f_center, dir, {
-						"world_points": spine_pts,
-						"scale": 0.92 if is_heavy else 0.74,
-						"lifetime": 0.38 if is_heavy else 0.32,
-						"amount": 9 if is_heavy else 6,
-					})
-					next_fire_at += 1.05
-			wave["next_fire_at"] = next_fire_at
+			if DisplayServer.get_name() != "headless" and host_w != null:
+				while next_streak_at <= next_dist and next_streak_at < float(wave["max_range"]) - 0.30:
+					var trail_pos := origin + dir * next_streak_at
+					LB_ELEM_VFX.spawn_gale_wave_trail_step(host_w, trail_pos, dir, ground_y, is_heavy, wave_elem)
+					next_streak_at += 1.85
+			wave["next_streak_at"] = next_streak_at
+		else:
+			while next_streak_at <= next_dist and next_streak_at < float(wave["max_range"]) - 0.25:
+				var streak_pos := Vector3(origin.x + dir.x * next_streak_at, ground_y, origin.z + dir.z * next_streak_at)
+				_spawn_ground_wind_streak(streak_pos, dir, is_heavy)
+				next_streak_at += GROUND_STREAK_STEP
+			wave["next_streak_at"] = next_streak_at
 
 		# 同步刀气网格位移与渐隐进度
 		var vis: Node3D = wave.get("visual", null)
@@ -239,15 +233,32 @@ func _physics_process(delta: float) -> void:
 			var start_scl: Vector3 = wave["start_scl"]
 			var end_scl: Vector3 = wave["end_scl"]
 			var scl := start_scl.lerp(end_scl, pow(progress, 0.72))
-			vis.global_transform = Transform3D(rot.scaled_local(scl), next_pos)
+			var cur_pos := next_pos
+			var cur_rot := rot
+			var w_age: float = float(wave.get("age", 0.0)) + delta
+			wave["age"] = w_age
+			if is_elem_wave and wave_elem == &"lightning":
+				# 雷刀波飞行中高频轻微锯齿抖动与明暗微闪
+				var right_w := dir.cross(Vector3.UP).normalized()
+				var jit := sin(w_age * 115.0) * 0.055 + cos(w_age * 173.0) * 0.032
+				cur_pos += right_w * jit + Vector3.UP * (sin(w_age * 141.0) * 0.035)
+				cur_rot = rot * Basis(Vector3.FORWARD, sin(w_age * 128.0) * 0.05)
+			vis.global_transform = Transform3D(cur_rot.scaled_local(scl), cur_pos)
 			var wmat: ShaderMaterial = wave.get("shader_mat", null)
 			var cmat: ShaderMaterial = wave.get("core_mat", null)
-			# 飞行全程丝缕翻涌，末段 26% 随 dissolve_progress 从边缘与尾部撕裂消散
-			var diss := 0.0 if progress < 0.74 else clampf((progress - 0.74) / 0.26, 0.0, 1.0)
+			var glow_l: OmniLight3D = wave.get("light", null)
+			var diss_start := 0.68 if is_elem_wave else 0.74
+			var diss := 0.0 if progress < diss_start else clampf((progress - diss_start) / (1.0 - diss_start), 0.0, 1.0)
 			if wmat != null:
 				wmat.set_shader_parameter("dissolve_progress", diss)
+				if is_elem_wave and wave_elem == &"lightning":
+					var base_hdr: float = float(wave.get("base_hdr", 1.40))
+					var flicker := 0.82 + 0.32 * absf(sin(w_age * 92.0 + float(wave.get("roll_deg", 0.0))))
+					wmat.set_shader_parameter("core_hdr", clampf(base_hdr * flicker, 1.05, 1.72))
 			if cmat != null:
 				cmat.set_shader_parameter("dissolve_progress", diss)
+			if is_instance_valid(glow_l):
+				glow_l.light_energy = maxf(0.0, (3.4 if is_heavy else 2.2) * (1.0 - diss))
 
 		if next_dist >= float(wave["max_range"]):
 			if is_instance_valid(vis):
@@ -286,8 +297,10 @@ func _sample_wave_hits(world: World3D, wave: Dictionary, prev_pos: Vector3, next
 		t_node.receive_hit(dmg)
 		if stag > 0.0 and t_node.has_method("apply_stagger"):
 			t_node.apply_stagger(stag)
+		var norm_elem: StringName = VFX.normalize_element_type(element_type)
+		var react_tint: Color = FIRE_HIT_TINT if norm_elem == &"fire" else (LIGHTNING_HIT_TINT if norm_elem == &"lightning" else STEEL_TINT)
 		if t_node.has_method("apply_hit_reaction"):
-			t_node.apply_hit_reaction(dir, kb, hs, STEEL_TINT)
+			t_node.apply_hit_reaction(dir, kb, hs, react_tint)
 		var hit_pt := t_node.global_position + Vector3.UP * 1.05
 		if effects != null and effects.has_method("impact"):
 			effects.impact(hit_pt, dir, sweep)
@@ -345,8 +358,10 @@ func _execute_melee_slash(slash_idx: int) -> void:
 		t_node.receive_hit(dmg)
 		if t_node.has_method("apply_stagger"):
 			t_node.apply_stagger(stag)
+		var norm_elem: StringName = VFX.normalize_element_type(element_type)
+		var react_tint: Color = FIRE_HIT_TINT if norm_elem == &"fire" else (LIGHTNING_HIT_TINT if norm_elem == &"lightning" else STEEL_TINT)
 		if t_node.has_method("apply_hit_reaction"):
-			t_node.apply_hit_reaction(direction, kb, hs, STEEL_TINT)
+			t_node.apply_hit_reaction(direction, kb, hs, react_tint)
 		var hit_pt := t_node.global_position + Vector3.UP * 1.02
 		if effects != null and effects.has_method("impact"):
 			effects.impact(hit_pt, direction, sweep)
@@ -416,49 +431,68 @@ func _fire_slash_and_wave(slash_idx: int) -> void:
 
 	if DisplayServer.get_name() != "headless":
 		var host := body.get_parent()
+		var norm_elem: StringName = VFX.normalize_element_type(element_type)
 		if host != null:
-			# 挥砍本体宽幅水墨刀弧（贴身爆发层次）
-			VFX.spawn_arc_slash(host, body.global_position + Vector3.UP * (1.16 if is_heavy else 1.02) + direction * 0.24, rot, {
-				"weapon_style": &"long_blade",
-				"element_type": element_type,
-				"arc_deg": 168.0 if is_heavy else 148.0,
-				"inner_radius": 0.76,
-				"outer_radius": 2.35 if is_heavy else 1.95,
-				"start_scale": Vector3(0.84, 1.0, 0.84),
-				"end_scale": Vector3(1.36, 1.0, 1.28) if is_heavy else Vector3(1.22, 1.0, 1.18),
-				"travel_dist": 0.75 if is_heavy else 0.45,
-				"travel_dir": direction,
-				"duration": 0.34 if is_heavy else 0.27,
-				"streak_density": 14.0,
-				"tail_fray": 1.66,
-				"razor_width": 0.072 if is_heavy else 0.062,
-				"core_hdr": 4.5 if is_heavy else 3.7,
-				"ink_edge_strength": 0.80,
-				"dual_layer": is_heavy,
-			})
-			CombatVFX.spawn_afterimage(body.visual, host, SILVER_BODY,
-				SILVER_CORE if is_heavy else SILVER_RIM, 0.24 if is_heavy else 0.16, 2.7 if is_heavy else 2.0)
-			VFX.spawn_shockwave_ring(host, origin, direction, 3.6 if is_heavy else 2.4, 0.24 if is_heavy else 0.18, {
-				"weapon_style": &"long_blade",
-				"element_type": element_type,
-				"ring_thickness": 0.085,
-				"core_hdr": 4.4 if is_heavy else 3.6,
-				"ink_edge_strength": 0.66,
-				"cone_depth": 0.55 if is_heavy else 0.35,
-				"advance_dist": 0.9 if is_heavy else 0.5,
-			})
-			if is_heavy:
-				VFX.spawn_shockwave_ring(host, body.global_position + Vector3.UP * 0.12 + direction * 0.95, Vector3.UP, 4.8, 0.32, {
+			if norm_elem == &"fire" or norm_elem == &"lightning":
+				var fallback_p := body.global_position
+				var anchor_cb := func() -> Vector3:
+					return body.global_position if is_instance_valid(body) else fallback_p
+				LB_ELEM_VFX.spawn_gale_caster_slash(
+					host,
+					body.global_position + Vector3.UP * (1.16 if is_heavy else 1.02) + direction * 0.24,
+					direction,
+					roll_deg,
+					is_heavy,
+					norm_elem,
+					body.global_position.y,
+					anchor_cb
+				)
+				CombatVFX.spawn_afterimage(body.visual, host, SILVER_BODY,
+					FIRE_HIT_TINT if norm_elem == &"fire" else LIGHTNING_HIT_TINT,
+					0.24 if is_heavy else 0.16, 2.5 if is_heavy else 1.9)
+			else:
+				# 挥砍本体宽幅水墨刀弧（贴身爆发层次）
+				VFX.spawn_arc_slash(host, body.global_position + Vector3.UP * (1.16 if is_heavy else 1.02) + direction * 0.24, rot, {
 					"weapon_style": &"long_blade",
 					"element_type": element_type,
-					"ring_thickness": 0.09,
-					"radial_streaks": 18.0,
-					"core_hdr": 4.4,
-					"ink_edge_strength": 0.72,
+					"arc_deg": 168.0 if is_heavy else 148.0,
+					"inner_radius": 0.76,
+					"outer_radius": 2.35 if is_heavy else 1.95,
+					"start_scale": Vector3(0.84, 1.0, 0.84),
+					"end_scale": Vector3(1.36, 1.0, 1.28) if is_heavy else Vector3(1.22, 1.0, 1.18),
+					"travel_dist": 0.75 if is_heavy else 0.45,
+					"travel_dir": direction,
+					"duration": 0.34 if is_heavy else 0.27,
+					"streak_density": 14.0,
+					"tail_fray": 1.66,
+					"razor_width": 0.072 if is_heavy else 0.062,
+					"core_hdr": 4.5 if is_heavy else 3.7,
+					"ink_edge_strength": 0.80,
+					"dual_layer": is_heavy,
 				})
-				VFX.spawn_ground_dust_burst(host, body.global_position + Vector3.UP * 0.12 + direction * 0.95, direction, 18, 1.05, 4.2, 1.35, false)
-			if element_type != &"fire":
-				VFX.spawn_element_accent_particles(host, origin, direction, element_type, 1.4 if is_heavy else 1.0)
+				CombatVFX.spawn_afterimage(body.visual, host, SILVER_BODY,
+					SILVER_CORE if is_heavy else SILVER_RIM, 0.24 if is_heavy else 0.16, 2.7 if is_heavy else 2.0)
+				VFX.spawn_shockwave_ring(host, origin, direction, 3.6 if is_heavy else 2.4, 0.24 if is_heavy else 0.18, {
+					"weapon_style": &"long_blade",
+					"element_type": element_type,
+					"ring_thickness": 0.085,
+					"core_hdr": 4.4 if is_heavy else 3.6,
+					"ink_edge_strength": 0.66,
+					"cone_depth": 0.55 if is_heavy else 0.35,
+					"advance_dist": 0.9 if is_heavy else 0.5,
+				})
+				if is_heavy:
+					VFX.spawn_shockwave_ring(host, body.global_position + Vector3.UP * 0.12 + direction * 0.95, Vector3.UP, 4.8, 0.32, {
+						"weapon_style": &"long_blade",
+						"element_type": element_type,
+						"ring_thickness": 0.09,
+						"radial_streaks": 18.0,
+						"core_hdr": 4.4,
+						"ink_edge_strength": 0.72,
+					})
+					VFX.spawn_ground_dust_burst(host, body.global_position + Vector3.UP * 0.12 + direction * 0.95, direction, 18, 1.05, 4.2, 1.35, false)
+				if element_type != &"fire":
+					VFX.spawn_element_accent_particles(host, origin, direction, element_type, 1.4 if is_heavy else 1.0)
 		if is_instance_valid(body.camera_rig):
 			if body.camera_rig.has_method("impulse_shake"):
 				body.camera_rig.impulse_shake(0.58 if is_heavy else 0.24, 0.20 if is_heavy else 0.11,
@@ -498,13 +532,17 @@ func step(delta: float) -> void:
 	body.velocity.y = -6.0
 	body.move_and_slide()
 
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
 	if effects != null and effects.has_method("set_blade_trail"):
-		var trail_on := (
-			(elapsed >= 0.13 and elapsed <= 0.36)
-			or (elapsed >= 0.49 and elapsed <= 0.73)
-			or (elapsed >= 0.86 and elapsed <= 1.15)
-		)
-		effects.set_blade_trail(trail_on, 0.26 if elapsed >= 0.86 else 0.20, 4.1 if elapsed >= 0.86 else 3.4)
+		if norm_elem == &"fire" or norm_elem == &"lightning":
+			effects.set_blade_trail(false)
+		else:
+			var trail_on := (
+				(elapsed >= 0.13 and elapsed <= 0.36)
+				or (elapsed >= 0.49 and elapsed <= 0.73)
+				or (elapsed >= 0.86 and elapsed <= 1.15)
+			)
+			effects.set_blade_trail(trail_on, 0.26 if elapsed >= 0.86 else 0.20, 4.1 if elapsed >= 0.86 else 3.4)
 
 	while fired_count < SLASH_TIMES.size() and elapsed >= float(SLASH_TIMES[fired_count]):
 		var idx := fired_count
@@ -581,13 +619,25 @@ func _attach_wave_visual(wave: Dictionary) -> void:
 		return
 	var host := body.get_parent()
 	var is_heavy: bool = bool(wave["is_heavy"])
+	var rot: Basis = wave["rot"]
+	var start_scl: Vector3 = wave["start_scl"]
+	var origin: Vector3 = wave["origin"]
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	if norm_elem == &"fire" or norm_elem == &"lightning":
+		var info := LB_ELEM_VFX.create_gale_wave_visual(host, origin, rot, start_scl, is_heavy, norm_elem)
+		wave["visual"] = info["visual"]
+		wave["shader_mat"] = info["shader_mat"]
+		wave["core_mat"] = info["core_mat"]
+		wave["light"] = info["light"]
+		wave["element_vfx"] = true
+		wave["element_type"] = norm_elem
+		wave["base_hdr"] = info["base_hdr"]
+		wave["age"] = 0.0
+		return
 	var wmesh := _get_wave_mesh()
 
 	var root := Node3D.new()
 	host.add_child(root)
-	var rot: Basis = wave["rot"]
-	var start_scl: Vector3 = wave["start_scl"]
-	var origin: Vector3 = wave["origin"]
 	root.global_transform = Transform3D(rot.scaled_local(start_scl), origin)
 	root.reset_physics_interpolation()
 

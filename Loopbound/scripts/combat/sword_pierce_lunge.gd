@@ -92,6 +92,26 @@ static func _build_clean_lunge_clip(run_src: Animation, thrust_src: Animation, i
 		dst.track_set_path(new_idx, path)
 		dst.track_set_interpolation_type(new_idx, thrust_src.track_get_interpolation_type(t_idx))
 
+		if t_type == Animation.TYPE_ROTATION_3D and String(path).get_slice(":", 1) == "Hip":
+			# 校正 EnergyThrust 弓步段 Hip 偏右约 16°，使人物持剑定姿正对前方 -Z
+			var hip_yaw_fix := Quaternion(Vector3.UP, deg_to_rad(16.0))
+			for s in range(steps + 1):
+				var dst_t := (float(s) / float(steps)) * DURATION
+				var lunge_q: Quaternion = (hip_yaw_fix * thrust_src.rotation_track_interpolate(t_idx, 0.50).normalized()).normalized()
+				var val := lunge_q
+				if dst_t < 0.26:
+					var b := smoothstep(0.15, 0.26, dst_t)
+					var rq: Quaternion = run_src.rotation_track_interpolate(r_idx, fposmod(dst_t * 1.1, run_len)).normalized() if r_idx >= 0 else lunge_q
+					val = rq.slerp(lunge_q, b).normalized()
+				elif dst_t > 1.08:
+					var rec_u := clampf((dst_t - 1.08) / (DURATION - 1.08), 0.0, 1.0)
+					var rec_t := lerpf(0.78, 0.90, minf(rec_u * 1.25, 1.0))
+					var rec_q: Quaternion = (Quaternion.IDENTITY.slerp(hip_yaw_fix, 1.0 - smoothstep(0.0, 0.55, rec_u)) * thrust_src.rotation_track_interpolate(t_idx, rec_t).normalized()).normalized()
+					var idle_q: Quaternion = idle_src.rotation_track_interpolate(i_idx, 0.0).normalized() if i_idx >= 0 else rec_q
+					val = lunge_q.slerp(rec_q, smoothstep(0.0, 0.38, rec_u)).slerp(idle_q, smoothstep(0.62, 1.0, rec_u)).normalized()
+				dst.rotation_track_insert_key(new_idx, dst_t, val)
+			continue
+
 		for s in range(steps + 1):
 			var dst_t := (float(s) / float(steps)) * DURATION
 			if t_type == Animation.TYPE_POSITION_3D:
@@ -157,11 +177,11 @@ static func _build_clean_lunge_clip(run_src: Animation, thrust_src: Animation, i
 					var fore_g := up_g * Basis(fore_local)
 					hand_local = WuxiaDodgeBuilder.blend_local_rot(dst, track_map["R_Hand"], t, fore_g, d_hand, 0.92 * w_dash)
 				elif w_lunge > 0.01:
-					# 连刺定姿段：右臂与剑尖笔直水平前刺 -Z，叠加极轻微高频前冲微振（还原视频 00:02~00:04）
+					# 连刺定姿段：右臂与剑尖笔直水平前刺 -Z（补偿直剑 78° 握持倾角带来的 12° 右偏，使剑刃严格直指正前 -Z）
 					var pulse := 0.03 * sin((t - 0.24) * 58.0)
 					var l_up := WuxiaDodgeBuilder.make_arm_basis(Vector3(-0.08, 0.04 + pulse, -0.995).normalized(), Vector3.UP, false)
 					var l_fore := WuxiaDodgeBuilder.make_arm_basis(Vector3(-0.02, 0.03 + pulse * 0.5, -0.999).normalized(), Vector3.UP, false)
-					var l_hand := WuxiaDodgeBuilder.make_rhand_basis(Vector3(0.0, 0.02, -1.0).normalized(), Vector3(0.0, 1.0, 0.0))
+					var l_hand := WuxiaDodgeBuilder.make_rhand_basis(Vector3(-0.208, 0.02, -0.978).normalized(), Vector3(0.0, 1.0, 0.0))
 					up_local = WuxiaDodgeBuilder.blend_local_rot(dst, track_map["R_Upperarm"], t, clav_g, l_up, 0.96 * w_lunge)
 					var up_g := clav_g * Basis(up_local)
 					fore_local = WuxiaDodgeBuilder.blend_local_rot(dst, track_map["R_Forearm"], t, up_g, l_fore, 0.96 * w_lunge)
@@ -250,7 +270,7 @@ func _fire_thrust(idx: int) -> void:
 				Color(0.06, 0.08, 0.12), STEEL_TINT, 0.24, 2.6)
 	else:
 		CombatSFX.play(self, &"attack_light_swing", 1.18 + float(idx) * 0.03, -4.2, 0.02)
-		effects.spawn_rapid_needle(body.global_position, thrust_dir, lat_off, 3.8, 0.25, 3.6)
+		effects.spawn_rapid_needle(body.global_position, thrust_dir, lat_off, 3.8, 0.25, 3.6, direction)
 		if idx % 2 == 0 and DisplayServer.get_name() != "headless" and body.get_parent() != null:
 			CombatVFX.spawn_afterimage(body.visual, body.get_parent(),
 				Color(0.06, 0.08, 0.11), STEEL_TINT, 0.20, 2.0)

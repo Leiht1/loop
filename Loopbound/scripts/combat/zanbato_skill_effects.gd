@@ -209,8 +209,11 @@ func set_blade_trail(enabled: bool, life := 0.28, core_hdr := 3.9, edge_col: Col
 		ribbon_mat.set_shader_parameter("edge_color", edge_col if edge_col.r >= 0.0 else pal["edge_color"])
 		ribbon_mat.set_shader_parameter("mid_color", pal.get("mid_color", pal["edge_color"]))
 		ribbon_mat.set_shader_parameter("ink_edge_color", pal["ink_edge_color"])
+		var is_lightning_trail: bool = (element_type == &"lightning" and not deflect_gold)
 		ribbon_mat.set_shader_parameter("effect_mode", int(pal.get("effect_mode", 0)))
 		ribbon_mat.set_shader_parameter("fire_layer", 1 if is_fire_dual else 0)
+		ribbon_mat.set_shader_parameter("flow_speed", 6.4 if is_lightning_trail else (6.2 if is_fire_dual else 2.3))
+		ribbon_mat.set_shader_parameter("streak_stretch", 1.05 if (is_fire_dual or is_lightning_trail) else 1.18)
 		ribbon_mat.set_shader_parameter("core_hdr", core_hdr)
 		ribbon_mat.set_shader_parameter("edge_hdr", 2.5 if deflect_gold else 1.52)
 		ribbon_mat.set_shader_parameter("opacity_scale", 0.96)
@@ -641,7 +644,7 @@ func spawn_charge_crescent_arc(origin: Vector3, forward: Vector3) -> void:
 # ==============================================================================
 # E 裂地重砸：厚重竖直劈地弧光 + 三层扩散 shockwave_ring + 裂纹贴花 + 碎石扬尘 + 重星芒
 # ==============================================================================
-func spawn_earth_slam_vfx(origin: Vector3, forward: Vector3) -> void:
+func spawn_earth_slam_vfx(origin: Vector3, forward: Vector3, aoe_radius := 3.8) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var host := _get_world_host()
@@ -653,6 +656,65 @@ func spawn_earth_slam_vfx(origin: Vector3, forward: Vector3) -> void:
 	var yaw := atan2(-fwd.x, -fwd.z)
 	var yaw_basis := Basis(Vector3.UP, yaw)
 	var slam_pt := origin + fwd * 1.65
+
+	# 纯火砸地母版（carrier_type = &"slam"）：四层立体纯火重构，1:1 保留全部表现层与真实 AOE 半径
+	if element_type == &"fire":
+		var v_fire_basis := yaw_basis * Basis(Vector3.FORWARD, deg_to_rad(90.0))
+		VFX.spawn_cinematic_fire_slash_wave(host, slam_pt + Vector3.UP * 1.25, v_fire_basis, {
+			"arc_deg": 176.0,
+			"hit_radius": 2.85,
+			"inner_radius": 0.76,
+			"stereo_thickness": 0.42,
+			"duration": 0.45,
+			"sweep_duration": 0.14,
+			"ground_y": origin.y,
+			"core_hdr": 1.88,
+			"smoke_amount": 14,
+			"ember_amount": 18,
+			"light_energy": 2.0,
+		})
+		VFX.spawn_cinematic_fire_slam(host, slam_pt, fwd, {
+			"aoe_radius": aoe_radius,
+			"wave_height": 1.92,
+			"wave_duration": 1.00,
+			"master_duration": 2.20,
+			"with_pillar": false,
+			"cracks_duration": 1.85,
+			"debris_count": 34,
+			"debris_scale": 1.35,
+			"smoke_ring_amount": 28,
+			"smoke_center_amount": 16,
+			"ember_amount": 44,
+			"light_energy": 5.8,
+			"light_range": 9.2,
+			"light_duration": 1.10,
+		})
+		return
+
+	# 纯雷落雷砸地（主落雷 + 双层贴地雷网 1:1 撑满 AOE + 外圈 3~5 道非对称次级落雷 + 高压频闪）
+	if element_type == &"lightning":
+		VFX.spawn_cinematic_lightning_slam(host, slam_pt, fwd, {
+			"aoe_radius": aoe_radius,
+			"with_wave": false,
+			"wave_duration": 0.45,
+			"master_duration": 2.20,
+			"with_pillar": true,
+			"pillar_duration": 0.42,
+			"bolt_width": 4.2,
+			"bolt_height": 11.4,
+			"core_hdr": 2.08,
+			"ground_arc_duration": 1.10,
+			"cracks_duration": 1.70,
+			"debris_count": 34,
+			"debris_scale": 1.35,
+			"with_smoke": false,
+			"ember_amount": 64,
+			"light_energy": 7.6,
+			"light_range": 10.6,
+			"light_flash_duration": 0.12,
+			"light_duration": 0.80,
+		})
+		return
 
 	# 1. 竖直劈落厚重双层冷钢暗金刀罡（slash_ribbon）
 	var v_basis := yaw_basis * Basis(Vector3.FORWARD, deg_to_rad(90.0))

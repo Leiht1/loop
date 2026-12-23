@@ -150,6 +150,20 @@ func clear_active_vfx() -> void:
 	active_nodes.clear()
 
 func set_blade_trail(enabled: bool, life := 0.18) -> void:
+	if element_type == &"fire" or element_type == &"lightning":
+		trail_active = false
+		has_prev_sample = false
+		trail_dissolve = 0.0
+		flame_outer_dissolve = 0.0
+		trail_samples.clear()
+		flame_outer_samples.clear()
+		if ribbon.get_surface_count() > 0:
+			ribbon.clear_surfaces()
+		if flame_outer_ribbon.get_surface_count() > 0:
+			flame_outer_ribbon.clear_surfaces()
+		if is_instance_valid(flame_outer_visual):
+			flame_outer_visual.visible = false
+		return
 	trail_active = enabled
 	trail_life = life
 	if not enabled:
@@ -254,14 +268,40 @@ func spawn_dash_sparks(origin: Vector3, forward: Vector3) -> void:
 	var fwd := Vector3(forward.x, 0.0, forward.z).normalized()
 	if fwd.is_zero_approx():
 		fwd = Vector3.FORWARD
+	if element_type == &"fire":
+		VFX.spawn_fire_slash_sparks(host, origin + Vector3.UP * 0.22, (-fwd * 0.75 + Vector3.UP * 0.45).normalized(), 12, 0.86, false)
+		return
+	if element_type == &"lightning":
+		VFX.spawn_element_accent_particles(host, origin + Vector3.UP * 0.22, (-fwd * 0.75 + Vector3.UP * 0.45).normalized(), &"lightning", 0.86, false)
+		return
 	_spawn_silver_sparks(host, origin + Vector3.UP * 0.22, (-fwd * 0.75 + Vector3.UP * 0.45).normalized(),
 		16, 0.34, 2.4, 6.2, 42.0, 0.14)
 	_spawn_ground_dust(host, origin + Vector3.UP * 0.10, 8, 0.36, 0.35, 2.0, 0.72)
 
+func _get_sword_anchor(origin: Vector3, dir: Vector3, tip_ratio: float = 0.78) -> Vector3:
+	if is_instance_valid(weapon) and weapon.is_inside_tree():
+		var blade: Transform3D = weapon.get_global_transform_interpolated()
+		var blade_len: float = float(weapon.blade_length) if "blade_length" in weapon else 0.80
+		return blade * Vector3(0.0, blade_len * tip_ratio, 0.0)
+	var right: Vector3 = dir.cross(Vector3.UP).normalized()
+	return origin + Vector3.UP * 1.02 + right * 0.28 + dir * 0.65
+
+func _get_sword_center_dir(fallback_dir: Vector3) -> Vector3:
+	var fb: Vector3 = Vector3(fallback_dir.x, 0.0, fallback_dir.z)
+	fb = fb.normalized() if fb.length_squared() > 0.0001 else Vector3.FORWARD
+	if is_instance_valid(weapon) and weapon.is_inside_tree():
+		var blade_y: Vector3 = weapon.get_global_transform_interpolated().basis.y
+		var flat_blade: Vector3 = Vector3(blade_y.x, 0.0, blade_y.z)
+		if flat_blade.length_squared() > 0.12:
+			var blade_dir: Vector3 = flat_blade.normalized()
+			if blade_dir.dot(fb) > 0.5:
+				return blade_dir
+	return fb
+
 # ==============================================================================
 # 2. 高频连刺：极细银白穿刺光束 + 锥形破风气环 + 窄扇形高频银星
 # ==============================================================================
-func spawn_rapid_needle(origin: Vector3, thrust_dir: Vector3, lateral_offset: Vector3, length_m := 3.8, width_m := 0.20, intensity := 3.6) -> void:
+func spawn_rapid_needle(origin: Vector3, thrust_dir: Vector3, lateral_offset: Vector3, length_m := 3.8, width_m := 0.20, intensity := 3.6, center_dir := Vector3.ZERO) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var host := _get_world_host()
@@ -269,6 +309,90 @@ func spawn_rapid_needle(origin: Vector3, thrust_dir: Vector3, lateral_offset: Ve
 		return
 	var dir := thrust_dir.normalized() if thrust_dir.length_squared() > 0.001 else Vector3.FORWARD
 	var start_pt := origin + Vector3.UP * 1.02 + lateral_offset + dir * 0.35
+
+	if element_type == &"fire":
+		# 前 8 刺纯火母版：以实时剑身中轴为对称中心，将扇形偏航角左右完全对称施加在剑尖方向上
+		var ref_fwd: Vector3 = Vector3(center_dir.x, 0.0, center_dir.z)
+		var flat_thrust: Vector3 = Vector3(dir.x, 0.0, dir.z)
+		if ref_fwd.length_squared() > 0.0001:
+			ref_fwd = ref_fwd.normalized()
+		else:
+			ref_fwd = flat_thrust.normalized() if flat_thrust.length_squared() > 0.0001 else Vector3.FORWARD
+		flat_thrust = flat_thrust.normalized() if flat_thrust.length_squared() > 0.0001 else ref_fwd
+		var yaw_off: float = angle_difference(atan2(-ref_fwd.x, -ref_fwd.z), atan2(-flat_thrust.x, -flat_thrust.z))
+		var sword_center: Vector3 = _get_sword_center_dir(ref_fwd)
+		var fire_dir: Vector3 = (sword_center.rotated(Vector3.UP, yaw_off) + Vector3.UP * dir.y).normalized()
+		var fire_start: Vector3 = _get_sword_anchor(origin, sword_center, 0.78)
+		VFX.spawn_cinematic_fire_pierce(host, fire_start, fire_dir, {
+			"is_finisher": false,
+			"length": length_m,
+			"width": 1.14,
+			"advance": 0.36,
+			"duration": 0.28,
+			"core_hdr": 1.94,
+			"with_fire_ring": true,
+			"cone_ring_size": clampf(width_m * 4.6, 0.85, 1.55),
+			"cone_depth": 0.44,
+			"ring_offset": length_m * 0.18,
+			"burst_offset": 0.14,
+			"burst_width": 1.26,
+			"burst_length": 1.68,
+			"burst_duration": 0.17,
+			"burst_intensity": 1.65,
+			"smoke_amount": 5,
+			"ember_amount": 12,
+			"radial_amount": 14,
+			"light_energy": 2.2,
+			"light_range": 3.8,
+			"ground_y": origin.y,
+		})
+		return
+
+	if element_type == &"lightning":
+		# 前 8 刺蓝白雷枪：1:1 克隆火母版载体、尺寸、2~3 道交错重叠节奏与极细垂直破空电环（无黑烟、无脚底环、短促冷蓝白闪光）
+		var l_ref_fwd: Vector3 = Vector3(center_dir.x, 0.0, center_dir.z)
+		var l_flat_thrust: Vector3 = Vector3(dir.x, 0.0, dir.z)
+		if l_ref_fwd.length_squared() > 0.0001:
+			l_ref_fwd = l_ref_fwd.normalized()
+		else:
+			l_ref_fwd = l_flat_thrust.normalized() if l_flat_thrust.length_squared() > 0.0001 else Vector3.FORWARD
+		l_flat_thrust = l_flat_thrust.normalized() if l_flat_thrust.length_squared() > 0.0001 else l_ref_fwd
+		var l_yaw_off: float = angle_difference(atan2(-l_ref_fwd.x, -l_ref_fwd.z), atan2(-l_flat_thrust.x, -l_flat_thrust.z))
+		var l_sword_center: Vector3 = _get_sword_center_dir(l_ref_fwd)
+		var lightning_dir: Vector3 = (l_sword_center.rotated(Vector3.UP, l_yaw_off) + Vector3.UP * dir.y).normalized()
+		var lightning_start: Vector3 = _get_sword_anchor(origin, l_sword_center, 0.78)
+		VFX.spawn_cinematic_lightning_pierce(host, lightning_start, lightning_dir, {
+			"is_finisher": false,
+			"length": length_m,
+			"width": 1.14,
+			"advance": 0.36,
+			"duration": 0.28,
+			"core_hdr": 1.56,
+			"flow_speed_a": 9.4,
+			"flow_speed_b": 15.8,
+			"distortion_strength": 0.042,
+			"with_fire_ring": true,
+			"cone_ring_size": clampf(width_m * 4.6, 0.85, 1.55),
+			"cone_depth": 0.44,
+			"ring_offset": length_m * 0.18,
+			"burst_offset": 0.14,
+			"burst_width": 1.24,
+			"burst_length": 1.66,
+			"burst_duration": 0.16,
+			"burst_intensity": 1.48,
+			"with_smoke": false,
+			"ember_amount": 14,
+			"radial_amount": 16,
+			"light_energy": 2.6,
+			"light_range": 4.2,
+			"light_flash_duration": 0.068,
+			"ground_y": origin.y,
+		})
+		return
+
+	if element_type == &"none":
+		# 无属性冷钢穿刺同样锚定在当前持剑剑身/剑尖位置（不再从胸口发出）
+		start_pt = _get_sword_anchor(origin, dir, 0.72) + lateral_offset * 0.40
 
 	VFX.spawn_pierce_beam(host, start_pt, dir, {
 		"element_type": element_type,
@@ -305,6 +429,188 @@ func spawn_finisher_thrust(origin: Vector3, forward: Vector3) -> void:
 
 	# 主贯穿液银光束 + 左右双伴生极细银丝
 	var start_main := origin + Vector3.UP * 1.02 + fwd * 0.35
+	if element_type == &"fire":
+		# 第 9 刺终结重刺纯火全套母版：1:1 保留并升级原版全部特效层（主巨枪 + 双伴生副枪 + 垂直/地面巨型双层炽火爆燃环 + 满屏火星星屑 + 无方框熔岩热裂 + 暗烟/暖光）
+		var sword_center: Vector3 = _get_sword_center_dir(fwd)
+		var sword_right: Vector3 = sword_center.cross(Vector3.UP).normalized()
+		var sword_yaw: float = atan2(-sword_center.x, -sword_center.z)
+		var fire_finisher_start: Vector3 = _get_sword_anchor(origin, sword_center, 0.78)
+
+		# 1) 加粗炽火巨枪（自带剑尖破空双环、巨型双层爆闪、前向与四周放射火针、暗烟、主暖光及地面热光）
+		VFX.spawn_cinematic_fire_pierce(host, fire_finisher_start, sword_center, {
+			"is_finisher": true,
+			"length": 5.4,
+			"width": 2.15,
+			"advance": 0.56,
+			"duration": 0.38,
+			"core_hdr": 2.22,
+			"with_fire_ring": true,
+			"cone_ring_size": 2.05,
+			"cone_depth": 0.65,
+			"ring_offset": 0.78,
+			"burst_offset": 0.18,
+			"burst_width": 2.65,
+			"burst_length": 3.40,
+			"burst_duration": 0.28,
+			"burst_intensity": 2.05,
+			"smoke_amount": 14,
+			"ember_amount": 32,
+			"radial_amount": 60,
+			"light_energy": 4.5,
+			"light_range": 6.6,
+			"ground_y": origin.y,
+		})
+		# 2) 左右双伴生炽火副枪（1:1 还原原版终结三枪层次）
+		VFX.spawn_cinematic_fire_pierce(host, fire_finisher_start + sword_right * 0.16 + Vector3.UP * 0.06, (sword_center + sword_right * 0.08).normalized(), {
+			"is_finisher": false,
+			"is_companion": true,
+			"length": 4.4,
+			"width": 0.78,
+			"advance": 0.44,
+			"duration": 0.28,
+			"core_hdr": 1.92,
+		})
+		VFX.spawn_cinematic_fire_pierce(host, fire_finisher_start - sword_right * 0.16 - Vector3.UP * 0.06, (sword_center - sword_right * 0.08).normalized(), {
+			"is_finisher": false,
+			"is_companion": true,
+			"length": 4.4,
+			"width": 0.78,
+			"advance": 0.44,
+			"duration": 0.28,
+			"core_hdr": 1.92,
+		})
+
+		# 3) 垂直于刺击方向的极细断续炽火破空锋线（1:1 对齐原版垂直破空环尺寸，彻底移除地面水平发光圆环）
+		var fire_burst_pt: Vector3 = fire_finisher_start + sword_center * 1.45
+		VFX.spawn_cinematic_fire_pierce_ring(host, fire_burst_pt, sword_center, 2.65, 0.20, {
+			"cone_depth": 0.58,
+			"advance_dist": 0.75,
+			"core_hdr": 1.35,
+		})
+
+		# 4) 漫天飘散高亮炽火星屑（1:1 替换原版 _spawn_drifting_motes）
+		_spawn_fire_drifting_motes(host, fire_burst_pt + sword_center * 0.35, 28, 0.92)
+
+		# 5) 极轻无方框暗焦裂痕（无水平亮圈）
+		var lava_crater := MeshInstance3D.new()
+		var lava_plane := PlaneMesh.new()
+		lava_plane.size = Vector2(3.8, 3.8)
+		lava_crater.mesh = lava_plane
+		lava_crater.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var lcmat := ShaderMaterial.new()
+		lcmat.shader = GROUND_CRATER_SHADER
+		lcmat.set_shader_parameter("progress", 0.0)
+		lcmat.set_shader_parameter("ember_color", Color(0.55, 0.16, 0.02))
+		lcmat.set_shader_parameter("core_color", Color(0.85, 0.42, 0.08))
+		lava_crater.material_override = lcmat
+		var lava_xform := Transform3D(Basis(Vector3.UP, sword_yaw), origin + sword_center * 1.45 + Vector3.UP * 0.032)
+		if host is Node3D:
+			lava_crater.transform = (host as Node3D).global_transform.affine_inverse() * lava_xform
+		host.add_child(lava_crater)
+		lava_crater.global_transform = lava_xform
+		lava_crater.reset_physics_interpolation()
+		var ltw := lava_crater.create_tween()
+		ltw.tween_method(func(v: float): lcmat.set_shader_parameter("progress", v), 0.0, 1.0, 1.15)
+		ltw.tween_callback(lava_crater.queue_free)
+		return
+
+	if element_type == &"lightning":
+		# 第 9 刺终结重刺蓝白雷枪：1:1 克隆火母版结构（加粗高压主雷枪 + 双伴生副雷枪 + 极细垂直破空电环 + 强电爆闪 + 大量金属焊花 + 极轻无方框接地电丝焦痕，严禁地面圆环）
+		var l_sword_center: Vector3 = _get_sword_center_dir(fwd)
+		var l_sword_right: Vector3 = l_sword_center.cross(Vector3.UP).normalized()
+		var l_sword_yaw: float = atan2(-l_sword_center.x, -l_sword_center.z)
+		var lightning_finisher_start: Vector3 = _get_sword_anchor(origin, l_sword_center, 0.78)
+
+		VFX.spawn_cinematic_lightning_pierce(host, lightning_finisher_start, l_sword_center, {
+			"is_finisher": true,
+			"length": 5.4,
+			"width": 2.15,
+			"advance": 0.56,
+			"duration": 0.38,
+			"core_hdr": 1.72,
+			"flow_speed_a": 10.2,
+			"flow_speed_b": 17.4,
+			"distortion_strength": 0.044,
+			"with_fire_ring": true,
+			"cone_ring_size": 2.05,
+			"cone_depth": 0.65,
+			"ring_offset": 0.78,
+			"burst_offset": 0.18,
+			"burst_width": 2.60,
+			"burst_length": 3.35,
+			"burst_duration": 0.26,
+			"burst_intensity": 1.78,
+			"with_smoke": false,
+			"ember_amount": 36,
+			"radial_amount": 64,
+			"light_energy": 4.6,
+			"light_range": 6.8,
+			"light_flash_duration": 0.078,
+			"ground_y": origin.y,
+		})
+		VFX.spawn_cinematic_lightning_pierce(host, lightning_finisher_start + l_sword_right * 0.16 + Vector3.UP * 0.06, (l_sword_center + l_sword_right * 0.08).normalized(), {
+			"is_finisher": false,
+			"is_companion": true,
+			"length": 4.4,
+			"width": 0.78,
+			"advance": 0.44,
+			"duration": 0.28,
+			"core_hdr": 1.54,
+			"flow_speed_a": 9.8,
+			"flow_speed_b": 16.5,
+			"distortion_strength": 0.042,
+		})
+		VFX.spawn_cinematic_lightning_pierce(host, lightning_finisher_start - l_sword_right * 0.16 - Vector3.UP * 0.06, (l_sword_center - l_sword_right * 0.08).normalized(), {
+			"is_finisher": false,
+			"is_companion": true,
+			"length": 4.4,
+			"width": 0.78,
+			"advance": 0.44,
+			"duration": 0.28,
+			"core_hdr": 1.54,
+			"flow_speed_a": 9.8,
+			"flow_speed_b": 16.5,
+			"distortion_strength": 0.042,
+		})
+
+		# 垂直于刺击方向的极细断续蓝白破空电环（严禁地面水平发光圆环）
+		var l_burst_pt: Vector3 = lightning_finisher_start + l_sword_center * 1.45
+		VFX.spawn_cinematic_lightning_pierce_ring(host, l_burst_pt, l_sword_center, 2.65, 0.20, {
+			"cone_depth": 0.58,
+			"advance_dist": 0.75,
+			"core_hdr": 1.32,
+		})
+
+		# 漫天飘散蓝白/白金电弧焊屑
+		_spawn_lightning_drifting_motes(host, l_burst_pt + l_sword_center * 0.35, 28, 0.85)
+
+		# 极轻无方框细碎接地电丝焦痕（无圆环、无方框）
+		var shock_crater := MeshInstance3D.new()
+		var shock_plane := PlaneMesh.new()
+		shock_plane.size = Vector2(3.6, 3.6)
+		shock_crater.mesh = shock_plane
+		shock_crater.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var scmat := ShaderMaterial.new()
+		scmat.shader = GROUND_CRATER_SHADER
+		scmat.set_shader_parameter("progress", 0.0)
+		scmat.set_shader_parameter("ember_color", Color(0.08, 0.48, 0.92))
+		scmat.set_shader_parameter("core_color", Color(0.76, 0.93, 1.0))
+		shock_crater.material_override = scmat
+		var shock_xform := Transform3D(Basis(Vector3.UP, l_sword_yaw), origin + l_sword_center * 1.45 + Vector3.UP * 0.032)
+		if host is Node3D:
+			shock_crater.transform = (host as Node3D).global_transform.affine_inverse() * shock_xform
+		host.add_child(shock_crater)
+		shock_crater.global_transform = shock_xform
+		shock_crater.reset_physics_interpolation()
+		var stw := shock_crater.create_tween()
+		stw.tween_method(func(v: float): scmat.set_shader_parameter("progress", v), 0.0, 1.0, 0.95)
+		stw.tween_callback(shock_crater.queue_free)
+		return
+
+	if element_type == &"none":
+		# 无属性终结重刺同样锚定在持剑剑身/剑尖位置
+		start_main = _get_sword_anchor(origin, fwd, 0.75)
+
 	VFX.spawn_pierce_beam(host, start_main, fwd, {
 		"element_type": element_type,
 		"is_finisher": true,
@@ -482,6 +788,106 @@ func _spawn_drifting_motes(host: Node, at: Vector3, amount: int, lifetime: float
 	var ramp := Gradient.new()
 	ramp.offsets = PackedFloat32Array([0.0, 0.25, 1.0])
 	ramp.colors = PackedColorArray([Color(1, 1, 1, 0.9), Color(1, 1, 1, 0.75), Color(1, 1, 1, 0.0)])
+	motes.color_ramp = ramp
+	if host is Node3D:
+		motes.position = (host as Node3D).to_local(at)
+	host.add_child(motes)
+	motes.global_position = at
+	motes.reset_physics_interpolation()
+	motes.restart()
+	motes.emitting = true
+	_track_transient(motes, lifetime + 0.14)
+
+func _spawn_fire_drifting_motes(host: Node, at: Vector3, amount: int, lifetime: float) -> void:
+	var motes := CPUParticles3D.new()
+	motes.emitting = false
+	motes.amount = amount
+	motes.lifetime = lifetime
+	motes.one_shot = true
+	motes.explosiveness = 0.88
+	motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var q := SphereMesh.new()
+	q.radius = 0.020
+	q.height = 0.062
+	q.radial_segments = 6
+	q.rings = 3
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.albedo_color = Color(1.0, 0.82, 0.36, 0.90)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.48, 0.08)
+	mat.emission_energy_multiplier = 3.6
+	q.material = mat
+	motes.mesh = q
+	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	motes.emission_sphere_radius = 1.55
+	motes.direction = Vector3(0.0, 0.42, 0.0)
+	motes.spread = 180.0
+	motes.gravity = Vector3(0.0, 0.35, 0.0)
+	motes.initial_velocity_min = 0.65
+	motes.initial_velocity_max = 2.2
+	motes.damping_min = 1.8
+	motes.damping_max = 3.2
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.25, 0.72, 1.0])
+	ramp.colors = PackedColorArray([
+		Color(1.0, 0.96, 0.76, 0.96),
+		Color(1.0, 0.68, 0.20, 0.88),
+		Color(0.92, 0.24, 0.04, 0.56),
+		Color(0.35, 0.06, 0.01, 0.0),
+	])
+	motes.color_ramp = ramp
+	if host is Node3D:
+		motes.position = (host as Node3D).to_local(at)
+	host.add_child(motes)
+	motes.global_position = at
+	motes.reset_physics_interpolation()
+	motes.restart()
+	motes.emitting = true
+	_track_transient(motes, lifetime + 0.14)
+
+func _spawn_lightning_drifting_motes(host: Node, at: Vector3, amount: int, lifetime: float) -> void:
+	var motes := CPUParticles3D.new()
+	motes.emitting = false
+	motes.amount = amount
+	motes.lifetime = lifetime
+	motes.one_shot = true
+	motes.explosiveness = 0.90
+	motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var q := SphereMesh.new()
+	q.radius = 0.017
+	q.height = 0.056
+	q.radial_segments = 6
+	q.rings = 3
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.albedo_color = Color(0.86, 0.95, 1.0, 0.88)
+	mat.emission_enabled = true
+	mat.emission = Color(0.28, 0.78, 1.0)
+	mat.emission_energy_multiplier = 3.0
+	q.material = mat
+	motes.mesh = q
+	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	motes.emission_sphere_radius = 1.50
+	motes.direction = Vector3(0.0, 0.35, 0.0)
+	motes.spread = 180.0
+	motes.gravity = Vector3(0.0, -0.6, 0.0)
+	motes.initial_velocity_min = 0.8
+	motes.initial_velocity_max = 2.6
+	motes.damping_min = 2.2
+	motes.damping_max = 3.8
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.22, 0.70, 1.0])
+	ramp.colors = PackedColorArray([
+		Color(1.00, 0.98, 0.90, 0.96),
+		Color(0.62, 0.90, 1.00, 0.86),
+		Color(0.14, 0.56, 0.98, 0.50),
+		Color(0.04, 0.22, 0.65, 0.0),
+	])
 	motes.color_ramp = ramp
 	if host is Node3D:
 		motes.position = (host as Node3D).to_local(at)

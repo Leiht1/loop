@@ -7,6 +7,7 @@ extends "res://scripts/combat/active_sword_skill.gd"
 
 const SwordEffects := preload("res://scripts/vfx/straight_sword_skill_effects.gd")
 const VFX := preload("res://scripts/vfx/vfx_factory.gd")
+const ELEM_VFX := preload("res://scripts/vfx/straight_sword_element_vfx.gd")
 
 const SKILL_ACTION := "sword_sky_piercer"
 const COOLDOWN := 0.0
@@ -74,6 +75,7 @@ var _afterimage_count := 0
 var _finisher_fired := false
 var _finisher_fallback_checked := false
 var _trail_stopped := false
+var _dash_start_pos := Vector3.ZERO
 var _finisher_hit_targets: Dictionary = {}
 var _damage_method_cache: Dictionary = {}
 
@@ -120,6 +122,7 @@ func try_cast(facing: Vector3) -> bool:
 	_finisher_fired = false
 	_finisher_fallback_checked = false
 	_trail_stopped = false
+	_dash_start_pos = body.global_position
 	_finisher_hit_targets.clear()
 
 	if is_instance_valid(effects):
@@ -288,6 +291,12 @@ func _play_charge_start_vfx() -> void:
 	if host == null or body == null:
 		return
 	var tip_pos := _get_sword_tip_position()
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	if norm_elem == &"fire" or norm_elem == &"lightning":
+		ELEM_VFX.spawn_element_charge_cue(host, tip_pos, norm_elem, 1.10)
+		if is_instance_valid(body.camera_rig) and body.camera_rig.has_method("impulse_fov"):
+			body.camera_rig.impulse_fov(-2.6, 0.32, 0.24)
+		return
 	var glint_params := {
 		"element_type": element_type,
 		"core_color": Color(1.0, 0.98, 0.90),
@@ -322,6 +331,13 @@ func _play_sword_array_form_vfx() -> void:
 	var right := direction.cross(Vector3.UP).normalized()
 	if right.is_zero_approx():
 		right = Vector3.RIGHT
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	if norm_elem == &"fire" or norm_elem == &"lightning":
+		for idx in [0, 1, 2, 3, 6, 7]:
+			var off_e: Vector3 = BARRAGE_OFFSETS[idx]
+			var pt_e := body.global_position + right * off_e.x + Vector3.UP * off_e.y + direction * off_e.z
+			ELEM_VFX.spawn_element_charge_cue(host, pt_e, norm_elem, 0.55)
+		return
 	for idx in [0, 1, 2, 3, 6, 7]:
 		var off: Vector3 = BARRAGE_OFFSETS[idx]
 		var pt := body.global_position + right * off.x + Vector3.UP * off.y + direction * off.z
@@ -358,29 +374,76 @@ func _fire_barrage_sword(index: int) -> void:
 	# 音效：逐道上扬的清脆破空剑鸣，越射越急促凌厉
 	CombatSFX.play(self, &"attack_light_swing", 1.18 + float(index) * 0.032, -5.6, 0.025)
 
-	# 视觉：窄幅银白高亮锐利剑影（复用 slash_ribbon.gdshader + 锥形 shockwave_ring）
+	# 视觉：窄幅银白高亮锐利剑影（火/雷模式切换为对应穿刺母版 + 差异化落点余韵）
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
 	if DisplayServer.get_name() != "headless" and host != null:
-		VFX.spawn_star_glint(host, start_pos, 0.44, 0.11, {
-			"element_type": element_type,
-			"core_hdr": 5.5,
-			"ray_count": 2,
-			"light_energy": 1.0,
-		})
-		VFX.spawn_pierce_beam(host, start_pos, ray_dir, {
-			"element_type": element_type,
-			"length": ray_len * 0.88,
-			"width": 0.22,
-			"advance": ray_len * 0.26,
-			"duration": 0.23,
-			"core_hdr": 4.6,
-			"streak_density": 18.0,
-			"streak_stretch": 2.1,
-			"flow_speed": 9.2,
-			"ink_edge_strength": 0.56,
-			"with_cone_ring": (index % 2 == 0),
-			"cone_ring_size": 0.88,
-			"cone_depth": 0.46,
-		})
+		if norm_elem == &"fire":
+			VFX.spawn_cinematic_fire_pierce(host, start_pos, ray_dir, {
+				"is_finisher": false,
+				"length": ray_len * 0.94,
+				"width": 1.08,
+				"advance": ray_len * 0.14,
+				"duration": 0.50,
+				"core_hdr": 1.94,
+				"with_fire_ring": (index % 3 == 0),
+				"cone_ring_size": 0.95,
+				"cone_depth": 0.44,
+				"with_burst": true,
+				"burst_width": 1.12,
+				"burst_length": 1.48,
+				"smoke_amount": 5,
+				"ember_amount": 12,
+				"radial_amount": 10,
+				"light_energy": 1.9,
+				"light_range": 4.0,
+				"ground_y": body.global_position.y,
+			})
+			if index % 3 == 2:
+				ELEM_VFX.spawn_fire_ground_ember_trail(host, end_pos - ray_dir * 1.4, end_pos, body.global_position.y, 1.25, false)
+		elif norm_elem == &"lightning":
+			VFX.spawn_cinematic_lightning_pierce(host, start_pos, ray_dir, {
+				"is_finisher": false,
+				"length": ray_len * 0.94,
+				"width": 0.78,
+				"advance": ray_len * 0.14,
+				"duration": 0.30,
+				"core_hdr": 1.56,
+				"with_fire_ring": (index % 3 == 0),
+				"cone_ring_size": 0.90,
+				"cone_depth": 0.42,
+				"with_burst": true,
+				"burst_width": 1.05,
+				"burst_length": 1.40,
+				"with_smoke": false,
+				"ember_amount": 14,
+				"radial_amount": 12,
+				"light_energy": 2.4,
+				"light_range": 4.2,
+				"light_flash_duration": 0.064,
+				"ground_y": body.global_position.y,
+			})
+		else:
+			VFX.spawn_star_glint(host, start_pos, 0.44, 0.11, {
+				"element_type": element_type,
+				"core_hdr": 5.5,
+				"ray_count": 2,
+				"light_energy": 1.0,
+			})
+			VFX.spawn_pierce_beam(host, start_pos, ray_dir, {
+				"element_type": element_type,
+				"length": ray_len * 0.88,
+				"width": 0.22,
+				"advance": ray_len * 0.26,
+				"duration": 0.23,
+				"core_hdr": 4.6,
+				"streak_density": 18.0,
+				"streak_stretch": 2.1,
+				"flow_speed": 9.2,
+				"ink_edge_strength": 0.56,
+				"with_cone_ring": (index % 2 == 0),
+				"cone_ring_size": 0.88,
+				"cone_depth": 0.46,
+			})
 
 	# 伤害结算：每道剑影贯穿前方 7.5m 区域造成 0.65x 伤害，轻顿帧 18ms，不击飞
 	var targets := _collect_corridor_targets(body.global_position + Vector3.UP * 1.0, direction, BARRAGE_RANGE + 0.45, BARRAGE_HALF_WIDTH)
@@ -412,6 +475,10 @@ func _play_dash_ready_cue() -> void:
 	var host := _get_world_host()
 	if host == null:
 		return
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	if norm_elem == &"fire" or norm_elem == &"lightning":
+		ELEM_VFX.spawn_element_charge_cue(host, _get_sword_tip_position(), norm_elem, 1.18)
+		return
 	VFX.spawn_star_glint(host, _get_sword_tip_position(), 1.40, 0.14, {
 		"element_type": element_type,
 		"core_hdr": 6.8,
@@ -421,22 +488,35 @@ func _play_dash_ready_cue() -> void:
 
 func _on_dash_start() -> void:
 	CombatSFX.play(self, &"attack_heavy_swing", 1.16, -2.0, 0.02)
+	_dash_start_pos = body.global_position
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	var is_elem_mode: bool = (norm_elem == &"fire" or norm_elem == &"lightning")
 	if is_instance_valid(effects):
-		effects.set_blade_trail(true, 0.24, 4.8)
-		effects.spawn_step_dust(body.global_position, direction, true)
+		if is_elem_mode:
+			effects.set_blade_trail(false)
+		else:
+			effects.set_blade_trail(true, 0.24, 4.8)
+			effects.spawn_step_dust(body.global_position, direction, true)
 	if DisplayServer.get_name() == "headless":
 		return
 	var host := _get_world_host()
 	if host == null or body == null:
 		return
-	VFX.spawn_shockwave_ring(host, body.global_position + Vector3.UP * 1.0 + direction * 0.4, direction, 2.5, 0.24, {
-		"element_type": element_type,
-		"cone_depth": 1.05,
-		"advance_dist": 2.0,
-		"ring_thickness": 0.09,
-		"core_hdr": 4.5,
-		"ink_edge_strength": 0.56,
-	})
+	if norm_elem == &"fire":
+		# 火瞬步：沿 5.5m 突进地面留下一条短暂燃烧的焦热火星/余焰拖痕 + 轻量暗灰浓烟衬底
+		ELEM_VFX.spawn_fire_ground_ember_trail(host, _dash_start_pos, _dash_start_pos + direction * DASH_DISTANCE, _dash_start_pos.y, 1.38, true)
+	elif norm_elem == &"lightning":
+		# 雷瞬步：不留火痕、去暗烟；在突进起止点之间拉出 2 道细锐瞬断折线电弧桥 + 高速金属焊花
+		ELEM_VFX.spawn_lightning_arc_bridge(host, _dash_start_pos + Vector3.UP * 1.05, _dash_start_pos + direction * DASH_DISTANCE + Vector3.UP * 1.05, 2, 0.34, 1.05)
+	else:
+		VFX.spawn_shockwave_ring(host, body.global_position + Vector3.UP * 1.0 + direction * 0.4, direction, 2.5, 0.24, {
+			"element_type": element_type,
+			"cone_depth": 1.05,
+			"advance_dist": 2.0,
+			"ring_thickness": 0.09,
+			"core_hdr": 4.5,
+			"ink_edge_strength": 0.56,
+		})
 	if is_instance_valid(body.camera_rig) and body.camera_rig.has_method("impulse_fov"):
 		body.camera_rig.impulse_fov(5.2, 0.05, 0.18)
 
@@ -447,11 +527,14 @@ func _spawn_dash_afterimage(idx: int) -> void:
 	if host == null:
 		return
 	var life := 0.24 - float(idx) * 0.022
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	var g_body := Color(0.14, 0.05, 0.02) if norm_elem == &"fire" else (Color(0.04, 0.12, 0.22) if norm_elem == &"lightning" else Color(0.06, 0.10, 0.16))
+	var g_rim := Color(1.0, 0.56, 0.16) if norm_elem == &"fire" else (Color(0.62, 0.90, 1.0) if norm_elem == &"lightning" else Color(0.90, 0.97, 1.0))
 	CombatVFX.spawn_afterimage(
 		body.visual,
 		host,
-		Color(0.06, 0.10, 0.16),
-		Color(0.90, 0.97, 1.0),
+		g_body,
+		g_rim,
 		life,
 		3.0
 	)
@@ -466,6 +549,95 @@ func _play_finisher_slash_vfx() -> void:
 	if DisplayServer.get_name() != "headless" and host != null:
 		var yaw := atan2(-direction.x, -direction.z)
 		var slash_basis := Basis(Vector3.UP, yaw) * Basis(Vector3.FORWARD, deg_to_rad(-6.0))
+		var sub_basis := Basis(Vector3.UP, yaw) * Basis(Vector3.FORWARD, deg_to_rad(14.0))
+		var norm_elem: StringName = VFX.normalize_element_type(element_type)
+		if norm_elem == &"fire":
+			# 火终结横斩：主/副两道宽幅火弧（0.66s 侵蚀烧尽）+ 落点无方框小型熔岩裂纹 + 短促卷焰 + 暗烟火星
+			VFX.spawn_cinematic_fire_slash_wave(host, body.global_position + Vector3.UP * 1.04 + direction * 0.25, slash_basis, {
+				"arc_deg": 192.0,
+				"hit_radius": FINISHER_RADIUS,
+				"inner_radius": FINISHER_RADIUS * 0.34,
+				"sweep_dir_sign": -1.0,
+				"stereo_thickness": 0.42,
+				"duration": 0.66,
+				"sweep_duration": 0.16,
+				"erode_start_time": 0.28,
+				"ground_y": body.global_position.y,
+				"core_hdr": 1.92,
+				"lead_edge_boost": 0.44,
+				"smoke_amount": 24,
+				"smoke_lifetime": 0.88,
+				"ember_amount": 38,
+				"ember_lifetime": 0.56,
+				"light_energy": 4.0,
+			})
+			VFX.spawn_cinematic_fire_slash_wave(host, body.global_position + Vector3.UP * 1.10 + direction * 0.35, sub_basis, {
+				"arc_deg": 152.0,
+				"hit_radius": FINISHER_RADIUS * 0.84,
+				"inner_radius": FINISHER_RADIUS * 0.38,
+				"sweep_dir_sign": 1.0,
+				"stereo_thickness": 0.34,
+				"duration": 0.54,
+				"sweep_duration": 0.14,
+				"erode_start_time": 0.24,
+				"ground_y": body.global_position.y,
+				"core_hdr": 1.78,
+				"smoke_amount": 16,
+				"ember_amount": 24,
+				"light_energy": 2.4,
+			})
+			ELEM_VFX.spawn_pierce_air_starburst(host, center, direction, &"fire", 1.32)
+			if is_instance_valid(body.camera_rig):
+				if body.camera_rig.has_method("impulse_shake"):
+					body.camera_rig.impulse_shake(0.76, 0.26, direction * 0.19, 1.08)
+				if body.camera_rig.has_method("impulse_fov"):
+					body.camera_rig.impulse_fov(-5.4, 0.03, 0.28)
+			return
+
+		if norm_elem == &"lightning":
+			# 雷终结横斩：主/副两道收窄雾膜的锐利雷弧（0.36s 脆裂）+ 非对称贴地窜行电弧 + 命中区补劈 2 道细小垂直落雷
+			VFX.spawn_cinematic_lightning_slash_wave(host, body.global_position + Vector3.UP * 1.04 + direction * 0.25, slash_basis, {
+				"arc_deg": 190.0,
+				"hit_radius": FINISHER_RADIUS,
+				"inner_radius": FINISHER_RADIUS * 0.54,
+				"sweep_dir_sign": -1.0,
+				"stereo_thickness": 0.26,
+				"duration": 0.36,
+				"sweep_duration": 0.10,
+				"erode_start_time": 0.16,
+				"ground_y": body.global_position.y,
+				"core_hdr": 1.58,
+				"lead_edge_boost": 0.24,
+				"ion_opacity": 0.06,
+				"weld_spark_amount": 44,
+				"weld_spark_lifetime": 0.34,
+				"light_energy": 5.4,
+				"light_flash_duration": 0.074,
+			})
+			VFX.spawn_cinematic_lightning_slash_wave(host, body.global_position + Vector3.UP * 1.10 + direction * 0.35, sub_basis, {
+				"arc_deg": 150.0,
+				"hit_radius": FINISHER_RADIUS * 0.84,
+				"inner_radius": FINISHER_RADIUS * 0.52,
+				"sweep_dir_sign": 1.0,
+				"stereo_thickness": 0.22,
+				"duration": 0.30,
+				"sweep_duration": 0.09,
+				"erode_start_time": 0.13,
+				"ground_y": body.global_position.y,
+				"core_hdr": 1.46,
+				"ion_opacity": 0.05,
+				"weld_spark_amount": 30,
+				"light_energy": 3.4,
+				"light_flash_duration": 0.066,
+			})
+			ELEM_VFX.spawn_pierce_air_starburst(host, center, direction, &"lightning", 1.32)
+			if is_instance_valid(body.camera_rig):
+				if body.camera_rig.has_method("impulse_shake"):
+					body.camera_rig.impulse_shake(0.76, 0.26, direction * 0.19, 1.08)
+				if body.camera_rig.has_method("impulse_fov"):
+					body.camera_rig.impulse_fov(-5.4, 0.03, 0.28)
+			return
+
 		# 主宽幅银白横向终结斩（双层 slash_ribbon，跨度加大增强霸气）
 		VFX.spawn_arc_slash(host, body.global_position + Vector3.UP * 1.04 + direction * 0.22, slash_basis, {
 			"element_type": element_type,
@@ -485,7 +657,6 @@ func _play_finisher_slash_vfx() -> void:
 			"dual_layer": true,
 		})
 		# 叠加一道反向细锐斜切副弧，强化十字交错斩裂冲击
-		var sub_basis := Basis(Vector3.UP, yaw) * Basis(Vector3.FORWARD, deg_to_rad(14.0))
 		VFX.spawn_arc_slash(host, body.global_position + Vector3.UP * 1.08 + direction * 0.30, sub_basis, {
 			"element_type": element_type,
 			"arc_deg": 146.0,

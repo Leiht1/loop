@@ -88,3 +88,9 @@ skill_bindings = {
 "4": "res://scripts/combat/long_blade_sky_breaker.gd",
 "RMB": "res://scripts/combat/zanbato_deflect.gd"
 }
+skill_slot_elements = {
+"1": &"none",
+"2": &"lightning",
+"3": &"none",
+"4": &"none"
+}

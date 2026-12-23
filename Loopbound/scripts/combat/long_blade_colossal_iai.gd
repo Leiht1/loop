@@ -7,6 +7,7 @@ extends "res://scripts/combat/active_sword_skill.gd"
 
 const SwordEffects := preload("res://scripts/vfx/straight_sword_skill_effects.gd")
 const VFX := preload("res://scripts/vfx/vfx_factory.gd")
+const LB_ELEM_VFX := preload("res://scripts/vfx/long_blade_element_vfx.gd")
 
 const SKILL_ACTION := "long_blade_colossal_iai"
 const COOLDOWN := 0.0
@@ -29,9 +30,9 @@ const DRAW_ARC_RADIUS := 2.95
 # 巨型半月刀波参数
 const WAVE_WIDTH := 6.0
 const WAVE_HEIGHT := 3.0
-const WAVE_TRAVEL_DIST := 6.2
-const WAVE_MOVE_DURATION := 0.85
-const WAVE_DETONATE_TIME := 0.95
+const WAVE_TRAVEL_DIST := 9.2
+const WAVE_MOVE_DURATION := 1.45
+const WAVE_DETONATE_TIME := 1.60
 const WAVE_TICK_INTERVAL := 0.24
 const WAVE_TICK_DAMAGE_MULT := 0.90
 const WAVE_TICK_KNOCKBACK := 1.05
@@ -51,8 +52,23 @@ var _wave_launched := false
 var _trail_stopped := false
 var _draw_hit_targets: Dictionary = {}
 var _damage_method_cache: Dictionary = {}
+var _active_wave_count: int = 0
 
 static var _cached_colossal_wave_mesh: ArrayMesh
+
+func has_pending_world_effects() -> bool:
+	return _active_wave_count > 0
+
+func _on_colossal_wave_finished(done_src_id: int, wave_combat: Node) -> void:
+	_active_wave_count = maxi(0, _active_wave_count - 1)
+	var owned_by_clone: bool = combat != null and (combat.is_in_group("shadow_clones") or combat.has_method("is_clone_active"))
+	if not active and done_src_id > 0 and not owned_by_clone:
+		if is_instance_valid(wave_combat) and wave_combat.has_method("notify_cast_ended"):
+			wave_combat.notify_cast_ended(done_src_id)
+		elif combat != null and combat.has_method("notify_cast_ended"):
+			combat.notify_cast_ended(done_src_id)
+		elif get_tree() != null:
+			get_tree().call_group("enemies", "clear_element_mark_by_source", done_src_id)
 
 func create_default_cancel_profile() -> Resource:
 	var profile := CancelProfile.new()
@@ -247,32 +263,36 @@ func _play_iai_charge_vfx() -> void:
 	if host == null:
 		return
 	var hilt := _get_hilt_position()
-	var glint_params := {
-		"weapon_style": &"long_blade",
-		"element_type": element_type,
-		"core_color": Color(1.0, 0.98, 0.90),
-		"edge_color": Color(0.76, 0.86, 0.96),
-		"ink_edge_color": Color(0.05, 0.08, 0.13),
-		"core_hdr": 6.2,
-		"ray_count": 3,
-		"light_energy": 3.2,
-	}
-	if element_type != &"none":
-		glint_params.erase("core_color")
-		glint_params.erase("edge_color")
-		glint_params.erase("ink_edge_color")
-	# 刀镡高亮度白金星芒闪光
-	VFX.spawn_star_glint(host, hilt, 1.22, 0.30, glint_params)
-	# 向内收缩的冷钢气旋
-	VFX.spawn_inward_airflow(host, body.global_position + Vector3.UP * 0.95, 2.85, 0.33, {
-		"weapon_style": &"long_blade",
-		"element_type": element_type,
-		"strand_count": 8,
-		"core_hdr": 3.4,
-		"ink_edge_strength": 0.76,
-	})
-	# 低沉蓄力贴地气浪与震动
-	VFX.spawn_ground_dust_burst(host, body.global_position + Vector3.UP * 0.08, direction, 12, 1.15, 2.2, 0.95, true)
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	if norm_elem == &"fire" or norm_elem == &"lightning":
+		LB_ELEM_VFX.spawn_colossal_charge_cue(host, hilt, body.global_position, direction, norm_elem, false)
+	else:
+		var glint_params := {
+			"weapon_style": &"long_blade",
+			"element_type": element_type,
+			"core_color": Color(1.0, 0.98, 0.90),
+			"edge_color": Color(0.76, 0.86, 0.96),
+			"ink_edge_color": Color(0.05, 0.08, 0.13),
+			"core_hdr": 6.2,
+			"ray_count": 3,
+			"light_energy": 3.2,
+		}
+		if element_type != &"none":
+			glint_params.erase("core_color")
+			glint_params.erase("edge_color")
+			glint_params.erase("ink_edge_color")
+		# 刀镡高亮度白金星芒闪光
+		VFX.spawn_star_glint(host, hilt, 1.22, 0.30, glint_params)
+		# 向内收缩的冷钢气旋
+		VFX.spawn_inward_airflow(host, body.global_position + Vector3.UP * 0.95, 2.85, 0.33, {
+			"weapon_style": &"long_blade",
+			"element_type": element_type,
+			"strand_count": 8,
+			"core_hdr": 3.4,
+			"ink_edge_strength": 0.76,
+		})
+		# 低沉蓄力贴地气浪与震动
+		VFX.spawn_ground_dust_burst(host, body.global_position + Vector3.UP * 0.08, direction, 12, 1.15, 2.2, 0.95, true)
 	if is_instance_valid(body.camera_rig):
 		if body.camera_rig.has_method("impulse_shake"):
 			body.camera_rig.impulse_shake(0.15, 0.30, Vector3(0.0, -0.025, 0.0), 0.18)
@@ -284,6 +304,10 @@ func _play_charge_peak_glint() -> void:
 		return
 	var host := _get_world_host()
 	if host == null:
+		return
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	if norm_elem == &"fire" or norm_elem == &"lightning":
+		LB_ELEM_VFX.spawn_colossal_charge_cue(host, _get_hilt_position(), body.global_position, direction, norm_elem, true)
 		return
 	VFX.spawn_star_glint(host, _get_hilt_position(), 1.48, 0.15, {
 		"weapon_style": &"long_blade",
@@ -297,31 +321,49 @@ func _play_charge_peak_glint() -> void:
 func _play_draw_slash_vfx() -> void:
 	CombatSFX.play(self, &"attack_heavy_swing", 0.70, -0.5, 0.02)
 	var host := _get_world_host()
-	if is_instance_valid(effects):
-		effects.set_blade_trail(true, 0.24, 4.6)
-		effects.spawn_step_dust(body.global_position, direction, true)
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	if norm_elem == &"fire" or norm_elem == &"lightning":
+		if is_instance_valid(effects):
+			effects.set_blade_trail(false)
+		if DisplayServer.get_name() != "headless" and host != null and body != null:
+			var fallback_p := body.global_position
+			var anchor_cb := func() -> Vector3:
+				return body.global_position if is_instance_valid(body) else fallback_p
+			LB_ELEM_VFX.spawn_colossal_draw_slash(host, body.global_position, direction, norm_elem, anchor_cb)
+			CombatVFX.spawn_afterimage(
+				body.visual,
+				host,
+				Color(0.05, 0.08, 0.12),
+				Color(1.0, 0.56, 0.18) if norm_elem == &"fire" else Color(0.45, 0.84, 1.0),
+				0.24,
+				2.6
+			)
+	else:
+		if is_instance_valid(effects):
+			effects.set_blade_trail(true, 0.24, 4.6)
+			effects.spawn_step_dust(body.global_position, direction, true)
 
-	if DisplayServer.get_name() != "headless" and host != null and body != null:
-		CombatVFX.spawn_afterimage(
-			body.visual,
-			host,
-			Color(0.05, 0.08, 0.12),
-			Color(0.86, 0.94, 1.0),
-			0.24,
-			2.8
-		)
-		VFX.spawn_shockwave_ring(host, body.global_position + Vector3.UP * 0.12 + direction * 0.85, Vector3.UP, 4.6, 0.28, {
-			"weapon_style": &"long_blade",
-			"element_type": element_type,
-			"ring_thickness": 0.10,
-			"core_hdr": 3.8,
-			"ink_edge_strength": 0.72,
-		})
-		if is_instance_valid(body.camera_rig):
-			if body.camera_rig.has_method("impulse_shake"):
-				body.camera_rig.impulse_shake(0.44, 0.18, direction * 0.12, 0.65)
-			if body.camera_rig.has_method("impulse_fov"):
-				body.camera_rig.impulse_fov(-3.6, 0.03, 0.22)
+		if DisplayServer.get_name() != "headless" and host != null and body != null:
+			CombatVFX.spawn_afterimage(
+				body.visual,
+				host,
+				Color(0.05, 0.08, 0.12),
+				Color(0.86, 0.94, 1.0),
+				0.24,
+				2.8
+			)
+			VFX.spawn_shockwave_ring(host, body.global_position + Vector3.UP * 0.12 + direction * 0.85, Vector3.UP, 4.6, 0.28, {
+				"weapon_style": &"long_blade",
+				"element_type": element_type,
+				"ring_thickness": 0.10,
+				"core_hdr": 3.8,
+				"ink_edge_strength": 0.72,
+			})
+	if DisplayServer.get_name() != "headless" and body != null and is_instance_valid(body.camera_rig):
+		if body.camera_rig.has_method("impulse_shake"):
+			body.camera_rig.impulse_shake(0.44, 0.18, direction * 0.12, 0.65)
+		if body.camera_rig.has_method("impulse_fov"):
+			body.camera_rig.impulse_fov(-3.6, 0.03, 0.22)
 
 func _check_draw_fallback_hits() -> void:
 	# 在 weapon 原生弧面窗口结束后补判尚未命中的身前敌人（严格去重，防止双判也防止漏判）
@@ -372,6 +414,7 @@ func _spawn_colossal_crescent_wave() -> void:
 	var host := _get_world_host()
 	if host == null or body == null:
 		return
+	_active_wave_count += 1
 	var wave := ColossalCrescentWave.new()
 	wave.setup(
 		self,
@@ -381,7 +424,9 @@ func _spawn_colossal_crescent_wave() -> void:
 		direction,
 		_get_base_damage(),
 		element_type,
-		_get_colossal_wave_mesh()
+		_get_colossal_wave_mesh(),
+		active_source_cast_id,
+		combat
 	)
 	host.add_child(wave)
 
@@ -719,14 +764,15 @@ func _apply_damage_to_target(target: Node3D, dmg: float, hit_pos: Vector3, push_
 
 class ColossalCrescentWave extends Node3D:
 	const VFX_LOCAL := preload("res://scripts/vfx/vfx_factory.gd")
+	const LB_ELEM_VFX_LOCAL := preload("res://scripts/vfx/long_blade_element_vfx.gd")
 	const W_ARC_RADIUS := 8.60
 	const W_ARC_SPAN_DEG := 120.0
 	const W_ARC_Z_SHIFT := 8.60 * 0.84
 	const W_WIDTH := 15.2
 	const W_HEIGHT := 2.4
-	const W_TRAVEL_DIST := 6.8
-	const W_MOVE_DURATION := 0.85
-	const W_DETONATE_TIME := 0.95
+	const W_TRAVEL_DIST := 9.2
+	const W_MOVE_DURATION := 1.45
+	const W_DETONATE_TIME := 1.60
 	const W_TICK_INTERVAL := 0.24
 	const W_TICK_DAMAGE_MULT := 0.90
 	const W_TICK_KNOCKBACK := 1.05
@@ -740,6 +786,9 @@ class ColossalCrescentWave extends Node3D:
 	var _skill: Node
 	var _body: CharacterBody3D
 	var _world_host: Node
+	var _owner_combat: Node
+	var _source_cast_id: int = 0
+	var _finish_notified: bool = false
 	var _start_pos := Vector3.ZERO
 	var _dir := Vector3.FORWARD
 	var _base_damage := 25.0
@@ -760,13 +809,18 @@ class ColossalCrescentWave extends Node3D:
 	var _fade_age := 0.0
 	var _detonate_pos := Vector3.ZERO
 	var _detonate_scale := 1.12
+	var _is_element_master := false
 	var _target_hit_counts: Dictionary = {}
 
 	func setup(owner_skill: Node, owner_body: CharacterBody3D, host: Node, start_origin: Vector3,
-			forward: Vector3, base_dmg: float, elem: StringName, mesh_res: ArrayMesh) -> void:
+			forward: Vector3, base_dmg: float, elem: StringName, mesh_res: ArrayMesh,
+			src_cast_id: int = 0, owner_combat: Node = null) -> void:
 		_skill = owner_skill
 		_body = owner_body
 		_world_host = host
+		_source_cast_id = src_cast_id
+		_owner_combat = owner_combat
+		_finish_notified = false
 		_start_pos = start_origin + Vector3.UP * 1.10
 		_dir = Vector3(forward.x, 0.0, forward.z).normalized()
 		if _dir.is_zero_approx():
@@ -774,6 +828,21 @@ class ColossalCrescentWave extends Node3D:
 		_base_damage = base_dmg
 		_element_type = elem
 		_wave_mesh = mesh_res
+
+	func _exit_tree() -> void:
+		_notify_wave_finished()
+
+	func _notify_wave_finished() -> void:
+		if _finish_notified:
+			return
+		_finish_notified = true
+		if is_instance_valid(_skill) and _skill.has_method("_on_colossal_wave_finished"):
+			_skill._on_colossal_wave_finished(_source_cast_id, _owner_combat)
+		elif _source_cast_id > 0:
+			if is_instance_valid(_owner_combat) and _owner_combat.has_method("notify_cast_ended"):
+				_owner_combat.notify_cast_ended(_source_cast_id)
+			elif get_tree() != null:
+				get_tree().call_group("enemies", "clear_element_mark_by_source", _source_cast_id)
 
 	func _ready() -> void:
 		var yaw := atan2(-_dir.x, -_dir.z)
@@ -785,6 +854,14 @@ class ColossalCrescentWave extends Node3D:
 
 	func _build_visuals() -> void:
 		if DisplayServer.get_name() == "headless" or _wave_mesh == null:
+			return
+		var norm_elem: StringName = VFX_LOCAL.normalize_element_type(_element_type)
+		if norm_elem == &"fire" or norm_elem == &"lightning":
+			_is_element_master = true
+			var info := LB_ELEM_VFX_LOCAL.create_colossal_wave_visual(self, norm_elem)
+			_outer_mat = info["outer_mat"]
+			_core_mat = info["core_mat"]
+			_light = info["light"]
 			return
 		# 超宽极薄纯水平主刀刃：黑墨重压刀背 + 一线极细冷白剃刀锋
 		var outer_params := {
@@ -877,43 +954,57 @@ class ColossalCrescentWave extends Node3D:
 				# 蓄爆临界：整条刀刃高频微颤 + 沿整条弧线极速增亮白炽化
 				var vib := sin(_age * 165.0) * 0.045 * swell_u
 				jitter = _dir * vib
-				if _core_mat != null:
-					_core_mat.set_shader_parameter("core_hdr", lerpf(6.6, 12.5, swell_u))
-					_core_mat.set_shader_parameter("edge_hdr", lerpf(0.88, 2.8, swell_u))
-					_core_mat.set_shader_parameter("core_sharpness", lerpf(24.0, 10.0, swell_u))
-				if _outer_mat != null:
-					_outer_mat.set_shader_parameter("core_hdr", lerpf(5.4, 10.8, swell_u))
-					_outer_mat.set_shader_parameter("edge_hdr", lerpf(0.92, 2.8, swell_u))
-					_outer_mat.set_shader_parameter("razor_width", lerpf(0.032, 0.11, swell_u))
-				if _light != null:
-					_light.light_energy = lerpf(2.8, 7.2, swell_u)
+				if _is_element_master:
+					var norm_elem: StringName = VFX_LOCAL.normalize_element_type(_element_type)
+					if norm_elem == &"fire":
+						if _outer_mat != null:
+							_outer_mat.set_shader_parameter("core_hdr", lerpf(1.92, 2.34, swell_u))
+							_outer_mat.set_shader_parameter("lead_edge_boost", lerpf(0.46, 0.70, swell_u))
+						if _light != null:
+							_light.light_energy = lerpf(3.6, 6.2, swell_u)
+					else:
+						var strobe := 0.85 + 0.35 * absf(sin(_age * 115.0))
+						if _outer_mat != null:
+							_outer_mat.set_shader_parameter("core_hdr", clampf(lerpf(1.48, 1.92, swell_u) * strobe, 1.15, 2.02))
+						if _light != null:
+							_light.light_energy = lerpf(4.2, 6.8, swell_u) * strobe
+				else:
+					if _core_mat != null:
+						_core_mat.set_shader_parameter("core_hdr", lerpf(6.6, 12.5, swell_u))
+						_core_mat.set_shader_parameter("edge_hdr", lerpf(0.88, 2.8, swell_u))
+						_core_mat.set_shader_parameter("core_sharpness", lerpf(24.0, 10.0, swell_u))
+					if _outer_mat != null:
+						_outer_mat.set_shader_parameter("core_hdr", lerpf(5.4, 10.8, swell_u))
+						_outer_mat.set_shader_parameter("edge_hdr", lerpf(0.92, 2.8, swell_u))
+						_outer_mat.set_shader_parameter("razor_width", lerpf(0.032, 0.11, swell_u))
+					if _light != null:
+						_light.light_energy = lerpf(2.8, 7.2, swell_u)
 				if not _swell_cue_fired:
 					_swell_cue_fired = true
 					_spawn_pre_detonate_arc_glint(cur_pos, width_scl)
 
 			global_transform = Transform3D(_base_basis.scaled_local(Vector3(width_scl, 1.0, width_scl)), cur_pos + jitter)
 
-			# 2. 沿整条 15m 弧刃下方贴地刮擦溅起碎石与低矮风压尘屑；火附魔时沿弧背持续吐出翻涌序列帧火浪
+			# 2. 沿整条 15m 弧刃下方贴地刮擦 / 火雷弧刃伴随粒子
 			if _age < W_MOVE_DURATION:
-				_scrape_timer += delta
-				if _scrape_timer >= 0.10:
-					_scrape_timer -= 0.10
-					_spawn_ground_scrape_vfx(cur_pos, width_scl)
-				if _element_type == &"fire" and DisplayServer.get_name() != "headless" and is_instance_valid(_world_host):
+				if _is_element_master:
 					_fire_trail_timer += delta
-					if _fire_trail_timer >= 0.085:
-						_fire_trail_timer -= 0.085
-						var spine_pts: Array[Vector3] = []
-						for fi: int in range(7):
-							var fu: float = lerpf(0.12, 0.88, float(fi) / 6.0)
-							spine_pts.append(_sample_arc_world_point(cur_pos, width_scl, fu, -0.35))
-						var mid_pt: Vector3 = spine_pts[3]
-						VFX_LOCAL.spawn_fire_trail(_world_host, mid_pt, _dir, {
-							"world_points": spine_pts,
-							"scale": 0.95,
-							"lifetime": 0.40,
-							"amount": 16,
-						})
+					if _fire_trail_timer >= 0.20:
+						_fire_trail_timer -= 0.20
+						if DisplayServer.get_name() != "headless" and is_instance_valid(_world_host):
+							var arc_pts: Array[Vector3] = []
+							for fi: int in range(3):
+								var fu: float = lerpf(0.20, 0.80, float(fi) / 2.0)
+								arc_pts.append(_sample_arc_world_point(cur_pos, width_scl, fu, -0.20))
+							LB_ELEM_VFX_LOCAL.spawn_colossal_wave_scrape(_world_host, arc_pts, _dir, _start_pos.y - 1.10, VFX_LOCAL.normalize_element_type(_element_type))
+					if VFX_LOCAL.normalize_element_type(_element_type) == &"lightning" and _outer_mat != null:
+						var flk := 0.88 + 0.20 * sin(_age * 88.0)
+						_outer_mat.set_shader_parameter("core_hdr", clampf(1.48 * flk, 1.18, 1.72))
+				else:
+					_scrape_timer += delta
+					if _scrape_timer >= 0.10:
+						_scrape_timer -= 0.10
+						_spawn_ground_scrape_vfx(cur_pos, width_scl)
 
 			# 3. 持续切割压制伤害（0.9x + 小幅推挤）
 			_tick_timer += delta
@@ -928,25 +1019,43 @@ class ColossalCrescentWave extends Node3D:
 				_detonate_scale = width_scl
 				_detonate_arc_blade(cur_pos, width_scl)
 		else:
-			# 刀刃弧光本体爆亮扩裂后沿丝缕高速崩解退场（0.28s）
+			# 刀刃弧光本体爆亮扩裂后沿丝缕高速崩解退场
 			_fade_age += delta
-			var fade_u := clampf(_fade_age / 0.28, 0.0, 1.0)
+			var fade_dur := 0.28
+			if _is_element_master:
+				fade_dur = 0.50 if VFX_LOCAL.normalize_element_type(_element_type) == &"fire" else 0.34
+			var fade_u := clampf(_fade_age / fade_dur, 0.0, 1.0)
 			var ease_u := 1.0 - pow(1.0 - fade_u, 2.6)
-			# 前 0.08s 维持极刺目过载白爆，随后丝缕裂解消散
-			var flash_hdr := lerpf(18.0, 6.0, fade_u)
-			var diss := smoothstep(0.18, 1.0, fade_u)
-			if _outer_mat != null:
-				_outer_mat.set_shader_parameter("core_hdr", flash_hdr)
-				_outer_mat.set_shader_parameter("edge_hdr", lerpf(4.8, 1.2, fade_u))
-				_outer_mat.set_shader_parameter("razor_width", lerpf(0.26, 0.08, fade_u))
-				_outer_mat.set_shader_parameter("ink_edge_strength", lerpf(0.25, 0.70, fade_u))
-				_outer_mat.set_shader_parameter("dissolve_progress", diss)
-			if _core_mat != null:
-				_core_mat.set_shader_parameter("core_hdr", flash_hdr * 1.2)
-				_core_mat.set_shader_parameter("core_sharpness", lerpf(5.0, 14.0, fade_u))
-				_core_mat.set_shader_parameter("dissolve_progress", diss)
-			if _light != null:
-				_light.light_energy = lerpf(9.5, 0.0, fade_u)
+			if _is_element_master:
+				var is_fire_m := (VFX_LOCAL.normalize_element_type(_element_type) == &"fire")
+				var diss_m := smoothstep(0.10 if is_fire_m else 0.06, 1.0, fade_u)
+				if _outer_mat != null:
+					_outer_mat.set_shader_parameter("dissolve_progress", diss_m)
+					if is_fire_m:
+						_outer_mat.set_shader_parameter("core_hdr", lerpf(2.35, 1.45, fade_u))
+					else:
+						var st_v := LB_ELEM_VFX_LOCAL._eval_lightning_strobe(fade_u)
+						_outer_mat.set_shader_parameter("core_hdr", clampf(1.15 + 0.65 * st_v, 1.02, 1.98))
+				if _core_mat != null:
+					_core_mat.set_shader_parameter("dissolve_progress", diss_m)
+				if _light != null:
+					_light.light_energy = lerpf(6.5, 0.0, pow(fade_u, 1.4 if is_fire_m else 2.2))
+			else:
+				# 前 0.08s 维持极刺目过载白爆，随后丝缕裂解消散
+				var flash_hdr := lerpf(18.0, 6.0, fade_u)
+				var diss := smoothstep(0.18, 1.0, fade_u)
+				if _outer_mat != null:
+					_outer_mat.set_shader_parameter("core_hdr", flash_hdr)
+					_outer_mat.set_shader_parameter("edge_hdr", lerpf(4.8, 1.2, fade_u))
+					_outer_mat.set_shader_parameter("razor_width", lerpf(0.26, 0.08, fade_u))
+					_outer_mat.set_shader_parameter("ink_edge_strength", lerpf(0.25, 0.70, fade_u))
+					_outer_mat.set_shader_parameter("dissolve_progress", diss)
+				if _core_mat != null:
+					_core_mat.set_shader_parameter("core_hdr", flash_hdr * 1.2)
+					_core_mat.set_shader_parameter("core_sharpness", lerpf(5.0, 14.0, fade_u))
+					_core_mat.set_shader_parameter("dissolve_progress", diss)
+				if _light != null:
+					_light.light_energy = lerpf(9.5, 0.0, fade_u)
 			# 沿水平弧面剧烈外扩炸裂（保持水平零倾斜）
 			var scl_x := lerpf(_detonate_scale, _detonate_scale * 1.18, ease_u)
 			var scl_z := lerpf(_detonate_scale, _detonate_scale * 1.32, ease_u)
@@ -968,7 +1077,7 @@ class ColossalCrescentWave extends Node3D:
 			VFX_LOCAL.spawn_ground_dust_burst(_world_host, g_pt, -_dir, 6, 1.15, 2.6, 0.90, false)
 
 	func _spawn_pre_detonate_arc_glint(pos: Vector3, scl: float) -> void:
-		if DisplayServer.get_name() == "headless" or not is_instance_valid(_world_host):
+		if _is_element_master or DisplayServer.get_name() == "headless" or not is_instance_valid(_world_host):
 			return
 		# 沿整条 15m 弧刃同时点亮 5 道冷白蓄爆闪芒（预告整条刀刃即将过载爆裂，而非中心球爆）
 		for u in [0.16, 0.33, 0.50, 0.67, 0.84]:
@@ -1024,7 +1133,7 @@ class ColossalCrescentWave extends Node3D:
 			var hit_pt := tgt.global_position + Vector3.UP * 1.10
 			if _skill._apply_damage_to_target(tgt, dmg, hit_pt, _dir, W_TICK_STAGGER, W_TICK_KNOCKBACK, W_TICK_HITSTOP):
 				any_hit = true
-				_skill.report_skill_hit(tgt, dmg)
+				_skill.report_skill_hit(tgt, dmg, _source_cast_id)
 				if DisplayServer.get_name() != "headless" and is_instance_valid(_world_host):
 					VFX_LOCAL.spawn_hit_spark_burst(_world_host, hit_pt, -_dir, right, 0.95, {
 						"weapon_style": &"long_blade",
@@ -1054,7 +1163,7 @@ class ColossalCrescentWave extends Node3D:
 				var push := outward.normalized() if outward.length_squared() > 0.04 else _dir
 				var hit_pt := tgt.global_position + Vector3.UP * 1.10
 				if _skill._apply_damage_to_target(tgt, dmg, hit_pt, push, W_EXPLODE_STAGGER, W_EXPLODE_KNOCKBACK, W_EXPLODE_HITSTOP):
-					_skill.report_skill_hit(tgt, dmg)
+					_skill.report_skill_hit(tgt, dmg, _source_cast_id)
 					if DisplayServer.get_name() != "headless" and is_instance_valid(_world_host):
 						VFX_LOCAL.spawn_hit_spark_burst(_world_host, hit_pt, -push, right, 1.50, {
 							"weapon_style": &"long_blade",
@@ -1070,46 +1179,46 @@ class ColossalCrescentWave extends Node3D:
 
 		# 2. 沿整条 15m 弧刃本体同步炸裂（仅保留这一条长弧本体过载变亮扩裂，不额外生成第二条弧光）
 		var ground_y := _start_pos.y - 1.10
-		const BURST_COUNT := 9
-		for i in range(BURST_COUNT):
-			var u := lerpf(0.08, 0.92, float(i) / float(BURST_COUNT - 1))
-			var arc_pt := _sample_arc_world_point(pos, scl, u, -0.08)
-			var arc_tan := _sample_arc_world_tangent(u)
-			var arc_out := _sample_arc_world_outward(u)
-			var edge_weight := pow(sin(u * PI), 0.45)
-			var burst_scl := lerpf(0.95, 1.58, edge_weight)
+		if _is_element_master:
+			var arc_pts: Array[Vector3] = []
+			for i in range(7):
+				var u := lerpf(0.08, 0.92, float(i) / 6.0)
+				arc_pts.append(_sample_arc_world_point(pos, scl, u, -0.08))
+			LB_ELEM_VFX_LOCAL.spawn_colossal_wave_detonate(_world_host, arc_pts, _dir, ground_y, VFX_LOCAL.normalize_element_type(_element_type))
+		else:
+			const BURST_COUNT := 9
+			for i in range(BURST_COUNT):
+				var u := lerpf(0.08, 0.92, float(i) / float(BURST_COUNT - 1))
+				var arc_pt := _sample_arc_world_point(pos, scl, u, -0.08)
+				var arc_tan := _sample_arc_world_tangent(u)
+				var arc_out := _sample_arc_world_outward(u)
+				var edge_weight := pow(sin(u * PI), 0.45)
+				var burst_scl := lerpf(0.95, 1.58, edge_weight)
 
-			VFX_LOCAL.spawn_hit_spark_burst(_world_host, arc_pt, -arc_out, arc_tan, burst_scl, {
-				"weapon_style": &"long_blade",
-				"element_type": _element_type,
-				"slash_count": 2,
-				"duration": 0.22,
-				"core_hdr": 7.2,
-				"spark_amount": 10,
-				"spark_vel_max": 14.5,
-				"light_energy": 1.3 if (i % 2 == 0) else 0.0,
-			})
-			if i % 2 == 0:
-				VFX_LOCAL.spawn_star_glint(_world_host, arc_pt, burst_scl * 0.92, 0.20, {
+				VFX_LOCAL.spawn_hit_spark_burst(_world_host, arc_pt, -arc_out, arc_tan, burst_scl, {
 					"weapon_style": &"long_blade",
 					"element_type": _element_type,
-					"core_hdr": 7.8,
-					"ray_count": 2,
-					"light_energy": 1.8,
+					"slash_count": 2,
+					"duration": 0.22,
+					"core_hdr": 7.2,
+					"spark_amount": 10,
+					"spark_vel_max": 14.5,
+					"light_energy": 1.3 if (i % 2 == 0) else 0.0,
 				})
-				var g_pt := Vector3(arc_pt.x, ground_y + 0.12, arc_pt.z)
-				VFX_LOCAL.spawn_rock_debris(_world_host, g_pt, arc_out * 0.6 + Vector3.UP * 0.75, 6, 1.15, 58.0)
-				VFX_LOCAL.spawn_ground_dust_burst(_world_host, g_pt, arc_out, 6, 0.95, 4.2, 1.25, false)
+				if i % 2 == 0:
+					VFX_LOCAL.spawn_star_glint(_world_host, arc_pt, burst_scl * 0.92, 0.20, {
+						"weapon_style": &"long_blade",
+						"element_type": _element_type,
+						"core_hdr": 7.8,
+						"ray_count": 2,
+						"light_energy": 1.8,
+					})
+					var g_pt := Vector3(arc_pt.x, ground_y + 0.12, arc_pt.z)
+					VFX_LOCAL.spawn_rock_debris(_world_host, g_pt, arc_out * 0.6 + Vector3.UP * 0.75, 6, 1.15, 58.0)
+					VFX_LOCAL.spawn_ground_dust_burst(_world_host, g_pt, arc_out, 6, 0.95, 4.2, 1.25, false)
 
-		# 2b. 火附魔巨月引爆：沿巨月弧刃三点同步炸开翻涌序列帧真火舌柱
-		if _element_type == &"fire":
-			for bu: float in [0.24, 0.50, 0.76]:
-				var b_pt: Vector3 = _sample_arc_world_point(pos, scl, bu, -0.10)
-				VFX_LOCAL.spawn_fire_burst(_world_host, Vector3(b_pt.x, ground_y + 0.18, b_pt.z), 1.18 if absf(bu - 0.50) < 0.05 else 0.94, {
-					"ring_radius": 0.95,
-					"lifetime": 0.54,
-					"skip_light": absf(bu - 0.50) >= 0.05,
-				})
+		# 4. 终点引爆结算完成后立即通知清除该次脱手巨月波绑定的敌人属性印记
+		_notify_wave_finished()
 
 		# 3. 强震屏与镜头顿挫
 		if is_instance_valid(_body) and is_instance_valid(_body.camera_rig):

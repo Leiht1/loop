@@ -16,6 +16,7 @@ const SWORD_COMBO := preload("res://assets/animations/Sword_Combo.tres")
 const THRUST_FINISHER := preload("res://assets/animations/EnergyThrust.tres")
 const STRAIGHT_SWORD_FX := preload("res://scripts/vfx/straight_sword_skill_effects.gd")
 const VFX := preload("res://scripts/vfx/vfx_factory.gd")
+const ELEM_VFX := preload("res://scripts/vfx/straight_sword_element_vfx.gd")
 
 const DURATION := 1.96
 const FLURRY_END := 1.20
@@ -36,6 +37,10 @@ const STEEL_CORE := Color(0.96, 0.99, 1.0)
 const STEEL_EDGE := Color(0.76, 0.90, 1.0)
 const GHOST_BODY := Color(0.10, 0.18, 0.28)
 const GHOST_RIM := Color(0.90, 0.97, 1.0)
+const FIRE_GHOST_BODY := Color(0.14, 0.05, 0.02)
+const FIRE_GHOST_RIM := Color(1.0, 0.56, 0.16)
+const LIGHTNING_GHOST_BODY := Color(0.04, 0.12, 0.22)
+const LIGHTNING_GHOST_RIM := Color(0.62, 0.90, 1.0)
 
 @export_range(0.10, 0.8, 0.02) var flurry_multiplier := 0.25
 @export_range(0.8, 3.0, 0.05) var finisher_multiplier := 1.45
@@ -367,9 +372,14 @@ func step(delta: float) -> void:
 	body.velocity.y = -6.0
 	body.move_and_slide()
 
-	# 2. 极细锐利且短命的冷钢丝缕刀锋拖尾（高刷新清晰辨识，不糊白）
+	# 2. 极细锐利且短命的冷钢丝缕刀锋拖尾（火/雷模式下彻底关闭原白光底片）
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	var is_elem_mode: bool = (norm_elem == &"fire" or norm_elem == &"lightning")
 	if effects != null and effects.has_method("set_blade_trail"):
-		effects.set_blade_trail(elapsed >= TRAIL_START and elapsed <= TRAIL_END, 0.10, 2.55)
+		if is_elem_mode:
+			effects.set_blade_trail(false)
+		else:
+			effects.set_blade_trail(elapsed >= TRAIL_START and elapsed <= TRAIL_END, 0.10, 2.55)
 
 	# 3. 挥剑音效严格绑定在 8 个实际挥剑动作波峰（音画 1:1 同步，绝不乱响）
 	while swing_audio_fired < SWING_AUDIO_TIMES.size() and elapsed >= float(SWING_AUDIO_TIMES[swing_audio_fired]):
@@ -389,7 +399,9 @@ func step(delta: float) -> void:
 
 		if idx == 2 or idx == 6 or idx == 10:
 			if DisplayServer.get_name() != "headless" and body.get_parent() != null:
-				CombatVFX.spawn_afterimage(body.visual, body.get_parent(), GHOST_BODY, GHOST_RIM, 0.18, 2.2)
+				var g_body := FIRE_GHOST_BODY if norm_elem == &"fire" else (LIGHTNING_GHOST_BODY if norm_elem == &"lightning" else GHOST_BODY)
+				var g_rim := FIRE_GHOST_RIM if norm_elem == &"fire" else (LIGHTNING_GHOST_RIM if norm_elem == &"lightning" else GHOST_RIM)
+				CombatVFX.spawn_afterimage(body.visual, body.get_parent(), g_body, g_rim, 0.18, 2.2)
 
 		var rand_sweep := (direction + Vector3(randf_range(-0.5, 0.5), randf_range(-0.4, 0.4), randf_range(-0.5, 0.5))).normalized()
 		var hit_any := _apply_flurry_fan_hit(rand_sweep)
@@ -405,9 +417,13 @@ func step(delta: float) -> void:
 	if not coil_cue_fired and elapsed >= COIL_CUE_TIME:
 		coil_cue_fired = true
 		CombatSFX.play(self, &"ult_moon_sheathe", 1.18, -3.2, 0.02)
-		if effects != null and effects.has_method("spawn_charge_gather"):
-			effects.spawn_charge_gather(body.global_position, 2.8, 0.22)
-		_spawn_finisher_coil_flash()
+		if is_elem_mode:
+			if DisplayServer.get_name() != "headless" and body.get_parent() != null:
+				ELEM_VFX.spawn_element_charge_cue(body.get_parent(), body.global_position + Vector3.UP * 1.06 + direction * 0.52, norm_elem, 1.15)
+		else:
+			if effects != null and effects.has_method("spawn_charge_gather"):
+				effects.spawn_charge_gather(body.global_position, 2.8, 0.22)
+			_spawn_finisher_coil_flash()
 		if DisplayServer.get_name() != "headless" and is_instance_valid(body.camera_rig):
 			if body.camera_rig.has_method("impulse_fov"):
 				body.camera_rig.impulse_fov(2.2, 0.12, 0.08)
@@ -419,10 +435,12 @@ func step(delta: float) -> void:
 		finisher_dir = direction
 		CombatSFX.play(self, &"attack_heavy_swing", 0.88, -0.6, 0.02)
 		_spawn_finisher_giant_pierce_vfx(finisher_origin, finisher_dir)
-		if effects != null and effects.has_method("spawn_step_dust"):
+		if not is_elem_mode and effects != null and effects.has_method("spawn_step_dust"):
 			effects.spawn_step_dust(body.global_position, direction, true)
 		if DisplayServer.get_name() != "headless" and body.get_parent() != null:
-			CombatVFX.spawn_afterimage(body.visual, body.get_parent(), GHOST_BODY, GHOST_RIM, 0.34, 3.6)
+			var fg_body := FIRE_GHOST_BODY if norm_elem == &"fire" else (LIGHTNING_GHOST_BODY if norm_elem == &"lightning" else GHOST_BODY)
+			var fg_rim := FIRE_GHOST_RIM if norm_elem == &"fire" else (LIGHTNING_GHOST_RIM if norm_elem == &"lightning" else GHOST_RIM)
+			CombatVFX.spawn_afterimage(body.visual, body.get_parent(), fg_body, fg_rim, 0.34, 3.6)
 		var hit_fin := _apply_corridor_hit(
 			finisher_origin, finisher_dir, finisher_multiplier, finisher_stagger,
 			finisher_knockback, finisher_hitstop, 1.0
@@ -500,6 +518,88 @@ func _spawn_chaotic_pierce_qi_vfx(idx: int, is_primary: bool) -> void:
 		* Basis(Vector3.FORWARD, deg_to_rad(roll_deg))
 	)
 	var arc_scale := randf_range(0.88, 1.24) if is_primary else randf_range(0.72, 1.04)
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	if norm_elem == &"fire":
+		# 火：各段火弧略加宽并保留较长余焰滞留，高速叠加成翻滚炽热的立体火幕与上浮暗烟
+		var f_radius := randf_range(1.75, 2.25) * arc_scale
+		VFX.spawn_cinematic_fire_slash_wave(host, arc_origin, arc_basis, {
+			"arc_deg": randf_range(130.0, 165.0),
+			"hit_radius": f_radius,
+			"inner_radius": f_radius * 0.34,
+			"sweep_dir_sign": roll_sign,
+			"stereo_thickness": 0.34 if is_primary else 0.28,
+			"duration": randf_range(0.48, 0.58),
+			"sweep_duration": 0.12,
+			"erode_start_time": 0.22,
+			"ground_y": body.global_position.y,
+			"core_hdr": 1.78 if is_primary else 1.62,
+			"lead_edge_boost": 0.40,
+			"smoke_amount": 16 if is_primary else 14,
+			"smoke_lifetime": 0.82,
+			"ember_amount": 20 if is_primary else 18,
+			"ember_lifetime": 0.52,
+			"light_energy": 2.1 if is_primary else 1.6,
+		})
+		if is_primary:
+			var f_pierce_dir := (-arc_basis.z).normalized()
+			VFX.spawn_cinematic_fire_pierce(host, arc_origin + direction * 0.20, f_pierce_dir, {
+				"is_finisher": false,
+				"length": randf_range(2.6, 3.3),
+				"width": 0.96,
+				"advance": 0.45,
+				"duration": 0.46,
+				"core_hdr": 1.88,
+				"with_fire_ring": false,
+				"with_burst": (idx % 2 == 0),
+				"smoke_amount": 6,
+				"ember_amount": 12,
+				"radial_amount": 10,
+				"light_energy": 1.8,
+				"ground_y": body.global_position.y,
+			})
+		return
+
+	if norm_elem == &"lightning":
+		# 雷：大幅压薄弧带实心底、强化锯齿电丝与瞬时明暗频闪，每斩如空间折线电丝凌厉定格切割（清爽不糊屏）
+		var l_radius := randf_range(1.70, 2.20) * arc_scale
+		VFX.spawn_cinematic_lightning_slash_wave(host, arc_origin, arc_basis, {
+			"arc_deg": randf_range(124.0, 158.0),
+			"hit_radius": l_radius,
+			"inner_radius": l_radius * 0.58,
+			"sweep_dir_sign": roll_sign,
+			"stereo_thickness": 0.22,
+			"duration": randf_range(0.26, 0.32),
+			"sweep_duration": 0.08,
+			"erode_start_time": 0.12,
+			"ground_y": body.global_position.y,
+			"core_hdr": 1.52 if is_primary else 1.38,
+			"lead_edge_boost": 0.24,
+			"ion_opacity": 0.05,
+			"weld_spark_amount": 22 if is_primary else 18,
+			"weld_spark_lifetime": 0.30,
+			"light_energy": 3.0 if is_primary else 2.2,
+			"light_flash_duration": 0.064,
+		})
+		if is_primary:
+			var l_pierce_dir := (-arc_basis.z).normalized()
+			VFX.spawn_cinematic_lightning_pierce(host, arc_origin + direction * 0.20, l_pierce_dir, {
+				"is_finisher": false,
+				"length": randf_range(2.6, 3.3),
+				"width": 0.72,
+				"advance": 0.45,
+				"duration": 0.28,
+				"core_hdr": 1.56,
+				"with_fire_ring": false,
+				"with_burst": (idx % 2 == 0),
+				"with_smoke": false,
+				"ember_amount": 14,
+				"radial_amount": 12,
+				"light_energy": 2.4,
+				"light_flash_duration": 0.064,
+				"ground_y": body.global_position.y,
+			})
+		return
+
 	var short_life := randf_range(0.14, 0.20)
 	VFX.spawn_arc_slash(host, arc_origin, arc_basis, {
 		"element_type": element_type,
@@ -605,6 +705,119 @@ func _spawn_finisher_giant_pierce_vfx(origin_pos: Vector3, dir_vec: Vector3) -> 
 	var yaw := atan2(-dir_vec.x, -dir_vec.z)
 	var qi_basis := Basis(Vector3.UP, yaw)
 	var start_pos := origin_pos + Vector3.UP * 1.06 + dir_vec * 0.55
+
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	if norm_elem == &"fire":
+		# 火终结：双宽幅火弧波（0.64s 烧尽）+ 6.4m 高压火枪 + 地面焦热余焰拖痕
+		VFX.spawn_cinematic_fire_slash_wave(host, start_pos + dir_vec * 0.85, qi_basis * Basis(Vector3.FORWARD, deg_to_rad(-8.0)), {
+			"arc_deg": 186.0,
+			"hit_radius": 3.05,
+			"inner_radius": 1.05,
+			"sweep_dir_sign": 1.0,
+			"stereo_thickness": 0.42,
+			"duration": 0.64,
+			"sweep_duration": 0.16,
+			"erode_start_time": 0.28,
+			"ground_y": origin_pos.y,
+			"core_hdr": 2.08,
+			"lead_edge_boost": 0.52,
+			"smoke_amount": 20,
+			"smoke_lifetime": 0.88,
+			"ember_amount": 42,
+			"ember_lifetime": 0.56,
+			"light_energy": 4.0,
+		})
+		VFX.spawn_cinematic_fire_slash_wave(host, start_pos + dir_vec * 0.70 + Vector3.UP * 0.12, qi_basis * Basis(Vector3.FORWARD, deg_to_rad(14.0)), {
+			"arc_deg": 162.0,
+			"hit_radius": 2.65,
+			"inner_radius": 1.10,
+			"sweep_dir_sign": -1.0,
+			"stereo_thickness": 0.34,
+			"duration": 0.54,
+			"sweep_duration": 0.15,
+			"erode_start_time": 0.24,
+			"ground_y": origin_pos.y,
+			"core_hdr": 1.76,
+			"smoke_amount": 16,
+			"ember_amount": 24,
+			"light_energy": 2.2,
+		})
+		VFX.spawn_cinematic_fire_pierce(host, start_pos, dir_vec, {
+			"is_finisher": true,
+			"length": finisher_length,
+			"width": 2.10,
+			"advance": 0.65,
+			"duration": 0.64,
+			"core_hdr": 2.15,
+			"with_fire_ring": true,
+			"cone_ring_size": 2.15,
+			"cone_depth": 0.68,
+			"smoke_amount": 16,
+			"ember_amount": 34,
+			"radial_amount": 52,
+			"light_energy": 4.5,
+			"light_range": 7.2,
+			"ground_y": origin_pos.y,
+		})
+		ELEM_VFX.spawn_fire_ground_ember_trail(host, origin_pos + dir_vec * 0.6, origin_pos + dir_vec * (finisher_length * 0.85), origin_pos.y, 1.38, true)
+		return
+
+	if norm_elem == &"lightning":
+		# 雷终结：双压薄锐利雷弧（0.36s 脆裂）+ 6.4m 极细高压雷矛 + 2 道瞬断折线电弧桥串联弹道
+		VFX.spawn_cinematic_lightning_slash_wave(host, start_pos + dir_vec * 0.85, qi_basis * Basis(Vector3.FORWARD, deg_to_rad(-8.0)), {
+			"arc_deg": 184.0,
+			"hit_radius": 3.05,
+			"inner_radius": 1.55,
+			"sweep_dir_sign": 1.0,
+			"stereo_thickness": 0.26,
+			"duration": 0.36,
+			"sweep_duration": 0.10,
+			"erode_start_time": 0.16,
+			"ground_y": origin_pos.y,
+			"core_hdr": 1.58,
+			"lead_edge_boost": 0.24,
+			"ion_opacity": 0.06,
+			"weld_spark_amount": 42,
+			"weld_spark_lifetime": 0.34,
+			"light_energy": 5.2,
+			"light_flash_duration": 0.072,
+		})
+		VFX.spawn_cinematic_lightning_slash_wave(host, start_pos + dir_vec * 0.70 + Vector3.UP * 0.12, qi_basis * Basis(Vector3.FORWARD, deg_to_rad(14.0)), {
+			"arc_deg": 160.0,
+			"hit_radius": 2.65,
+			"inner_radius": 1.45,
+			"sweep_dir_sign": -1.0,
+			"stereo_thickness": 0.22,
+			"duration": 0.30,
+			"sweep_duration": 0.09,
+			"erode_start_time": 0.13,
+			"ground_y": origin_pos.y,
+			"core_hdr": 1.44,
+			"ion_opacity": 0.05,
+			"weld_spark_amount": 28,
+			"light_energy": 3.4,
+			"light_flash_duration": 0.066,
+		})
+		VFX.spawn_cinematic_lightning_pierce(host, start_pos, dir_vec, {
+			"is_finisher": true,
+			"length": finisher_length,
+			"width": 1.45,
+			"advance": 0.65,
+			"duration": 0.38,
+			"core_hdr": 1.68,
+			"with_fire_ring": true,
+			"cone_ring_size": 2.05,
+			"cone_depth": 0.64,
+			"with_smoke": false,
+			"ember_amount": 38,
+			"radial_amount": 56,
+			"light_energy": 4.8,
+			"light_range": 7.4,
+			"light_flash_duration": 0.078,
+			"ground_y": origin_pos.y,
+		})
+		ELEM_VFX.spawn_lightning_arc_bridge(host, start_pos, start_pos + dir_vec * (finisher_length * 0.88), 2, 0.34, 1.05)
+		return
 
 	# A. 终结横挥宽幅半月剑气波（双层高 HDR 白金核心 + 密集破风丝缕气浪 + 水墨暗边，高速向前推进）
 	VFX.spawn_arc_slash(host, start_pos, qi_basis * Basis(Vector3.FORWARD, deg_to_rad(-8.0)), {
@@ -745,6 +958,32 @@ func _spawn_finisher_rupture_vfx(origin_pos: Vector3, dir_vec: Vector3) -> void:
 		return
 
 	var burst_center := origin_pos + Vector3.UP * 1.06 + dir_vec * 3.35
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	if norm_elem == &"fire":
+		# 火二段凌空收尾：高亮斜切收尾火弧 + 高速前向飞溅亮橙火星与极轻暗炭烟雾（零火壁、零裂地）
+		var f_yaw := atan2(-dir_vec.x, -dir_vec.z)
+		VFX.spawn_cinematic_fire_slash_wave(host, burst_center, Basis(Vector3.UP, f_yaw) * Basis(Vector3.FORWARD, deg_to_rad(28.0)), {
+			"arc_deg": 170.0,
+			"hit_radius": 2.65,
+			"inner_radius": 0.95,
+			"sweep_dir_sign": 1.0,
+			"stereo_thickness": 0.36,
+			"duration": 0.54,
+			"sweep_duration": 0.13,
+			"erode_start_time": 0.22,
+			"ground_y": origin_pos.y,
+			"core_hdr": 2.10,
+			"lead_edge_boost": 0.54,
+			"smoke_amount": 14,
+			"ember_amount": 38,
+			"light_energy": 3.4,
+		})
+		ELEM_VFX.spawn_fire_air_finish_burst(host, burst_center, dir_vec, 1.32)
+		return
+	if norm_elem == &"lightning":
+		# 雷二段凌空电切收尾：空中高频频闪交叉电丝 + 密集飞溅金属焊花（零天雷、零铺地雷网）
+		ELEM_VFX.spawn_lightning_air_cross_cut(host, burst_center, dir_vec, 3.2, 1.25)
+		return
 	# 二段贯通爆震：双空气冲击波环 + 大型十字星芒爆点 + 40 片银白光刃碎片沿贯通通道炸散
 	VFX.spawn_shockwave_ring(host, burst_center, dir_vec, 5.6, 0.34, {
 		"element_type": element_type,

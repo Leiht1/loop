@@ -21,6 +21,7 @@ const BLADE_REACH_MULTIPLIER := 1.8
 
 const STEEL_TINT := Color(0.92, 0.96, 1.0)
 const FIRE_HIT_TINT := Color(1.0, 0.54, 0.16)
+const LIGHTNING_HIT_TINT := Color(0.42, 0.82, 1.0)
 const SILVER_RIM := Color(0.84, 0.92, 1.0)
 const SILVER_CORE := Color(0.98, 0.99, 1.0)
 const SILVER_BODY := Color(0.06, 0.09, 0.13)
@@ -39,6 +40,8 @@ var slash1_fired := false
 var slash2_fired := false
 var fire_wave1_spawned: bool = false
 var fire_wave2_spawned: bool = false
+var lightning_wave1_spawned: bool = false
+var lightning_wave2_spawned: bool = false
 var impact_hold_remaining := 0.0
 var arc_shape := CylinderShape3D.new()
 var arc_query := PhysicsShapeQueryParameters3D.new()
@@ -141,8 +144,10 @@ func _get_arc_radius() -> float:
 	return base_len * BLADE_REACH_MULTIPLIER
 
 func try_cast(facing: Vector3) -> bool:
-	var is_pure_fire: bool = (VFX.normalize_element_type(element_type) == &"fire")
-	var cast_tint: Color = FIRE_HIT_TINT if is_pure_fire else STEEL_TINT
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	var is_pure_fire: bool = (norm_elem == &"fire")
+	var is_pure_lightning: bool = (norm_elem == &"lightning")
+	var cast_tint: Color = FIRE_HIT_TINT if is_pure_fire else (LIGHTNING_HIT_TINT if is_pure_lightning else STEEL_TINT)
 	if not begin_cast(facing, cooldown, Vector2(-1.0, -1.0), slash1_damage_multiplier,
 			slash1_stagger, 0.0, slash1_hitstop, cast_tint):
 		return false
@@ -150,6 +155,8 @@ func try_cast(facing: Vector3) -> bool:
 	slash2_fired = false
 	fire_wave1_spawned = false
 	fire_wave2_spawned = false
+	lightning_wave1_spawned = false
+	lightning_wave2_spawned = false
 	impact_hold_remaining = 0.0
 	body.velocity = Vector3.ZERO
 	if effects != null:
@@ -196,14 +203,20 @@ func _execute_slash1() -> void:
 	var dmg := base_dmg * slash1_damage_multiplier
 	var gather_center := body.global_position + direction * (radius * 0.52)
 	var right := direction.cross(Vector3.UP).normalized()
-	var is_pure_fire: bool = (VFX.normalize_element_type(element_type) == &"fire")
-	var react_tint: Color = FIRE_HIT_TINT if is_pure_fire else STEEL_TINT
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	var is_pure_fire: bool = (norm_elem == &"fire")
+	var is_pure_lightning: bool = (norm_elem == &"lightning")
+	var react_tint: Color = FIRE_HIT_TINT if is_pure_fire else (LIGHTNING_HIT_TINT if is_pure_lightning else STEEL_TINT)
 
 	CombatSFX.play(self, &"attack_heavy_swing", 1.06, -1.6, 0.02)
 	if is_pure_fire:
 		if not fire_wave1_spawned:
 			fire_wave1_spawned = true
 			_spawn_pure_fire_slash_wave(1, radius)
+	elif is_pure_lightning:
+		if not lightning_wave1_spawned:
+			lightning_wave1_spawned = true
+			_spawn_pure_lightning_slash_wave(1, radius)
 	else:
 		_spawn_slash1_vfx(radius)
 
@@ -238,14 +251,20 @@ func _execute_slash2() -> void:
 	var base_dmg := float(weapon.damage) if is_instance_valid(weapon) else 25.0
 	var dmg := base_dmg * slash2_damage_multiplier
 	var right := direction.cross(Vector3.UP).normalized()
-	var is_pure_fire: bool = (VFX.normalize_element_type(element_type) == &"fire")
-	var react_tint: Color = FIRE_HIT_TINT if is_pure_fire else STEEL_TINT
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	var is_pure_fire: bool = (norm_elem == &"fire")
+	var is_pure_lightning: bool = (norm_elem == &"lightning")
+	var react_tint: Color = FIRE_HIT_TINT if is_pure_fire else (LIGHTNING_HIT_TINT if is_pure_lightning else STEEL_TINT)
 
 	CombatSFX.play(self, &"attack_heavy_swing", 0.88, -0.8, 0.02)
 	if is_pure_fire:
 		if not fire_wave2_spawned:
 			fire_wave2_spawned = true
 			_spawn_pure_fire_slash_wave(2, radius)
+	elif is_pure_lightning:
+		if not lightning_wave2_spawned:
+			lightning_wave2_spawned = true
+			_spawn_pure_lightning_slash_wave(2, radius)
 	else:
 		_spawn_slash2_x_vfx(radius)
 
@@ -304,10 +323,12 @@ func step(delta: float) -> void:
 	body.velocity.y = -6.0
 	body.move_and_slide()
 
-	var is_pure_fire: bool = (VFX.normalize_element_type(element_type) == &"fire")
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	var is_pure_fire: bool = (norm_elem == &"fire")
+	var is_pure_lightning: bool = (norm_elem == &"lightning")
 	if effects != null and effects.has_method("set_blade_trail"):
-		if is_pure_fire:
-			# 纯火标杆模式：彻底关闭原白光/旧双层丝带底片，完全交由高分段 3D 纯火挥砍母版驱动
+		if is_pure_fire or is_pure_lightning:
+			# 纯火/纯雷标杆模式：彻底关闭原白光/旧双层丝带底片，完全交由高分段 3D 挥砍母版驱动
 			effects.set_blade_trail(false)
 		else:
 			var trail_on := (elapsed >= 0.10 and elapsed <= 0.42) or (elapsed >= 0.52 and elapsed <= 0.86)
@@ -320,6 +341,13 @@ func step(delta: float) -> void:
 		if not fire_wave2_spawned and elapsed >= 0.52:
 			fire_wave2_spawned = true
 			_spawn_pure_fire_slash_wave(2, _get_arc_radius())
+	elif is_pure_lightning:
+		if not lightning_wave1_spawned and elapsed >= 0.10:
+			lightning_wave1_spawned = true
+			_spawn_pure_lightning_slash_wave(1, _get_arc_radius())
+		if not lightning_wave2_spawned and elapsed >= 0.52:
+			lightning_wave2_spawned = true
+			_spawn_pure_lightning_slash_wave(2, _get_arc_radius())
 
 	if not slash1_fired and elapsed >= SLASH1_HIT_TIME:
 		slash1_fired = true
@@ -390,6 +418,43 @@ func _spawn_pure_fire_slash_wave(segment_index: int, radius: float) -> void:
 		"smoke_amount": 26 if is_second else 22,
 		"ember_amount": 38 if is_second else 32,
 		"light_energy": 3.75 if is_second else 3.35,
+	})
+
+func _spawn_pure_lightning_slash_wave(segment_index: int, radius: float) -> void:
+	if DisplayServer.get_name() == "headless" or body == null or body.get_parent() == null:
+		return
+	var host: Node = body.get_parent()
+	var yaw: float = atan2(-direction.x, -direction.z)
+	var is_second: bool = (segment_index >= 2)
+	var y_off: float = 1.05 if is_second else 0.98
+	var roll_deg: float = 24.0 if is_second else -14.0
+	var sweep_sign: float = 1.0 if is_second else -1.0
+	var arc_basis: Basis = Basis(Vector3.UP, yaw) * Basis(Vector3.FORWARD, deg_to_rad(roll_deg))
+	var fallback_pos: Vector3 = body.global_position
+	var anchor_cb: Callable = func() -> Vector3:
+		return body.global_position if is_instance_valid(body) else fallback_pos
+
+	# 1:1 复刻火弧母版 XZ 圆心锚定与内外径/起止角/多段对齐，绝不缩水或偏左
+	var origin: Vector3 = Vector3(fallback_pos.x, fallback_pos.y + y_off, fallback_pos.z)
+	VFX.spawn_cinematic_lightning_slash_wave(host, origin, arc_basis, {
+		"arc_deg": ARC_ANGLE_DEG,
+		"hit_radius": radius,
+		"outer_expand_ratio": 1.024 if is_second else 1.020,
+		"inner_radius": radius * (0.33 if is_second else 0.36),
+		"sweep_dir_sign": sweep_sign,
+		"stereo_thickness": 0.38 if is_second else 0.34,
+		"duration": 0.52 if is_second else 0.48,
+		"sweep_duration": 0.17,
+		"erode_start_time": 0.23 if is_second else 0.21,
+		"height_offset": y_off,
+		"ground_y": fallback_pos.y,
+		"anchor_getter": anchor_cb,
+		"core_hdr": 1.44 if is_second else 1.36,
+		"lead_edge_boost": 0.20 if is_second else 0.16,
+		"ion_opacity": 0.15 if is_second else 0.12,
+		"weld_spark_amount": 44 if is_second else 36,
+		"light_energy": 5.40 if is_second else 4.80,
+		"light_flash_duration": 0.076 if is_second else 0.068,
 	})
 
 func _spawn_slash1_vfx(radius: float) -> void:
