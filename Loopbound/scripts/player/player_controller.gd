@@ -350,7 +350,7 @@ func start_dodge(direction: Vector3, skip_combat_cancel: bool = false, enhanced:
 	enhanced_arrival_fx_fired = false
 	dodging = true
 	animation_driver.play_dodge(dodge_style)
-	CombatSFX.play(self, &"dodge_qinggong", 1.24 if enhanced else 1.0, -2.5 if enhanced else -3.5, 0.03)
+	CombatSFX.play(self, &"dodge_qinggong", 1.24 if enhanced else 1.0, -3.5 if enhanced else -4.5, 0.03)
 	if DisplayServer.get_name() != "headless":
 		var parent: Node = get_parent()
 		if parent != null:

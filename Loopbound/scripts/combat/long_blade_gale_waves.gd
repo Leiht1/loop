@@ -180,7 +180,6 @@ func try_cast(facing: Vector3) -> bool:
 			effects.element_type = element_type
 		if effects.has_method("set_blade_trail"):
 			effects.set_blade_trail(false)
-	CombatSFX.play(self, &"attack_light_swing", 1.02, -3.0, 0.02)
 	return true
 
 func _physics_process(delta: float) -> void:

@@ -217,7 +217,6 @@ func try_cast(facing: Vector3) -> bool:
 			effects.element_type = element_type
 		if effects.has_method("set_blade_trail"):
 			effects.set_blade_trail(false)
-	CombatSFX.play(self, &"attack_light_swing", 1.10, -2.8, 0.02)
 	if effects != null and effects.has_method("spawn_step_dust"):
 		effects.spawn_step_dust(body.global_position, direction, false)
 	return true
@@ -340,6 +339,7 @@ func step(delta: float) -> void:
 	if not slash_fired and elapsed >= SLASH_HIT_TIME:
 		slash_fired = true
 		retreat_start_pos = body.global_position
+		CombatSFX.play(self, &"attack_light_swing", 1.10, -3.6, 0.02)
 		if norm_elem == &"fire":
 			_spawn_rising_fire_slash_vfx()
 		elif norm_elem == &"lightning":

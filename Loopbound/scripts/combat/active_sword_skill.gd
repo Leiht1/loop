@@ -44,6 +44,8 @@ func get_skill_id() -> StringName:
 	return StringName(action) if not action.is_empty() else StringName(name)
 
 func report_skill_hit(target: Node, damage: float, override_source_cast_id: int = 0) -> void:
+	if element_type != &"none":
+		CombatSFX.play_hit_feedback(self, true, element_type, -4.0)
 	if combat != null and combat.has_method("notify_hit_landed"):
 		var src_id: int = override_source_cast_id if override_source_cast_id > 0 else active_source_cast_id
 		combat.notify_hit_landed(target, damage, element_type, true, get_skill_id(), src_id)

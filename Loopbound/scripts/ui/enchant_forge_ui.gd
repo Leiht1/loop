@@ -1241,7 +1241,7 @@ func _on_forge_confirm_pressed() -> void:
 
 func _trigger_impact_burst(elem_col: Color, core_col: Color) -> void:
 	if DisplayServer.get_name() != "headless":
-		CombatSFX.play(self, &"ult_moon_shatter", 1.46, -6.5, 0.02)
+		CombatSFX.play_enchant_apply(self, -4.5)
 
 	var rfx: Texture2D = UIStyle.get_slot_element_fx_texture(_selected_element)
 	if is_instance_valid(_right_slot_fx):

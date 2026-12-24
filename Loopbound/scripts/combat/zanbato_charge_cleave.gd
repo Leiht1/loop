@@ -156,7 +156,7 @@ func try_cast(facing: Vector3) -> bool:
 			effects.element_type = element_type
 		if effects.has_method("set_blade_trail"):
 			effects.set_blade_trail(false)
-	CombatSFX.play(self, &"attack_heavy_swing", 0.72, -6.5, 0.03)
+	CombatSFX.play(self, &"sfx_dodge_clone", 0.86, -4.2, 0.02)
 	return true
 
 func _charge_progress(t: float) -> float:
@@ -249,7 +249,7 @@ func step(delta: float) -> void:
 				effects.spawn_drag_spark_tick(body.global_position, direction)
 		else:
 			effects.spawn_step_dust(body.global_position, direction, true)
-		CombatSFX.play(self, &"attack_hit_heavy", 0.62, -9.0, 0.03)
+		CombatSFX.play(self, &"attack_hit_heavy", 0.62, -6.5, 0.03)
 
 	if not step2_fx_fired and elapsed >= STEP2_TIME:
 		step2_fx_fired = true
@@ -258,7 +258,7 @@ func step(delta: float) -> void:
 				effects.spawn_drag_spark_tick(body.global_position, direction)
 		else:
 			effects.spawn_step_dust(body.global_position, direction, true)
-		CombatSFX.play(self, &"attack_hit_heavy", 0.58, -7.5, 0.03)
+		CombatSFX.play(self, &"attack_hit_heavy", 0.58, -6.0, 0.03)
 		if DisplayServer.get_name() != "headless" and body.get_parent() != null:
 			CombatVFX.spawn_afterimage(body.visual, body.get_parent(),
 				Color(0.08, 0.09, 0.12), STEEL_TINT, 0.24, 2.2)

@@ -2262,8 +2262,7 @@ func try_intercept_incoming_hit(attacker: Node = null, impact_point: Vector3 = V
 				host = get_tree().current_scene
 			if is_instance_valid(host):
 				VFXFactory.spawn_deflect_clash_burst(host, clash_point, facing, 1.0)
-			CombatSFX.play(self, &"ult_moon_shatter", 1.32, -1.6, 0.02)
-			CombatSFX.play(self, &"attack_hit_heavy", 1.24, -1.2, 0.02)
+			CombatSFX.play_deflect_gold(self, -3.5)
 			if controller != null and is_instance_valid(controller.camera_rig):
 				if controller.camera_rig.has_method("impulse_shake"):
 					controller.camera_rig.impulse_shake(0.76, 0.22, -facing * 0.14, 1.12)
@@ -2965,8 +2964,8 @@ func _physics_process(delta: float) -> void:
 				fwd_lb.y = 0.0
 				fwd_lb = fwd_lb.normalized() if fwd_lb.length_squared() > 0.001 else Vector3.FORWARD
 				_spawn_zanbato_finisher_slam_vfx(controller.get_parent(), controller.global_position, fwd_lb)
-				CombatSFX.play(self, &"attack_heavy_swing", 0.70, -1.5, 0.02)
-				CombatSFX.play(self, &"attack_hit_heavy", 0.74, -4.2, 0.02)
+				CombatSFX.play(self, &"sfx_swing_zanbato_heavy", 0.96, -4.2, 0.02)
+				CombatSFX.play(self, &"sfx_heavy_slam_impact", 0.96, -4.0, 0.02)
 				if is_instance_valid(controller.camera_rig):
 					if controller.camera_rig.has_method("impulse_shake"):
 						controller.camera_rig.impulse_shake(0.56, 0.22, fwd_lb * 0.12 + Vector3(0.0, -0.09, 0.0), 0.75)

@@ -176,7 +176,6 @@ func try_cast(facing: Vector3) -> bool:
 			effects.element_type = element_type
 		if effects.has_method("set_blade_trail"):
 			effects.set_blade_trail(false)
-	CombatSFX.play(self, &"attack_light_swing", 0.94, -2.8, 0.02)
 	return true
 
 func _query_arc_targets(radius: float, arc_deg: float) -> Array[Node3D]:

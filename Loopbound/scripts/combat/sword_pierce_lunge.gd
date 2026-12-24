@@ -263,13 +263,13 @@ func _fire_thrust(idx: int) -> void:
 	var lat_off: Vector3 = right * float(THRUST_LAT_OFF[idx]) + Vector3.UP * (sin(pitch_rad) * 0.25)
 
 	if is_finisher:
-		CombatSFX.play(self, &"attack_heavy_swing", 1.08, -1.6, 0.02)
+		CombatSFX.play(self, &"sfx_pierce_thrust", 1.04, -1.8, 0.02)
 		effects.spawn_finisher_thrust(body.global_position, direction)
 		if DisplayServer.get_name() != "headless" and body.get_parent() != null:
 			CombatVFX.spawn_afterimage(body.visual, body.get_parent(),
 				Color(0.06, 0.08, 0.12), STEEL_TINT, 0.24, 2.6)
 	else:
-		CombatSFX.play(self, &"attack_light_swing", 1.18 + float(idx) * 0.03, -4.2, 0.02)
+		CombatSFX.play(self, &"sfx_pierce_thrust", 1.12 + float(idx) * 0.03, -4.0, 0.02)
 		effects.spawn_rapid_needle(body.global_position, thrust_dir, lat_off, 3.8, 0.25, 3.6, direction)
 		if idx % 2 == 0 and DisplayServer.get_name() != "headless" and body.get_parent() != null:
 			CombatVFX.spawn_afterimage(body.visual, body.get_parent(),

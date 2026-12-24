@@ -216,8 +216,7 @@ func step(delta: float) -> void:
 
 	if not slam_fired and elapsed >= SLAM_TIME:
 		slam_fired = true
-		CombatSFX.play(self, &"attack_heavy_swing", 0.66, -0.4, 0.02)
-		CombatSFX.play(self, &"attack_hit_heavy", 0.70, -2.0, 0.02)
+		CombatSFX.play_skill_cast(self, &"zanbato", element_type, &"slam", -1.2)
 		effects.spawn_earth_slam_vfx(body.global_position, direction, slam_radius)
 		var hit_any := _apply_slam_damage()
 		if not hit_any:

@@ -289,6 +289,7 @@ func try_cast(facing: Vector3) -> bool:
 			effects.set_blade_trail(false)
 	if effects != null and effects.has_method("spawn_sky_breaker_takeoff"):
 		effects.spawn_sky_breaker_takeoff(launch_origin, direction)
+	CombatSFX.play(self, &"dodge_qinggong", 0.88, -4.0, 0.02)
 	if DisplayServer.get_name() != "headless" and body.get_parent() != null:
 		CombatVFX.spawn_afterimage(body.visual, body.get_parent(),
 			Color(0.08, 0.09, 0.12), STEEL_TINT, 0.26, 2.4)
@@ -367,6 +368,7 @@ func step(delta: float) -> void:
 	if not charge_vfx_fired and elapsed >= ASCENT_END:
 		charge_vfx_fired = true
 		effects.spawn_sky_breaker_charge(body.global_position)
+		CombatSFX.play(self, &"ult_moon_sheathe", 0.96, -4.2, 0.02)
 
 	if effects != null and effects.has_method("set_blade_trail"):
 		if element_type == &"fire" or element_type == &"lightning" or element_type == &"ice" or element_type == &"ink":
@@ -384,7 +386,7 @@ func step(delta: float) -> void:
 	if not detonate_fired and elapsed >= DETONATE_TIME:
 		detonate_fired = true
 		effects.spawn_sky_breaker_wave(launch_origin, direction, true)
-		CombatSFX.play(self, &"attack_heavy_swing", 0.64, 0.5, 0.02)
+		CombatSFX.play_skill_cast(self, &"zanbato", element_type, &"slam", -1.0)
 		var hit_any := _apply_blade_wave_damage(damage_multiplier, detonate_knockback, 0.115)
 		impact_hold_remaining = 0.115 if hit_any else 0.06
 		if DisplayServer.get_name() != "headless" and is_instance_valid(body.camera_rig):
