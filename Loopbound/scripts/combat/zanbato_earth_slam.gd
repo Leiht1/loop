@@ -206,7 +206,9 @@ func step(delta: float) -> void:
 		body.move_and_slide()
 
 	if effects != null and effects.has_method("set_blade_trail"):
-		if element_type == &"fire" or element_type == &"lightning":
+		if element_type == &"ice" or element_type == &"ink":
+			effects.set_blade_trail(false)
+		elif element_type == &"fire" or element_type == &"lightning":
 			# 避开头顶停顿折返段（0.44..0.50s），仅在竖直下劈段出元素拖尾，砸地瞬间由竖直元素弧浪接管
 			effects.set_blade_trail(elapsed >= 0.51 and elapsed < SLAM_TIME, 0.22, 3.8, Color(-1, -1, -1))
 		else:

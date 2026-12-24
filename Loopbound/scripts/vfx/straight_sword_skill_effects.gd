@@ -85,6 +85,13 @@ func clear_active_vfx() -> void:
 
 func set_blade_trail(enabled: bool, life := 0.16, core_hdr := 3.4, edge_col: Color = Color(-1, -1, -1),
 		deflect_gold := false) -> void:
+	if not deflect_gold and (VFX.normalize_element_type(element_type) == &"ice" or VFX.normalize_element_type(element_type) == &"ink"):
+		trail_active = false
+		has_prev_sample = false
+		trail_samples.clear()
+		if ribbon.get_surface_count() > 0:
+			ribbon.clear_surfaces()
+		return
 	trail_active = enabled
 	trail_life = life
 	if not enabled:
@@ -322,6 +329,12 @@ func impact(position: Vector3, direction: Vector3, sweep: Vector3, burst_scale :
 		return
 	var host := _get_world_host()
 	if host == null:
+		return
+	if not deflect_gold and VFX.normalize_element_type(element_type) == &"ice":
+		VFX.spawn_ice_crystal_hit_impact(host, position, direction, burst_scale)
+		return
+	if not deflect_gold and VFX.normalize_element_type(element_type) == &"ink":
+		VFX.spawn_ink_hit_impact(host, position, direction, burst_scale)
 		return
 	VFX.spawn_hit_spark_burst(host, position, direction, sweep, burst_scale, {
 		"element_type": element_type,

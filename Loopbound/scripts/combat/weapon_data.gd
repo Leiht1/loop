@@ -69,7 +69,7 @@ extends Resource
 ## 主动技能槽位绑定：按槽位 "1" / "2" / "3" / "4"（及 "RMB" 弹反、可选扩展槽位）映射到技能 ID 或技能脚本路径
 @export var skill_bindings: Dictionary = {}
 
-## 4 个核心技能槽位的独立附魔元素属性（键 "1"~"4"，支持 &"none" / &"fire" / &"lightning"，预留 &"ice" / &"wind"）
+## 4 个核心技能槽位的独立附魔元素属性（键 "1"~"4"，支持 &"none" / &"fire" / &"lightning" / &"ice" / &"ink"，预留 &"wind"）
 @export var skill_slot_elements: Dictionary = {
 	"1": &"none",
 	"2": &"none",
@@ -77,7 +77,7 @@ extends Resource
 	"4": &"none",
 }
 
-const VALID_ELEMENTS: Array[StringName] = [&"none", &"fire", &"lightning", &"ice", &"wind"]
+const VALID_ELEMENTS: Array[StringName] = [&"none", &"fire", &"lightning", &"ice", &"ink", &"wind"]
 
 
 static func normalize_element_type(raw_element: Variant) -> StringName:

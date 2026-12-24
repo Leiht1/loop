@@ -23,6 +23,10 @@ const COL_FLAME_EDGE: Color = Color(1.0, 0.4314, 0.0784, 1.0)             # #FF6
 const COL_FLAME_CORE: Color = Color(1.0, 0.8235, 0.4902, 1.0)             # #FFD27D
 const COL_LIGHTNING_EDGE: Color = Color(0.3412, 0.7686, 1.0, 1.0)         # #57C4FF
 const COL_LIGHTNING_CORE: Color = Color(0.9294, 0.9765, 1.0, 1.0)         # #EDF9FF
+const COL_ICE_EDGE: Color = Color(0.5490, 0.9333, 0.9098, 1.0)               # #8CEEE8
+const COL_ICE_CORE: Color = Color(0.9490, 1.0000, 1.0000, 1.0)               # #F2FFFF
+const COL_INK_EDGE: Color = Color(0.7608, 0.7922, 0.8353, 1.0)               # #C2CAD5 墨银宣灰
+const COL_INK_CORE: Color = Color(0.9569, 0.9686, 0.9843, 1.0)               # #F4F7FB 锐利宣纸白
 const COL_CINNABAR_DARK: Color = Color(0.6000, 0.1333, 0.1333, 1.0)       # #992222
 const COL_CINNABAR_BRIGHT: Color = Color(0.7882, 0.2314, 0.2314, 1.0)     # #C93B3B
 
@@ -34,6 +38,8 @@ const ELEM_NONE: int = 0
 const ELEM_FIRE: int = 1
 const ELEM_LIGHTNING: int = 2
 const ELEM_GOLD: int = 3
+const ELEM_ICE: int = 4
+const ELEM_INK: int = 5
 
 const WEAPON_IDS: Array[StringName] = [&"straight_sword", &"long_blade", &"zanbato"]
 
@@ -246,6 +252,10 @@ static func element_name_to_shader_id(element_type: StringName) -> int:
 		return ELEM_FIRE
 	if element_type == &"lightning" or element_type == &"thunder":
 		return ELEM_LIGHTNING
+	if element_type == &"ice":
+		return ELEM_ICE
+	if element_type == &"ink":
+		return ELEM_INK
 	return ELEM_NONE
 
 
@@ -254,6 +264,10 @@ static func get_element_edge_color(element_type: StringName) -> Color:
 		return COL_FLAME_EDGE
 	if element_type == &"lightning" or element_type == &"thunder":
 		return COL_LIGHTNING_EDGE
+	if element_type == &"ice":
+		return COL_ICE_EDGE
+	if element_type == &"ink":
+		return COL_INK_EDGE
 	return COL_COLD_STEEL
 
 
@@ -262,6 +276,10 @@ static func get_element_core_color(element_type: StringName) -> Color:
 		return COL_FLAME_CORE
 	if element_type == &"lightning" or element_type == &"thunder":
 		return COL_LIGHTNING_CORE
+	if element_type == &"ice":
+		return COL_ICE_CORE
+	if element_type == &"ink":
+		return COL_INK_CORE
 	return COL_IVORY_TEXT
 
 
@@ -278,6 +296,10 @@ static func get_slot_element_fx_texture(element_type: StringName) -> Texture2D:
 		return get_ui_texture("slot_octagon_fire_fx.png")
 	if element_type == &"lightning" or element_type == &"thunder":
 		return get_ui_texture("slot_octagon_lightning_fx.png")
+	if element_type == &"ice":
+		return get_ui_texture("slot_octagon_ice_fx.png")
+	if element_type == &"ink":
+		return get_ui_texture("slot_octagon_ink_fx.png")
 	return null
 
 
@@ -321,6 +343,10 @@ static func get_weapon_silhouette_texture(weapon_id: StringName) -> Texture2D:
 static func get_crystal_icon_texture(element_type: StringName) -> Texture2D:
 	if element_type == &"lightning" or element_type == &"thunder":
 		return get_ui_texture("crystal_lightning.png")
+	if element_type == &"ice":
+		return get_ui_texture("crystal_ice.png")
+	if element_type == &"ink":
+		return get_ui_texture("crystal_ink.png")
 	return get_ui_texture("crystal_fire.png")
 
 
@@ -355,6 +381,10 @@ static func get_forge_rune_circle_texture() -> Texture2D:
 static func get_conduit_beam_texture(element_type: StringName) -> Texture2D:
 	if element_type == &"lightning" or element_type == &"thunder":
 		return get_ui_texture("conduit_beam_lightning.png")
+	if element_type == &"ice":
+		return get_ui_texture("conduit_beam_ice.png")
+	if element_type == &"ink":
+		return get_ui_texture("conduit_beam_ink.png")
 	return get_ui_texture("conduit_beam_fire.png")
 
 

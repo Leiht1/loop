@@ -36,9 +36,25 @@ const ELEMENT_META: Dictionary = {
 		"core": Color(0.9294, 0.9765, 1.0, 1.0),
 		"desc": "蕴含天劫雷威，附带感电震击",
 	},
+	&"ice": {
+		"name": "玄冰",
+		"stone_name": "玄冰石",
+		"short": "冰",
+		"color": Color(0.5490, 0.9333, 0.9098, 1.0),
+		"core": Color(0.9490, 1.0000, 1.0000, 1.0),
+		"desc": "蕴含极寒霜力，凝滞脆裂破敌",
+	},
+	&"ink": {
+		"name": "玄墨",
+		"stone_name": "玄墨石",
+		"short": "墨",
+		"color": Color(0.7608, 0.7922, 0.8353, 1.0),
+		"core": Color(0.9569, 0.9686, 0.9843, 1.0),
+		"desc": "蕴含狂草玄墨，浓墨泼洒飞白破势",
+	},
 }
 
-const AVAILABLE_STONES: Array[StringName] = [&"fire", &"lightning"]
+const AVAILABLE_STONES: Array[StringName] = [&"fire", &"lightning", &"ice", &"ink"]
 const SLOTS: Array[String] = ["1", "2", "3", "4"]
 const FORGE_ANIM_DURATION: float = 0.65
 
@@ -427,7 +443,7 @@ func _build_left_stone_column(parent: Node) -> void:
 	var vbox: VBoxContainer = VBoxContainer.new()
 	vbox.custom_minimum_size = Vector2(288.0, 0.0)
 	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vbox.add_theme_constant_override("separation", 14)
+	vbox.add_theme_constant_override("separation", 8)
 	parent.add_child(vbox)
 
 	var head: Label = UIStyle.make_label("附魔石", 18, UIStyle.COL_IVORY_TEXT, 2)
@@ -440,7 +456,7 @@ func _build_left_stone_column(parent: Node) -> void:
 		var core_col: Color = meta["core"] as Color
 
 		var btn: Button = Button.new()
-		btn.custom_minimum_size = Vector2(288.0, 112.0)
+		btn.custom_minimum_size = Vector2(288.0, 86.0)
 		_make_empty_button_styles(btn)
 
 		# 斜切角半透明深墨暗金卡片（消除生硬实心矩形）
@@ -449,7 +465,7 @@ func _build_left_stone_column(parent: Node) -> void:
 		card_bg.color = Color.WHITE
 		card_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		var card_mat: ShaderMaterial = UIStyle.create_soft_card_material(
-			Vector2(288.0, 112.0),
+			Vector2(288.0, 86.0),
 			false,
 			UIStyle.element_name_to_shader_id(elem),
 			10.0
@@ -463,13 +479,13 @@ func _build_left_stone_column(parent: Node) -> void:
 		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		row.offset_left = 14.0
 		row.offset_right = -14.0
-		row.offset_top = 10.0
-		row.offset_bottom = -10.0
+		row.offset_top = 8.0
+		row.offset_bottom = -8.0
 		row.add_theme_constant_override("separation", 12)
 		btn.add_child(row)
 
-		# 成品八角槽 + 成品晶石贴图（八角 SDF 裁剪）+ 成品火/雷流光框
-		var icon_sz: Vector2 = Vector2(74.0, 74.0)
+		# 成品八角槽 + 成品晶石贴图（八角 SDF 裁剪）+ 成品火/雷/冰/墨流光框
+		var icon_sz: Vector2 = Vector2(62.0, 62.0)
 		var icon_slot: Control = Control.new()
 		icon_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		icon_slot.custom_minimum_size = icon_sz
@@ -1002,6 +1018,12 @@ func _refresh_weapon_and_slots() -> void:
 		var icon_rect: TextureRect = _skill_slot_icons.get(slot, null) as TextureRect
 		if is_instance_valid(icon_rect):
 			icon_rect.texture = UIStyle.get_skill_icon_texture(i + 1, wid)
+			if elem == &"ice":
+				icon_rect.modulate = Color(0.68, 1.02, 0.98, 1.0)
+			elif elem == &"ink":
+				icon_rect.modulate = Color(0.84, 0.87, 0.92, 1.0)
+			else:
+				icon_rect.modulate = Color(1.0, 1.0, 1.0, 1.0)
 
 		var fx_rect: TextureRect = _skill_slot_fx.get(slot, null) as TextureRect
 		if is_instance_valid(fx_rect):
@@ -1068,6 +1090,7 @@ func _refresh_forge_slots_visual() -> void:
 		var col: Color = meta["color"] as Color
 		var slot_idx: int = clampi(int(_selected_slot), 1, 4)
 		_right_slot_icon.texture = UIStyle.get_skill_icon_texture(slot_idx, wid)
+		_right_slot_icon.modulate = Color(0.68, 1.02, 0.98, 1.0) if elem == &"ice" else (Color(0.84, 0.87, 0.92, 1.0) if elem == &"ink" else Color(1.0, 1.0, 1.0, 1.0))
 		_right_slot_icon.visible = true
 		_right_slot_empty_lbl.visible = false
 		var rfx: Texture2D = UIStyle.get_slot_element_fx_texture(elem)

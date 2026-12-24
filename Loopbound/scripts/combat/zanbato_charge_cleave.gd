@@ -244,19 +244,30 @@ func step(delta: float) -> void:
 
 	if not step1_fx_fired and elapsed >= STEP1_TIME:
 		step1_fx_fired = true
-		effects.spawn_step_dust(body.global_position, direction, true)
+		if element_type == &"fire" or element_type == &"lightning" or element_type == &"ice" or element_type == &"ink":
+			if effects != null and effects.has_method("spawn_drag_spark_tick"):
+				effects.spawn_drag_spark_tick(body.global_position, direction)
+		else:
+			effects.spawn_step_dust(body.global_position, direction, true)
 		CombatSFX.play(self, &"attack_hit_heavy", 0.62, -9.0, 0.03)
 
 	if not step2_fx_fired and elapsed >= STEP2_TIME:
 		step2_fx_fired = true
-		effects.spawn_step_dust(body.global_position, direction, true)
+		if element_type == &"fire" or element_type == &"lightning" or element_type == &"ice" or element_type == &"ink":
+			if effects != null and effects.has_method("spawn_drag_spark_tick"):
+				effects.spawn_drag_spark_tick(body.global_position, direction)
+		else:
+			effects.spawn_step_dust(body.global_position, direction, true)
 		CombatSFX.play(self, &"attack_hit_heavy", 0.58, -7.5, 0.03)
 		if DisplayServer.get_name() != "headless" and body.get_parent() != null:
 			CombatVFX.spawn_afterimage(body.visual, body.get_parent(),
 				Color(0.08, 0.09, 0.12), STEEL_TINT, 0.24, 2.2)
 
 	if effects != null and effects.has_method("set_blade_trail"):
-		effects.set_blade_trail(elapsed >= TRAIL_START and elapsed <= TRAIL_END, 0.30, 4.2)
+		if element_type == &"fire" or element_type == &"lightning" or element_type == &"ice" or element_type == &"ink":
+			effects.set_blade_trail(false)
+		else:
+			effects.set_blade_trail(elapsed >= TRAIL_START and elapsed <= TRAIL_END, 0.30, 4.2)
 
 	if not cleave_fired and elapsed >= CLEAVE_TIME:
 		cleave_fired = true

@@ -104,7 +104,10 @@ func try_cast(facing: Vector3) -> bool:
 		if effects.has_method("set_blade_trail"):
 			effects.set_blade_trail(false)
 	CombatSFX.play(self, &"ult_moon_sheathe", 0.80, -4.0, 0.02)
-	effects.spawn_charge_gather(body.global_position, 4.4, 0.40)
+	if (element_type == &"fire" or element_type == &"lightning" or element_type == &"ice" or element_type == &"ink") and effects != null and effects.has_method("spawn_whirl_charge_gather"):
+		effects.spawn_whirl_charge_gather(body.global_position, direction, 0.40)
+	else:
+		effects.spawn_charge_gather(body.global_position, 4.4, 0.40)
 	if DisplayServer.get_name() != "headless" and body.get_parent() != null:
 		CombatVFX.spawn_afterimage(body.visual, body.get_parent(),
 			Color(0.08, 0.09, 0.12), STEEL_TINT, 0.28, 2.3)
@@ -180,12 +183,15 @@ func step(delta: float) -> void:
 	body.move_and_slide()
 
 	if effects != null and effects.has_method("set_blade_trail"):
-		effects.set_blade_trail(elapsed >= TRAIL_START and elapsed <= TRAIL_END, 0.36, 4.5, Color(0.78, 0.70, 0.52))
+		if element_type == &"fire" or element_type == &"lightning" or element_type == &"ice" or element_type == &"ink":
+			effects.set_blade_trail(false)
+		else:
+			effects.set_blade_trail(elapsed >= TRAIL_START and elapsed <= TRAIL_END, 0.36, 4.5, Color(0.78, 0.70, 0.52))
 
 	if not sweep_fired and elapsed >= SWEEP_HIT_TIME:
 		sweep_fired = true
 		CombatSFX.play(self, &"attack_heavy_swing", 0.68, 0.0, 0.02)
-		effects.spawn_whirl_cleave_vfx(body.global_position, direction)
+		effects.spawn_whirl_cleave_vfx(body.global_position, direction, sweep_radius)
 		if DisplayServer.get_name() != "headless" and body.get_parent() != null:
 			CombatVFX.spawn_afterimage(body.visual, body.get_parent(),
 				Color(0.08, 0.10, 0.14), WARM_STEEL, 0.28, 2.8)

@@ -47,6 +47,8 @@ const FIRE_GHOST_BODY := Color(0.14, 0.05, 0.02)
 const FIRE_GHOST_RIM := Color(1.0, 0.56, 0.16)
 const LIGHTNING_GHOST_BODY := Color(0.04, 0.12, 0.22)
 const LIGHTNING_GHOST_RIM := Color(0.62, 0.90, 1.0)
+const ICE_GHOST_BODY := Color(0.08, 0.22, 0.26)
+const ICE_GHOST_RIM := Color(0.71, 0.97, 0.95)
 
 @export_range(0.5, 2.5, 0.05) var slash_multiplier := 1.1
 @export_range(0.1, 0.8, 0.02) var sphere_tick_multiplier := 0.22
@@ -325,9 +327,9 @@ func step(delta: float) -> void:
 	body.velocity.y = -6.0
 	body.move_and_slide()
 
-	# 2. 锐利银白上挑刀光拖尾（火/雷模式下彻底关闭原白光丝带底片，交由母版弧浪驱动）
+	# 2. 锐利银白上挑刀光拖尾（火/雷/冰模式下彻底关闭原白光丝带底片，交由母版弧浪驱动）
 	var norm_elem: StringName = VFX.normalize_element_type(element_type)
-	var is_elem_mode: bool = (norm_elem == &"fire" or norm_elem == &"lightning")
+	var is_elem_mode: bool = (norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink")
 	if effects != null and effects.has_method("set_blade_trail"):
 		if is_elem_mode:
 			effects.set_blade_trail(false)
@@ -342,6 +344,10 @@ func step(delta: float) -> void:
 			_spawn_rising_fire_slash_vfx()
 		elif norm_elem == &"lightning":
 			_spawn_rising_lightning_slash_vfx()
+		elif norm_elem == &"ice":
+			_spawn_rising_ice_slash_vfx()
+		elif norm_elem == &"ink":
+			_spawn_rising_ink_slash_vfx()
 		elif effects != null and effects.has_method("spawn_slender_crescent"):
 			effects.spawn_slender_crescent(body.global_position, direction, -68.0,
 				Vector3(0.84, 0.62, 0.86), Vector3(1.58, 1.02, 1.54), 2.1, 0.26, 3.9, 1.08, true, 0)
@@ -369,6 +375,12 @@ func step(delta: float) -> void:
 			if norm_elem == &"fire":
 				# 火：沿后撤地面留下短暂燃烧的焦热火星/余焰拖痕 + 轻量暗灰浓烟衬底
 				ELEM_VFX.spawn_fire_ground_ember_trail(host, retreat_start_pos, end_est, body.global_position.y, 1.38, true)
+			elif norm_elem == &"ice":
+				# 冰：沿后撤/斩击直线地面短暂凝结几簇纤细斜向 3D 小冰刺与轻寒雾（非圆环），约 0.15s 后脆裂
+				ELEM_VFX.spawn_ice_linear_spike_trail(host, retreat_start_pos, end_est, body.global_position.y, 5, 0.15)
+			elif norm_elem == &"ink":
+				# 玄墨：沿后撤直线地面泼洒几笔断续点墨（无圆环）与轻墨烟
+				ELEM_VFX.spawn_ink_retreat_splat_trail(host, retreat_start_pos, end_est, body.global_position.y, 4)
 			else:
 				# 雷：不留火痕、去暗烟；在剑印与后撤落点之间拉出 2 道细锐瞬断折线电弧桥 + 高速金属焊花
 				var bridge_a := retreat_start_pos + direction * 1.35 + Vector3.UP * 1.15
@@ -379,8 +391,8 @@ func step(delta: float) -> void:
 		afterimages_fired += 1
 		if DisplayServer.get_name() != "headless" and body.get_parent() != null:
 			var ghost_life := lerpf(0.32, 0.22, float(afterimages_fired - 1) / 2.0)
-			var g_body := FIRE_GHOST_BODY if norm_elem == &"fire" else (LIGHTNING_GHOST_BODY if norm_elem == &"lightning" else GHOST_BODY)
-			var g_rim := FIRE_GHOST_RIM if norm_elem == &"fire" else (LIGHTNING_GHOST_RIM if norm_elem == &"lightning" else GHOST_RIM)
+			var g_body := FIRE_GHOST_BODY if norm_elem == &"fire" else (LIGHTNING_GHOST_BODY if norm_elem == &"lightning" else (ICE_GHOST_BODY if norm_elem == &"ice" else (Color(0.02, 0.024, 0.032) if norm_elem == &"ink" else GHOST_BODY)))
+			var g_rim := FIRE_GHOST_RIM if norm_elem == &"fire" else (LIGHTNING_GHOST_RIM if norm_elem == &"lightning" else (ICE_GHOST_RIM if norm_elem == &"ice" else (Color(0.93, 0.95, 0.97) if norm_elem == &"ink" else GHOST_RIM)))
 			CombatVFX.spawn_afterimage(body.visual, body.get_parent(), g_body, g_rim, ghost_life, 3.2)
 
 	# 5. 自然收招
@@ -427,7 +439,7 @@ func _plant_sword_mark(pos: Vector3, dir: Vector3, mark_cast_id: int) -> void:
 		"light": null,
 	}
 	var norm_elem: StringName = VFX.normalize_element_type(element_type)
-	if (norm_elem == &"fire" or norm_elem == &"lightning") and DisplayServer.get_name() != "headless" and is_instance_valid(body) and body.get_parent() != null:
+	if (norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink") and DisplayServer.get_name() != "headless" and is_instance_valid(body) and body.get_parent() != null:
 		var elem_mark := ELEM_VFX.create_element_cross_mark(body.get_parent(), pos, dir, norm_elem)
 		entry["node"] = elem_mark["node"]
 		entry["x_pivot"] = elem_mark["x_pivot"]
@@ -584,32 +596,40 @@ func _update_sword_mark_visual(entry: Dictionary, age: float, dt: float) -> void
 	var flares: Array = entry.get("guard_flares", [])
 
 	if bool(entry.get("is_element_mark", false)):
-		var is_fire_mark: bool = (entry.get("element_type", &"none") == &"fire")
+		var elem_m: StringName = entry.get("element_type", &"none")
+		var is_fire_mark: bool = (elem_m == &"fire")
+		var is_ice_mark: bool = (elem_m == &"ice")
+		var is_ink_mark: bool = (elem_m == &"ink")
 		if age < MARK_CHARGE_END:
 			var p := clampf(age / MARK_CHARGE_END, 0.0, 1.0)
 			var s := lerpf(0.42, 1.15, smoothstep(0.0, 0.24, p))
 			root.scale = Vector3.ONE * s
 			if is_instance_valid(x_pivot):
-				x_pivot.rotation.y += dt * (lerpf(0.55, 1.65, p) if is_fire_mark else lerpf(1.2, 3.6, p))
+				x_pivot.rotation.y += dt * (lerpf(0.28, 0.85, p) if (is_ice_mark or is_ink_mark) else (lerpf(0.55, 1.65, p) if is_fire_mark else lerpf(1.2, 3.6, p)))
 			if outer_mat != null:
-				if is_fire_mark:
+				if is_ice_mark:
+					outer_mat.set_shader_parameter("core_hdr", lerpf(1.10, 1.18, p))
+					outer_mat.set_shader_parameter("freeze_glint", 0.25 + 0.55 * sin(p * PI))
+				elif is_ink_mark:
+					pass
+				elif is_fire_mark:
 					outer_mat.set_shader_parameter("core_hdr", lerpf(1.65, 2.05, p))
 				else:
 					var st_fl := 0.78 + 0.34 * sin(age * 88.0)
 					outer_mat.set_shader_parameter("core_hdr", clampf(1.38 * st_fl, 1.05, 1.95))
 				outer_mat.set_shader_parameter("dissolve_progress", 0.0)
 			if is_instance_valid(glow):
-				glow.light_energy = lerpf(2.4, 4.4, p) if is_fire_mark else (3.4 * (0.72 + 0.28 * sin(age * 92.0)))
+				glow.light_energy = lerpf(0.45, 0.75, p) if is_ink_mark else (lerpf(2.2, 3.4, p) if is_ice_mark else (lerpf(2.4, 4.4, p) if is_fire_mark else (3.4 * (0.72 + 0.28 * sin(age * 92.0)))))
 		else:
 			var p2 := clampf((age - MARK_CHARGE_END) / maxf(MARK_FINAL_BURST_AGE - MARK_CHARGE_END, 0.01), 0.0, 1.0)
 			var pinch := 1.0 - 0.28 * smoothstep(0.74, 1.0, p2)
-			root.scale = Vector3.ONE * (1.16 * pinch + (0.025 * sin(age * 52.0) if is_fire_mark else 0.055 * sin(age * 96.0)))
+			root.scale = Vector3.ONE * (1.16 * pinch + (0.012 * sin(age * 36.0) if (is_ice_mark or is_ink_mark) else (0.025 * sin(age * 52.0) if is_fire_mark else 0.055 * sin(age * 96.0))))
 			if is_instance_valid(x_pivot):
-				x_pivot.rotation.y += dt * (lerpf(2.4, 6.2, p2) if is_fire_mark else lerpf(4.2, 10.5, p2))
+				x_pivot.rotation.y += dt * (lerpf(1.1, 3.0, p2) if (is_ice_mark or is_ink_mark) else (lerpf(2.4, 6.2, p2) if is_fire_mark else lerpf(4.2, 10.5, p2)))
 			if outer_mat != null:
 				outer_mat.set_shader_parameter("dissolve_progress", smoothstep(0.66, 1.0, p2) * 0.58)
 			if is_instance_valid(glow):
-				glow.light_energy = lerpf(3.8, 5.4, p2) if is_fire_mark else (4.4 * (0.65 + 0.35 * sin(age * 110.0)))
+				glow.light_energy = lerpf(0.70, 0.20, p2) if is_ink_mark else (lerpf(2.8, 3.8, p2) if is_ice_mark else (lerpf(3.8, 5.4, p2) if is_fire_mark else (4.4 * (0.65 + 0.35 * sin(age * 110.0)))))
 		return
 
 	if age < MARK_CHARGE_END:
@@ -723,8 +743,10 @@ func _spawn_sphere_orbit_pair_vfx(pos: Vector3, dir: Vector3, tick_idx: int) -> 
 		return
 
 	var norm_elem: StringName = VFX.normalize_element_type(element_type)
-	if norm_elem == &"fire" or norm_elem == &"lightning":
+	if norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink":
 		var is_fire := (norm_elem == &"fire")
+		var is_ice := (norm_elem == &"ice")
+		var is_ink := (norm_elem == &"ink")
 		var tilt_pairs_e := [
 			[Vector3(16.0, 0.0, 28.0), Vector3(-22.0, 110.0, -34.0)],
 			[Vector3(48.0, 55.0, -18.0), Vector3(-52.0, 185.0, 24.0)],
@@ -742,7 +764,47 @@ func _spawn_sphere_orbit_pair_vfx(pos: Vector3, dir: Vector3, tick_idx: int) -> 
 				deg_to_rad(deg_rot_e.z)
 			))
 			var sweep_sign_e := 1.0 if ((tick_idx + idx_e) % 2 == 0) else -1.0
-			if is_fire:
+			if is_ink:
+				VFX.spawn_cinematic_ink_slash_wave(host, pos, tilt_basis_e, {
+					"arc_deg": 215.0,
+					"hit_radius": base_r_e + (0.14 if idx_e == 1 else 0.0),
+					"inner_radius": base_r_e * 0.44,
+					"sweep_dir_sign": sweep_sign_e,
+					"stereo_thickness": 0.24,
+					"duration": 0.54,
+					"sweep_duration": 0.11,
+					"brush_hold": 0.08,
+					"ground_y": body.global_position.y,
+					"flow_tile_u": 1.24,
+					"white_edge_boost": 0.28,
+					"droplet_amount": 3 if idx_e == 0 else 0,
+					"mist_amount": 0,
+					"light_energy": 0.65,
+					"container_life": 2.20,
+				})
+			elif is_ice:
+				VFX.spawn_cinematic_ice_slash_wave(host, pos, tilt_basis_e, {
+					"arc_deg": 225.0,
+					"hit_radius": base_r_e + (0.14 if idx_e == 1 else 0.0),
+					"inner_radius": base_r_e * 0.50,
+					"sweep_dir_sign": sweep_sign_e,
+					"stereo_thickness": 0.28,
+					"duration": 0.56,
+					"sweep_duration": 0.13,
+					"freeze_hold": 0.13,
+					"spawn_arc_spikes": false,
+					"ground_y": pos.y - 1.24,
+					"core_hdr": 1.13,
+					"lead_edge_boost": 0.20,
+					"mist_amount": 8 if idx_e == 0 else 4,
+					"shard_amount": 3 if idx_e == 0 else 0,
+					"flake_amount": 0,
+					"bounce_shard_amount": 0,
+					"shatter_shard_amount": 0,
+					"light_energy": 2.2 if idx_e == 0 else 1.6,
+					"container_life": 2.2,
+				})
+			elif is_fire:
 				# 火：略加宽卷焰弧带 + 较长余焰滞留，叠加成翻滚火幕与上浮暗烟
 				VFX.spawn_cinematic_fire_slash_wave(host, pos, tilt_basis_e, {
 					"arc_deg": 235.0,
@@ -1015,6 +1077,60 @@ func _spawn_rising_lightning_slash_vfx() -> void:
 		"light_flash_duration": 0.070,
 	})
 
+func _spawn_rising_ink_slash_vfx() -> void:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(body) or body.get_parent() == null:
+		return
+	var host := body.get_parent()
+	var yaw := atan2(-direction.x, -direction.z)
+	var arc_basis := Basis(Vector3.UP, yaw) * Basis(Vector3.FORWARD, deg_to_rad(-68.0))
+	VFX.spawn_cinematic_ink_slash_wave(host, body.global_position + Vector3.UP * 1.08 + direction * 0.35, arc_basis, {
+		"arc_deg": 175.0,
+		"hit_radius": 2.35,
+		"inner_radius": 0.96,
+		"sweep_dir_sign": 1.0,
+		"stereo_thickness": 0.26,
+		"duration": 0.60,
+		"sweep_duration": 0.12,
+		"brush_hold": 0.08,
+		"ground_y": body.global_position.y,
+		"flow_tile_u": 1.24,
+		"white_edge_boost": 0.28,
+		"droplet_amount": 9,
+		"droplet_lifetime": 1.24,
+		"mist_amount": 3,
+		"mist_lifetime": 1.38,
+		"light_energy": 0.75,
+		"container_life": 2.20,
+	})
+
+func _spawn_rising_ice_slash_vfx() -> void:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(body) or body.get_parent() == null:
+		return
+	var host := body.get_parent()
+	var yaw := atan2(-direction.x, -direction.z)
+	var arc_basis := Basis(Vector3.UP, yaw) * Basis(Vector3.FORWARD, deg_to_rad(-68.0))
+	VFX.spawn_cinematic_ice_slash_wave(host, body.global_position + Vector3.UP * 1.08 + direction * 0.35, arc_basis, {
+		"arc_deg": 175.0,
+		"hit_radius": 2.35,
+		"inner_radius": 0.96,
+		"sweep_dir_sign": 1.0,
+		"stereo_thickness": 0.32,
+		"duration": 0.62,
+		"sweep_duration": 0.14,
+		"freeze_hold": 0.15,
+		"spawn_arc_spikes": false,
+		"ground_y": body.global_position.y,
+		"core_hdr": 1.14,
+		"lead_edge_boost": 0.22,
+		"mist_amount": 10,
+		"shard_amount": 6,
+		"flake_amount": 2,
+		"bounce_shard_amount": 3,
+		"shatter_shard_amount": 3,
+		"light_energy": 2.6,
+		"container_life": 2.2,
+	})
+
 func _spawn_final_shatter_vfx(pos: Vector3, dir: Vector3) -> void:
 	if DisplayServer.get_name() == "headless" or not is_instance_valid(body):
 		return
@@ -1023,6 +1139,58 @@ func _spawn_final_shatter_vfx(pos: Vector3, dir: Vector3) -> void:
 		return
 
 	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	if norm_elem == &"ink":
+		var yaw_k := atan2(-dir.x, -dir.z)
+		var g_y_k := body.global_position.y
+		for roll_k in [-24.0, 32.0]:
+			var k_basis := Basis(Vector3.UP, yaw_k) * Basis(Vector3.FORWARD, deg_to_rad(roll_k))
+			VFX.spawn_cinematic_ink_slash_wave(host, pos, k_basis, {
+				"arc_deg": 195.0,
+				"hit_radius": burst_radius * 0.90,
+				"inner_radius": burst_radius * 0.42,
+				"sweep_dir_sign": 1.0 if roll_k > 0.0 else -1.0,
+				"stereo_thickness": 0.28,
+				"duration": 0.60,
+				"sweep_duration": 0.12,
+				"brush_hold": 0.08,
+				"ground_y": g_y_k,
+				"flow_tile_u": 1.28,
+				"white_edge_boost": 0.28,
+				"droplet_amount": 6 if roll_k > 0.0 else 4,
+				"mist_amount": 3 if roll_k > 0.0 else 0,
+				"light_energy": 0.78,
+				"container_life": 2.20,
+			})
+		return
+	if norm_elem == &"ice":
+		var yaw_i := atan2(-dir.x, -dir.z)
+		var g_y_i := body.global_position.y
+		for roll_i: float in [36.0, -38.0, 88.0]:
+			var i_basis := Basis(Vector3.UP, yaw_i) * Basis(Vector3.FORWARD, deg_to_rad(roll_i))
+			VFX.spawn_cinematic_ice_slash_wave(host, pos, i_basis, {
+				"arc_deg": 200.0,
+				"hit_radius": burst_radius * 0.92,
+				"inner_radius": burst_radius * 0.44,
+				"sweep_dir_sign": 1.0 if roll_i >= 0.0 else -1.0,
+				"stereo_thickness": 0.34,
+				"duration": 0.68,
+				"sweep_duration": 0.14,
+				"freeze_hold": 0.15,
+				"spawn_arc_spikes": false,
+				"ground_y": g_y_i,
+				"core_hdr": 1.15,
+				"lead_edge_boost": 0.22,
+				"mist_amount": 10,
+				"shard_amount": 5,
+				"flake_amount": 2,
+				"bounce_shard_amount": 0,
+				"shatter_shard_amount": 0,
+				"light_energy": 2.8,
+				"container_life": 2.2,
+			})
+		ELEM_VFX.spawn_ice_air_finish_burst(host, pos, dir, 1.30)
+		return
+
 	if norm_elem == &"fire":
 		var yaw_f := atan2(-dir.x, -dir.z)
 		var g_y := body.global_position.y

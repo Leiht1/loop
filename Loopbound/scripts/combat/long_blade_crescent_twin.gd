@@ -22,6 +22,8 @@ const BLADE_REACH_MULTIPLIER := 1.8
 const STEEL_TINT := Color(0.92, 0.96, 1.0)
 const FIRE_HIT_TINT := Color(1.0, 0.54, 0.16)
 const LIGHTNING_HIT_TINT := Color(0.42, 0.82, 1.0)
+const ICE_HIT_TINT := Color(0.55, 0.93, 0.91)
+const INK_HIT_TINT := Color(0.86, 0.90, 0.96)
 const SILVER_RIM := Color(0.84, 0.92, 1.0)
 const SILVER_CORE := Color(0.98, 0.99, 1.0)
 const SILVER_BODY := Color(0.06, 0.09, 0.13)
@@ -42,6 +44,10 @@ var fire_wave1_spawned: bool = false
 var fire_wave2_spawned: bool = false
 var lightning_wave1_spawned: bool = false
 var lightning_wave2_spawned: bool = false
+var ice_wave1_spawned: bool = false
+var ice_wave2_spawned: bool = false
+var ink_wave1_spawned: bool = false
+var ink_wave2_spawned: bool = false
 var impact_hold_remaining := 0.0
 var arc_shape := CylinderShape3D.new()
 var arc_query := PhysicsShapeQueryParameters3D.new()
@@ -147,7 +153,9 @@ func try_cast(facing: Vector3) -> bool:
 	var norm_elem: StringName = VFX.normalize_element_type(element_type)
 	var is_pure_fire: bool = (norm_elem == &"fire")
 	var is_pure_lightning: bool = (norm_elem == &"lightning")
-	var cast_tint: Color = FIRE_HIT_TINT if is_pure_fire else (LIGHTNING_HIT_TINT if is_pure_lightning else STEEL_TINT)
+	var is_pure_ice: bool = (norm_elem == &"ice")
+	var is_pure_ink: bool = (norm_elem == &"ink")
+	var cast_tint: Color = FIRE_HIT_TINT if is_pure_fire else (LIGHTNING_HIT_TINT if is_pure_lightning else (ICE_HIT_TINT if is_pure_ice else (INK_HIT_TINT if is_pure_ink else STEEL_TINT)))
 	if not begin_cast(facing, cooldown, Vector2(-1.0, -1.0), slash1_damage_multiplier,
 			slash1_stagger, 0.0, slash1_hitstop, cast_tint):
 		return false
@@ -157,6 +165,10 @@ func try_cast(facing: Vector3) -> bool:
 	fire_wave2_spawned = false
 	lightning_wave1_spawned = false
 	lightning_wave2_spawned = false
+	ice_wave1_spawned = false
+	ice_wave2_spawned = false
+	ink_wave1_spawned = false
+	ink_wave2_spawned = false
 	impact_hold_remaining = 0.0
 	body.velocity = Vector3.ZERO
 	if effects != null:
@@ -206,7 +218,9 @@ func _execute_slash1() -> void:
 	var norm_elem: StringName = VFX.normalize_element_type(element_type)
 	var is_pure_fire: bool = (norm_elem == &"fire")
 	var is_pure_lightning: bool = (norm_elem == &"lightning")
-	var react_tint: Color = FIRE_HIT_TINT if is_pure_fire else (LIGHTNING_HIT_TINT if is_pure_lightning else STEEL_TINT)
+	var is_pure_ice: bool = (norm_elem == &"ice")
+	var is_pure_ink: bool = (norm_elem == &"ink")
+	var react_tint: Color = FIRE_HIT_TINT if is_pure_fire else (LIGHTNING_HIT_TINT if is_pure_lightning else (ICE_HIT_TINT if is_pure_ice else (INK_HIT_TINT if is_pure_ink else STEEL_TINT)))
 
 	CombatSFX.play(self, &"attack_heavy_swing", 1.06, -1.6, 0.02)
 	if is_pure_fire:
@@ -217,6 +231,14 @@ func _execute_slash1() -> void:
 		if not lightning_wave1_spawned:
 			lightning_wave1_spawned = true
 			_spawn_pure_lightning_slash_wave(1, radius)
+	elif is_pure_ice:
+		if not ice_wave1_spawned:
+			ice_wave1_spawned = true
+			_spawn_pure_ice_slash_wave(1, radius)
+	elif is_pure_ink:
+		if not ink_wave1_spawned:
+			ink_wave1_spawned = true
+			_spawn_pure_ink_slash_wave(1, radius)
 	else:
 		_spawn_slash1_vfx(radius)
 
@@ -254,7 +276,9 @@ func _execute_slash2() -> void:
 	var norm_elem: StringName = VFX.normalize_element_type(element_type)
 	var is_pure_fire: bool = (norm_elem == &"fire")
 	var is_pure_lightning: bool = (norm_elem == &"lightning")
-	var react_tint: Color = FIRE_HIT_TINT if is_pure_fire else (LIGHTNING_HIT_TINT if is_pure_lightning else STEEL_TINT)
+	var is_pure_ice: bool = (norm_elem == &"ice")
+	var is_pure_ink: bool = (norm_elem == &"ink")
+	var react_tint: Color = FIRE_HIT_TINT if is_pure_fire else (LIGHTNING_HIT_TINT if is_pure_lightning else (ICE_HIT_TINT if is_pure_ice else (INK_HIT_TINT if is_pure_ink else STEEL_TINT)))
 
 	CombatSFX.play(self, &"attack_heavy_swing", 0.88, -0.8, 0.02)
 	if is_pure_fire:
@@ -265,6 +289,14 @@ func _execute_slash2() -> void:
 		if not lightning_wave2_spawned:
 			lightning_wave2_spawned = true
 			_spawn_pure_lightning_slash_wave(2, radius)
+	elif is_pure_ice:
+		if not ice_wave2_spawned:
+			ice_wave2_spawned = true
+			_spawn_pure_ice_slash_wave(2, radius)
+	elif is_pure_ink:
+		if not ink_wave2_spawned:
+			ink_wave2_spawned = true
+			_spawn_pure_ink_slash_wave(2, radius)
 	else:
 		_spawn_slash2_x_vfx(radius)
 
@@ -326,9 +358,11 @@ func step(delta: float) -> void:
 	var norm_elem: StringName = VFX.normalize_element_type(element_type)
 	var is_pure_fire: bool = (norm_elem == &"fire")
 	var is_pure_lightning: bool = (norm_elem == &"lightning")
+	var is_pure_ice: bool = (norm_elem == &"ice")
+	var is_pure_ink: bool = (norm_elem == &"ink")
 	if effects != null and effects.has_method("set_blade_trail"):
-		if is_pure_fire or is_pure_lightning:
-			# 纯火/纯雷标杆模式：彻底关闭原白光/旧双层丝带底片，完全交由高分段 3D 挥砍母版驱动
+		if is_pure_fire or is_pure_lightning or is_pure_ice or is_pure_ink:
+			# 纯火/纯雷/纯冰/纯玄墨标杆模式：彻底关闭原白光/旧双层丝带底片，杜绝两张皮
 			effects.set_blade_trail(false)
 		else:
 			var trail_on := (elapsed >= 0.10 and elapsed <= 0.42) or (elapsed >= 0.52 and elapsed <= 0.86)
@@ -348,6 +382,20 @@ func step(delta: float) -> void:
 		if not lightning_wave2_spawned and elapsed >= 0.52:
 			lightning_wave2_spawned = true
 			_spawn_pure_lightning_slash_wave(2, _get_arc_radius())
+	elif is_pure_ice:
+		if not ice_wave1_spawned and elapsed >= 0.10:
+			ice_wave1_spawned = true
+			_spawn_pure_ice_slash_wave(1, _get_arc_radius())
+		if not ice_wave2_spawned and elapsed >= 0.52:
+			ice_wave2_spawned = true
+			_spawn_pure_ice_slash_wave(2, _get_arc_radius())
+	elif is_pure_ink:
+		if not ink_wave1_spawned and elapsed >= 0.10:
+			ink_wave1_spawned = true
+			_spawn_pure_ink_slash_wave(1, _get_arc_radius())
+		if not ink_wave2_spawned and elapsed >= 0.52:
+			ink_wave2_spawned = true
+			_spawn_pure_ink_slash_wave(2, _get_arc_radius())
 
 	if not slash1_fired and elapsed >= SLASH1_HIT_TIME:
 		slash1_fired = true
@@ -455,6 +503,94 @@ func _spawn_pure_lightning_slash_wave(segment_index: int, radius: float) -> void
 		"weld_spark_amount": 44 if is_second else 36,
 		"light_energy": 5.40 if is_second else 4.80,
 		"light_flash_duration": 0.076 if is_second else 0.068,
+	})
+
+func _spawn_pure_ice_slash_wave(segment_index: int, radius: float) -> void:
+	if DisplayServer.get_name() == "headless" or body == null or body.get_parent() == null:
+		return
+	var host: Node = body.get_parent()
+	var yaw: float = atan2(-direction.x, -direction.z)
+	var is_second: bool = (segment_index >= 2)
+	var y_off: float = 1.05 if is_second else 0.98
+	var roll_deg: float = 24.0 if is_second else -14.0
+	var sweep_sign: float = 1.0 if is_second else -1.0
+	var arc_basis: Basis = Basis(Vector3.UP, yaw) * Basis(Vector3.FORWARD, deg_to_rad(roll_deg))
+	var fallback_pos: Vector3 = body.global_position
+	var anchor_cb: Callable = func() -> Vector3:
+		return body.global_position if is_instance_valid(body) else fallback_pos
+
+	# 1:1 对齐火弧母版范围、XZ 圆心锚定与双弧节奏：固态青白冰晶弧 + 外缘 3D 青白冰棘 + 冻结定格 + 下沉寒雾与弹跳 3D 碎冰碴
+	var origin: Vector3 = Vector3(fallback_pos.x, fallback_pos.y + y_off, fallback_pos.z)
+	VFX.spawn_cinematic_ice_slash_wave(host, origin, arc_basis, {
+		"arc_deg": ARC_ANGLE_DEG,
+		"hit_radius": radius,
+		"outer_expand_ratio": 1.024 if is_second else 1.020,
+		"inner_radius": radius * (0.33 if is_second else 0.36),
+		"sweep_dir_sign": sweep_sign,
+		"stereo_thickness": 0.44 if is_second else 0.38,
+		"duration": 0.84 if is_second else 0.78,
+		"sweep_duration": 0.15,
+		"freeze_hold": 0.16 if is_second else 0.14,
+		"height_offset": y_off,
+		"ground_y": fallback_pos.y,
+		"anchor_getter": anchor_cb,
+		"core_hdr": 1.16 if is_second else 1.12,
+		"lead_edge_boost": 0.20 if is_second else 0.18,
+		"flow_speed_a": 0.08,
+		"flow_speed_b": 0.14,
+		"crystal_tile_u": 1.65,
+		"crystal_tile_v": 0.92,
+		"spawn_arc_spikes": true,
+		"spike_count": 7 if is_second else 6,
+		"spike_scale": 0.86 if is_second else 0.72,
+		"mist_amount": 26 if is_second else 20,
+		"mist_lifetime": 1.42 if is_second else 1.34,
+		"shard_amount": 36 if is_second else 28,
+		"shard_lifetime": 1.40 if is_second else 1.32,
+		"flake_amount": 24 if is_second else 18,
+		"bounce_shard_amount": 20 if is_second else 16,
+		"shatter_shard_amount": 18 if is_second else 14,
+		"light_energy": 3.20 if is_second else 2.60,
+		"container_life": 2.0,
+	})
+
+func _spawn_pure_ink_slash_wave(segment_index: int, radius: float) -> void:
+	if DisplayServer.get_name() == "headless" or body == null or body.get_parent() == null:
+		return
+	var host: Node = body.get_parent()
+	var yaw: float = atan2(-direction.x, -direction.z)
+	var is_second: bool = (segment_index >= 2)
+	var y_off: float = 1.05 if is_second else 0.98
+	var roll_deg: float = 24.0 if is_second else -14.0
+	var sweep_sign: float = 1.0 if is_second else -1.0
+	var arc_basis: Basis = Basis(Vector3.UP, yaw) * Basis(Vector3.FORWARD, deg_to_rad(roll_deg))
+	var fallback_pos: Vector3 = body.global_position
+	var anchor_cb: Callable = func() -> Vector3:
+		return body.global_position if is_instance_valid(body) else fallback_pos
+
+	# 双层大开大合的漆黑+宣白飞白狂草墨弧，沿切线甩出 8~12 滴黑墨点与极轻淡墨烟
+	var origin: Vector3 = Vector3(fallback_pos.x, fallback_pos.y + y_off, fallback_pos.z)
+	VFX.spawn_cinematic_ink_slash_wave(host, origin, arc_basis, {
+		"arc_deg": ARC_ANGLE_DEG,
+		"hit_radius": radius,
+		"outer_expand_ratio": 1.024 if is_second else 1.020,
+		"inner_radius": radius * (0.33 if is_second else 0.36),
+		"sweep_dir_sign": sweep_sign,
+		"stereo_thickness": 0.46 if is_second else 0.40,
+		"duration": 0.72 if is_second else 0.64,
+		"sweep_duration": 0.14,
+		"brush_hold": 0.09 if is_second else 0.08,
+		"height_offset": y_off,
+		"ground_y": fallback_pos.y,
+		"anchor_getter": anchor_cb,
+		"flow_tile_u": 1.38 if is_second else 1.30,
+		"white_edge_boost": 0.30 if is_second else 0.26,
+		"droplet_amount": 11 if is_second else 9,
+		"droplet_lifetime": 1.32 if is_second else 1.24,
+		"mist_amount": 4 if is_second else 3,
+		"mist_lifetime": 1.44 if is_second else 1.36,
+		"light_energy": 0.92 if is_second else 0.76,
+		"container_life": 2.25,
 	})
 
 func _spawn_slash1_vfx(radius: float) -> void:

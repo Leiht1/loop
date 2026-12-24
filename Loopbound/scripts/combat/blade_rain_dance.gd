@@ -41,6 +41,8 @@ const FIRE_GHOST_BODY := Color(0.14, 0.05, 0.02)
 const FIRE_GHOST_RIM := Color(1.0, 0.56, 0.16)
 const LIGHTNING_GHOST_BODY := Color(0.04, 0.12, 0.22)
 const LIGHTNING_GHOST_RIM := Color(0.62, 0.90, 1.0)
+const ICE_GHOST_BODY := Color(0.08, 0.22, 0.26)
+const ICE_GHOST_RIM := Color(0.71, 0.97, 0.95)
 
 @export_range(0.10, 0.8, 0.02) var flurry_multiplier := 0.25
 @export_range(0.8, 3.0, 0.05) var finisher_multiplier := 1.45
@@ -372,9 +374,9 @@ func step(delta: float) -> void:
 	body.velocity.y = -6.0
 	body.move_and_slide()
 
-	# 2. 极细锐利且短命的冷钢丝缕刀锋拖尾（火/雷模式下彻底关闭原白光底片）
+	# 2. 极细锐利且短命的冷钢丝缕刀锋拖尾（火/雷/冰模式下彻底关闭原白光底片）
 	var norm_elem: StringName = VFX.normalize_element_type(element_type)
-	var is_elem_mode: bool = (norm_elem == &"fire" or norm_elem == &"lightning")
+	var is_elem_mode: bool = (norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink")
 	if effects != null and effects.has_method("set_blade_trail"):
 		if is_elem_mode:
 			effects.set_blade_trail(false)
@@ -399,8 +401,8 @@ func step(delta: float) -> void:
 
 		if idx == 2 or idx == 6 or idx == 10:
 			if DisplayServer.get_name() != "headless" and body.get_parent() != null:
-				var g_body := FIRE_GHOST_BODY if norm_elem == &"fire" else (LIGHTNING_GHOST_BODY if norm_elem == &"lightning" else GHOST_BODY)
-				var g_rim := FIRE_GHOST_RIM if norm_elem == &"fire" else (LIGHTNING_GHOST_RIM if norm_elem == &"lightning" else GHOST_RIM)
+				var g_body := FIRE_GHOST_BODY if norm_elem == &"fire" else (LIGHTNING_GHOST_BODY if norm_elem == &"lightning" else (ICE_GHOST_BODY if norm_elem == &"ice" else (Color(0.02, 0.024, 0.032) if norm_elem == &"ink" else GHOST_BODY)))
+				var g_rim := FIRE_GHOST_RIM if norm_elem == &"fire" else (LIGHTNING_GHOST_RIM if norm_elem == &"lightning" else (ICE_GHOST_RIM if norm_elem == &"ice" else (Color(0.93, 0.95, 0.97) if norm_elem == &"ink" else GHOST_RIM)))
 				CombatVFX.spawn_afterimage(body.visual, body.get_parent(), g_body, g_rim, 0.18, 2.2)
 
 		var rand_sweep := (direction + Vector3(randf_range(-0.5, 0.5), randf_range(-0.4, 0.4), randf_range(-0.5, 0.5))).normalized()
@@ -438,8 +440,8 @@ func step(delta: float) -> void:
 		if not is_elem_mode and effects != null and effects.has_method("spawn_step_dust"):
 			effects.spawn_step_dust(body.global_position, direction, true)
 		if DisplayServer.get_name() != "headless" and body.get_parent() != null:
-			var fg_body := FIRE_GHOST_BODY if norm_elem == &"fire" else (LIGHTNING_GHOST_BODY if norm_elem == &"lightning" else GHOST_BODY)
-			var fg_rim := FIRE_GHOST_RIM if norm_elem == &"fire" else (LIGHTNING_GHOST_RIM if norm_elem == &"lightning" else GHOST_RIM)
+			var fg_body := FIRE_GHOST_BODY if norm_elem == &"fire" else (LIGHTNING_GHOST_BODY if norm_elem == &"lightning" else (ICE_GHOST_BODY if norm_elem == &"ice" else (Color(0.02, 0.024, 0.032) if norm_elem == &"ink" else GHOST_BODY)))
+			var fg_rim := FIRE_GHOST_RIM if norm_elem == &"fire" else (LIGHTNING_GHOST_RIM if norm_elem == &"lightning" else (ICE_GHOST_RIM if norm_elem == &"ice" else (Color(0.93, 0.95, 0.97) if norm_elem == &"ink" else GHOST_RIM)))
 			CombatVFX.spawn_afterimage(body.visual, body.get_parent(), fg_body, fg_rim, 0.34, 3.6)
 		var hit_fin := _apply_corridor_hit(
 			finisher_origin, finisher_dir, finisher_multiplier, finisher_stagger,
@@ -597,6 +599,89 @@ func _spawn_chaotic_pierce_qi_vfx(idx: int, is_primary: bool) -> void:
 				"light_energy": 2.4,
 				"light_flash_duration": 0.064,
 				"ground_y": body.global_position.y,
+			})
+		return
+
+	if norm_elem == &"ink":
+		# 玄墨：多段高速交错的纤利黑白墨痕（清晰干净不糊屏，每斩克制少粒）
+		var k_radius := randf_range(1.66, 2.12) * arc_scale
+		VFX.spawn_cinematic_ink_slash_wave(host, arc_origin, arc_basis, {
+			"arc_deg": randf_range(122.0, 154.0),
+			"hit_radius": k_radius,
+			"inner_radius": k_radius * 0.54,
+			"sweep_dir_sign": roll_sign,
+			"stereo_thickness": 0.22,
+			"duration": randf_range(0.50, 0.58),
+			"sweep_duration": 0.10,
+			"brush_hold": 0.07,
+			"ground_y": body.global_position.y,
+			"flow_tile_u": 1.20,
+			"white_edge_boost": 0.30,
+			"droplet_amount": 2 if (is_primary and idx % 2 == 0) else 0,
+			"mist_amount": 0,
+			"light_energy": 0.62 if is_primary else 0.45,
+			"container_life": 2.20,
+		})
+		if is_primary:
+			var k_pierce_dir := (-arc_basis.z).normalized()
+			VFX.spawn_cinematic_ink_pierce(host, arc_origin + direction * 0.20, k_pierce_dir, {
+				"is_finisher": false,
+				"length": randf_range(2.6, 3.2),
+				"width": 0.82,
+				"advance": 0.40,
+				"duration": 0.52,
+				"brush_hold": 0.08,
+				"with_ring": false,
+				"with_burst": (idx % 2 == 0),
+				"droplet_amount": 0,
+				"mist_amount": 0,
+				"light_energy": 0.52,
+				"container_life": 2.20,
+			})
+		return
+
+	if norm_elem == &"ice":
+		# 冰：多段高速交错的窄中幅固态晶刃（高清晰度不糊屏），各斩保持锐利青白晶面感与瞬时凝滞
+		var i_radius := randf_range(1.68, 2.15) * arc_scale
+		VFX.spawn_cinematic_ice_slash_wave(host, arc_origin, arc_basis, {
+			"arc_deg": randf_range(122.0, 156.0),
+			"hit_radius": i_radius,
+			"inner_radius": i_radius * 0.52,
+			"sweep_dir_sign": roll_sign,
+			"stereo_thickness": 0.24,
+			"duration": randf_range(0.56, 0.62),
+			"sweep_duration": 0.11,
+			"freeze_hold": 0.12,
+			"spawn_arc_spikes": false,
+			"ground_y": body.global_position.y,
+			"core_hdr": 1.13 if is_primary else 1.10,
+			"lead_edge_boost": 0.20,
+			"mist_amount": 6 if is_primary else 4,
+			"shard_amount": 2 if is_primary else 0,
+			"flake_amount": 0,
+			"bounce_shard_amount": 0,
+			"shatter_shard_amount": 0,
+			"light_energy": 2.0 if is_primary else 1.6,
+			"container_life": 2.2,
+		})
+		if is_primary:
+			var i_pierce_dir := (-arc_basis.z).normalized()
+			VFX.spawn_cinematic_ice_pierce(host, arc_origin + direction * 0.20, i_pierce_dir, {
+				"is_finisher": false,
+				"length": randf_range(2.6, 3.3),
+				"width": 0.86,
+				"advance": 0.40,
+				"duration": 0.48,
+				"freeze_hold": 0.12,
+				"core_hdr": 1.14,
+				"with_ring": false,
+				"with_burst": (idx % 2 == 0),
+				"shard_amount": 2,
+				"flake_amount": 0,
+				"shatter_shard_amount": 0,
+				"mist_amount": 2,
+				"light_energy": 1.6,
+				"container_life": 2.2,
 			})
 		return
 
@@ -819,6 +904,125 @@ func _spawn_finisher_giant_pierce_vfx(origin_pos: Vector3, dir_vec: Vector3) -> 
 		ELEM_VFX.spawn_lightning_arc_bridge(host, start_pos, start_pos + dir_vec * (finisher_length * 0.88), 2, 0.34, 1.05)
 		return
 
+	if norm_elem == &"ink":
+		# 玄墨终结：双纤利黑白墨弧 + 6.4m 狼毫墨枪 + 少量尖细黑墨点与淡墨烟
+		VFX.spawn_cinematic_ink_slash_wave(host, start_pos + dir_vec * 0.85, qi_basis * Basis(Vector3.FORWARD, deg_to_rad(-8.0)), {
+			"arc_deg": 184.0,
+			"hit_radius": 3.05,
+			"inner_radius": 1.35,
+			"sweep_dir_sign": 1.0,
+			"stereo_thickness": 0.32,
+			"duration": 0.66,
+			"sweep_duration": 0.13,
+			"brush_hold": 0.09,
+			"ground_y": origin_pos.y,
+			"flow_tile_u": 1.32,
+			"white_edge_boost": 0.30,
+			"droplet_amount": 6,
+			"mist_amount": 3,
+			"light_energy": 0.85,
+			"container_life": 2.25,
+		})
+		VFX.spawn_cinematic_ink_slash_wave(host, start_pos + dir_vec * 0.70 + Vector3.UP * 0.12, qi_basis * Basis(Vector3.FORWARD, deg_to_rad(14.0)), {
+			"arc_deg": 160.0,
+			"hit_radius": 2.65,
+			"inner_radius": 1.28,
+			"sweep_dir_sign": -1.0,
+			"stereo_thickness": 0.26,
+			"duration": 0.60,
+			"sweep_duration": 0.12,
+			"brush_hold": 0.08,
+			"ground_y": origin_pos.y,
+			"flow_tile_u": 1.26,
+			"white_edge_boost": 0.28,
+			"droplet_amount": 0,
+			"mist_amount": 0,
+			"light_energy": 0.60,
+			"container_life": 2.25,
+		})
+		VFX.spawn_cinematic_ink_pierce(host, start_pos, dir_vec, {
+			"is_finisher": true,
+			"length": finisher_length,
+			"width": 1.80,
+			"advance": 0.60,
+			"duration": 0.68,
+			"brush_hold": 0.10,
+			"with_ring": true,
+			"cone_ring_size": 1.85,
+			"cone_depth": 0.54,
+			"droplet_amount": 6,
+			"mist_amount": 2,
+			"light_energy": 0.92,
+			"light_range": 3.0,
+			"ground_y": origin_pos.y,
+			"container_life": 2.25,
+		})
+		return
+
+	if norm_elem == &"ice":
+		# 冰终结：双清晰固态冰晶弧（凝滞后大块剥落）+ 6.4m 加粗固态冰矛 + 沿线轻寒雾
+		VFX.spawn_cinematic_ice_slash_wave(host, start_pos + dir_vec * 0.85, qi_basis * Basis(Vector3.FORWARD, deg_to_rad(-8.0)), {
+			"arc_deg": 184.0,
+			"hit_radius": 3.05,
+			"inner_radius": 1.35,
+			"sweep_dir_sign": 1.0,
+			"stereo_thickness": 0.34,
+			"duration": 0.70,
+			"sweep_duration": 0.14,
+			"freeze_hold": 0.16,
+			"spawn_arc_spikes": false,
+			"ground_y": origin_pos.y,
+			"core_hdr": 1.15,
+			"lead_edge_boost": 0.24,
+			"mist_amount": 14,
+			"shard_amount": 8,
+			"flake_amount": 3,
+			"bounce_shard_amount": 4,
+			"shatter_shard_amount": 4,
+			"light_energy": 3.0,
+			"container_life": 2.2,
+		})
+		VFX.spawn_cinematic_ice_slash_wave(host, start_pos + dir_vec * 0.70 + Vector3.UP * 0.12, qi_basis * Basis(Vector3.FORWARD, deg_to_rad(14.0)), {
+			"arc_deg": 160.0,
+			"hit_radius": 2.65,
+			"inner_radius": 1.28,
+			"sweep_dir_sign": -1.0,
+			"stereo_thickness": 0.28,
+			"duration": 0.62,
+			"sweep_duration": 0.13,
+			"freeze_hold": 0.14,
+			"spawn_arc_spikes": false,
+			"ground_y": origin_pos.y,
+			"core_hdr": 1.13,
+			"mist_amount": 8,
+			"shard_amount": 0,
+			"flake_amount": 0,
+			"bounce_shard_amount": 0,
+			"shatter_shard_amount": 0,
+			"light_energy": 2.0,
+			"container_life": 2.2,
+		})
+		VFX.spawn_cinematic_ice_pierce(host, start_pos, dir_vec, {
+			"is_finisher": true,
+			"length": finisher_length,
+			"width": 1.85,
+			"advance": 0.60,
+			"duration": 0.72,
+			"freeze_hold": 0.16,
+			"core_hdr": 1.15,
+			"with_ring": true,
+			"cone_ring_size": 2.05,
+			"cone_depth": 0.62,
+			"shard_amount": 10,
+			"flake_amount": 3,
+			"shatter_shard_amount": 5,
+			"mist_amount": 10,
+			"light_energy": 3.4,
+			"light_range": 7.0,
+			"container_life": 2.2,
+		})
+		return
+
 	# A. 终结横挥宽幅半月剑气波（双层高 HDR 白金核心 + 密集破风丝缕气浪 + 水墨暗边，高速向前推进）
 	VFX.spawn_arc_slash(host, start_pos, qi_basis * Basis(Vector3.FORWARD, deg_to_rad(-8.0)), {
 		"element_type": element_type,
@@ -983,6 +1187,51 @@ func _spawn_finisher_rupture_vfx(origin_pos: Vector3, dir_vec: Vector3) -> void:
 	if norm_elem == &"lightning":
 		# 雷二段凌空电切收尾：空中高频频闪交叉电丝 + 密集飞溅金属焊花（零天雷、零铺地雷网）
 		ELEM_VFX.spawn_lightning_air_cross_cut(host, burst_center, dir_vec, 3.2, 1.25)
+		return
+	if norm_elem == &"ink":
+		var k_yaw := atan2(-dir_vec.x, -dir_vec.z)
+		VFX.spawn_cinematic_ink_slash_wave(host, burst_center, Basis(Vector3.UP, k_yaw) * Basis(Vector3.FORWARD, deg_to_rad(28.0)), {
+			"arc_deg": 168.0,
+			"hit_radius": 2.60,
+			"inner_radius": 1.18,
+			"sweep_dir_sign": 1.0,
+			"stereo_thickness": 0.28,
+			"duration": 0.60,
+			"sweep_duration": 0.12,
+			"brush_hold": 0.08,
+			"ground_y": origin_pos.y,
+			"flow_tile_u": 1.28,
+			"white_edge_boost": 0.28,
+			"droplet_amount": 8,
+			"mist_amount": 3,
+			"light_energy": 0.78,
+			"container_life": 2.25,
+		})
+		return
+	if norm_elem == &"ice":
+		# 冰二段凌空收尾：集中爆散 3D 棱形碎冰碴、片状雪屑与下沉寒雾
+		var i_yaw := atan2(-dir_vec.x, -dir_vec.z)
+		VFX.spawn_cinematic_ice_slash_wave(host, burst_center, Basis(Vector3.UP, i_yaw) * Basis(Vector3.FORWARD, deg_to_rad(28.0)), {
+			"arc_deg": 168.0,
+			"hit_radius": 2.60,
+			"inner_radius": 1.18,
+			"sweep_dir_sign": 1.0,
+			"stereo_thickness": 0.30,
+			"duration": 0.62,
+			"sweep_duration": 0.13,
+			"freeze_hold": 0.14,
+			"spawn_arc_spikes": false,
+			"ground_y": origin_pos.y,
+			"core_hdr": 1.15,
+			"mist_amount": 10,
+			"shard_amount": 6,
+			"flake_amount": 2,
+			"bounce_shard_amount": 0,
+			"shatter_shard_amount": 0,
+			"light_energy": 2.6,
+			"container_life": 2.2,
+		})
+		ELEM_VFX.spawn_ice_air_finish_burst(host, burst_center, dir_vec, 1.35)
 		return
 	# 二段贯通爆震：双空气冲击波环 + 大型十字星芒爆点 + 40 片银白光刃碎片沿贯通通道炸散
 	VFX.spawn_shockwave_ring(host, burst_center, dir_vec, 5.6, 0.34, {

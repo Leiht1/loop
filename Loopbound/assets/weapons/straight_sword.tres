@@ -77,3 +77,9 @@ skill_bindings = {
 "4": "res://scripts/combat/sword_sky_piercer.gd",
 "RMB": "res://scripts/combat/straight_sword_deflect.gd"
 }
+skill_slot_elements = {
+"1": &"ink",
+"2": &"ink",
+"3": &"ink",
+"4": &"ink"
+}

@@ -232,6 +232,12 @@ func impact(position: Vector3, direction: Vector3, sweep: Vector3, burst_scale :
 		return
 	var axis := sweep.normalized() if sweep.length_squared() > 0.001 else Vector3.RIGHT
 	var fwd := direction.normalized() if direction.length_squared() > 0.001 else Vector3.FORWARD
+	if not deflect_gold and VFX.normalize_element_type(element_type) == &"ice":
+		VFX.spawn_ice_crystal_hit_impact(host, position, fwd, burst_scale)
+		return
+	if not deflect_gold and VFX.normalize_element_type(element_type) == &"ink":
+		VFX.spawn_ink_hit_impact(host, position, fwd, burst_scale)
+		return
 	VFX.spawn_hit_spark_burst(host, position, fwd, axis, burst_scale, {
 		"weapon_style": &"long_blade",
 		"element_type": element_type,

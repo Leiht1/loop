@@ -24,6 +24,7 @@ const GROUND_STREAK_STEP := 1.25
 const STEEL_TINT := Color(0.92, 0.96, 1.0)
 const FIRE_HIT_TINT := Color(1.0, 0.54, 0.16)
 const LIGHTNING_HIT_TINT := Color(0.42, 0.82, 1.0)
+const ICE_HIT_TINT := Color(0.55, 0.93, 0.91)
 const SILVER_RIM := Color(0.84, 0.92, 1.0)
 const SILVER_CORE := Color(0.98, 0.99, 1.0)
 const SILVER_BODY := Color(0.06, 0.09, 0.13)
@@ -166,7 +167,7 @@ func _get_melee_radius() -> float:
 
 func try_cast(facing: Vector3) -> bool:
 	var norm_elem: StringName = VFX.normalize_element_type(element_type)
-	var cast_tint: Color = FIRE_HIT_TINT if norm_elem == &"fire" else (LIGHTNING_HIT_TINT if norm_elem == &"lightning" else STEEL_TINT)
+	var cast_tint: Color = FIRE_HIT_TINT if norm_elem == &"fire" else (LIGHTNING_HIT_TINT if norm_elem == &"lightning" else (ICE_HIT_TINT if norm_elem == &"ice" else (Color(0.86, 0.90, 0.96) if norm_elem == &"ink" else STEEL_TINT)))
 	if not begin_cast(facing, cooldown, Vector2(-1.0, -1.0), wave1_damage_multiplier,
 			0.24, 1.4, 0.0, cast_tint):
 		return false
@@ -255,6 +256,13 @@ func _physics_process(delta: float) -> void:
 					var base_hdr: float = float(wave.get("base_hdr", 1.40))
 					var flicker := 0.82 + 0.32 * absf(sin(w_age * 92.0 + float(wave.get("roll_deg", 0.0))))
 					wmat.set_shader_parameter("core_hdr", clampf(base_hdr * flicker, 1.05, 1.72))
+				elif is_elem_wave and wave_elem == &"ice":
+					# 冰刃飞行中保持平稳锋锐 + 晶格折射微闪，末段按晶格逐块脆裂消散
+					var glint := 0.18 + 0.36 * pow(0.5 + 0.5 * sin(w_age * 24.0 + float(wave.get("roll_deg", 0.0))), 2.0)
+					wmat.set_shader_parameter("freeze_glint", glint)
+				elif is_elem_wave and wave_elem == &"ink":
+					# 玄墨刀波飞行中保持高对比宣白飞白，末端干笔拉丝散尽
+					pass
 			if cmat != null:
 				cmat.set_shader_parameter("dissolve_progress", diss)
 			if is_instance_valid(glow_l):
@@ -298,7 +306,7 @@ func _sample_wave_hits(world: World3D, wave: Dictionary, prev_pos: Vector3, next
 		if stag > 0.0 and t_node.has_method("apply_stagger"):
 			t_node.apply_stagger(stag)
 		var norm_elem: StringName = VFX.normalize_element_type(element_type)
-		var react_tint: Color = FIRE_HIT_TINT if norm_elem == &"fire" else (LIGHTNING_HIT_TINT if norm_elem == &"lightning" else STEEL_TINT)
+		var react_tint: Color = FIRE_HIT_TINT if norm_elem == &"fire" else (LIGHTNING_HIT_TINT if norm_elem == &"lightning" else (ICE_HIT_TINT if norm_elem == &"ice" else (Color(0.86, 0.90, 0.96) if norm_elem == &"ink" else STEEL_TINT)))
 		if t_node.has_method("apply_hit_reaction"):
 			t_node.apply_hit_reaction(dir, kb, hs, react_tint)
 		var hit_pt := t_node.global_position + Vector3.UP * 1.05
@@ -359,7 +367,7 @@ func _execute_melee_slash(slash_idx: int) -> void:
 		if t_node.has_method("apply_stagger"):
 			t_node.apply_stagger(stag)
 		var norm_elem: StringName = VFX.normalize_element_type(element_type)
-		var react_tint: Color = FIRE_HIT_TINT if norm_elem == &"fire" else (LIGHTNING_HIT_TINT if norm_elem == &"lightning" else STEEL_TINT)
+		var react_tint: Color = FIRE_HIT_TINT if norm_elem == &"fire" else (LIGHTNING_HIT_TINT if norm_elem == &"lightning" else (ICE_HIT_TINT if norm_elem == &"ice" else (Color(0.86, 0.90, 0.96) if norm_elem == &"ink" else STEEL_TINT)))
 		if t_node.has_method("apply_hit_reaction"):
 			t_node.apply_hit_reaction(direction, kb, hs, react_tint)
 		var hit_pt := t_node.global_position + Vector3.UP * 1.02
@@ -433,7 +441,7 @@ func _fire_slash_and_wave(slash_idx: int) -> void:
 		var host := body.get_parent()
 		var norm_elem: StringName = VFX.normalize_element_type(element_type)
 		if host != null:
-			if norm_elem == &"fire" or norm_elem == &"lightning":
+			if norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink":
 				var fallback_p := body.global_position
 				var anchor_cb := func() -> Vector3:
 					return body.global_position if is_instance_valid(body) else fallback_p
@@ -448,7 +456,7 @@ func _fire_slash_and_wave(slash_idx: int) -> void:
 					anchor_cb
 				)
 				CombatVFX.spawn_afterimage(body.visual, host, SILVER_BODY,
-					FIRE_HIT_TINT if norm_elem == &"fire" else LIGHTNING_HIT_TINT,
+					FIRE_HIT_TINT if norm_elem == &"fire" else (ICE_HIT_TINT if norm_elem == &"ice" else (Color(0.86, 0.90, 0.96) if norm_elem == &"ink" else LIGHTNING_HIT_TINT)),
 					0.24 if is_heavy else 0.16, 2.5 if is_heavy else 1.9)
 			else:
 				# 挥砍本体宽幅水墨刀弧（贴身爆发层次）
@@ -534,7 +542,7 @@ func step(delta: float) -> void:
 
 	var norm_elem: StringName = VFX.normalize_element_type(element_type)
 	if effects != null and effects.has_method("set_blade_trail"):
-		if norm_elem == &"fire" or norm_elem == &"lightning":
+		if norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink":
 			effects.set_blade_trail(false)
 		else:
 			var trail_on := (
@@ -623,7 +631,7 @@ func _attach_wave_visual(wave: Dictionary) -> void:
 	var start_scl: Vector3 = wave["start_scl"]
 	var origin: Vector3 = wave["origin"]
 	var norm_elem: StringName = VFX.normalize_element_type(element_type)
-	if norm_elem == &"fire" or norm_elem == &"lightning":
+	if norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink":
 		var info := LB_ELEM_VFX.create_gale_wave_visual(host, origin, rot, start_scl, is_heavy, norm_elem)
 		wave["visual"] = info["visual"]
 		wave["shader_mat"] = info["shader_mat"]

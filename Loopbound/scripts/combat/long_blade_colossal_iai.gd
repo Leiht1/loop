@@ -264,7 +264,7 @@ func _play_iai_charge_vfx() -> void:
 		return
 	var hilt := _get_hilt_position()
 	var norm_elem: StringName = VFX.normalize_element_type(element_type)
-	if norm_elem == &"fire" or norm_elem == &"lightning":
+	if norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink":
 		LB_ELEM_VFX.spawn_colossal_charge_cue(host, hilt, body.global_position, direction, norm_elem, false)
 	else:
 		var glint_params := {
@@ -306,7 +306,7 @@ func _play_charge_peak_glint() -> void:
 	if host == null:
 		return
 	var norm_elem: StringName = VFX.normalize_element_type(element_type)
-	if norm_elem == &"fire" or norm_elem == &"lightning":
+	if norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink":
 		LB_ELEM_VFX.spawn_colossal_charge_cue(host, _get_hilt_position(), body.global_position, direction, norm_elem, true)
 		return
 	VFX.spawn_star_glint(host, _get_hilt_position(), 1.48, 0.15, {
@@ -322,7 +322,7 @@ func _play_draw_slash_vfx() -> void:
 	CombatSFX.play(self, &"attack_heavy_swing", 0.70, -0.5, 0.02)
 	var host := _get_world_host()
 	var norm_elem: StringName = VFX.normalize_element_type(element_type)
-	if norm_elem == &"fire" or norm_elem == &"lightning":
+	if norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink":
 		if is_instance_valid(effects):
 			effects.set_blade_trail(false)
 		if DisplayServer.get_name() != "headless" and host != null and body != null:
@@ -334,7 +334,7 @@ func _play_draw_slash_vfx() -> void:
 				body.visual,
 				host,
 				Color(0.05, 0.08, 0.12),
-				Color(1.0, 0.56, 0.18) if norm_elem == &"fire" else Color(0.45, 0.84, 1.0),
+				Color(1.0, 0.56, 0.18) if norm_elem == &"fire" else (Color(0.56, 0.92, 1.0) if norm_elem == &"ice" else (Color(0.86, 0.90, 0.96) if norm_elem == &"ink" else Color(0.45, 0.84, 1.0))),
 				0.24,
 				2.6
 			)
@@ -395,15 +395,20 @@ func _on_draw_physical_impact(pos: Vector3) -> void:
 		return
 	var host := _get_world_host()
 	if host != null:
-		var sw := direction.cross(Vector3.UP).normalized()
-		VFX.spawn_hit_spark_burst(host, pos, -direction, sw, 1.55, {
-			"weapon_style": &"long_blade",
-			"element_type": element_type,
-			"slash_count": 3,
-			"core_hdr": 6.0,
-			"spark_amount": 22,
-			"light_energy": 2.8,
-		})
+		if VFX.normalize_element_type(element_type) == &"ice":
+			VFX.spawn_ice_crystal_hit_impact(host, pos, -direction, 1.35)
+		elif VFX.normalize_element_type(element_type) == &"ink":
+			VFX.spawn_ink_hit_impact(host, pos, -direction, 1.25)
+		else:
+			var sw := direction.cross(Vector3.UP).normalized()
+			VFX.spawn_hit_spark_burst(host, pos, -direction, sw, 1.55, {
+				"weapon_style": &"long_blade",
+				"element_type": element_type,
+				"slash_count": 3,
+				"core_hdr": 6.0,
+				"spark_amount": 22,
+				"light_energy": 2.8,
+			})
 	if body != null and is_instance_valid(body.camera_rig):
 		if body.camera_rig.has_method("impulse_shake"):
 			body.camera_rig.impulse_shake(0.68, 0.24, direction * 0.18, 1.05)
@@ -856,7 +861,7 @@ class ColossalCrescentWave extends Node3D:
 		if DisplayServer.get_name() == "headless" or _wave_mesh == null:
 			return
 		var norm_elem: StringName = VFX_LOCAL.normalize_element_type(_element_type)
-		if norm_elem == &"fire" or norm_elem == &"lightning":
+		if norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink":
 			_is_element_master = true
 			var info := LB_ELEM_VFX_LOCAL.create_colossal_wave_visual(self, norm_elem)
 			_outer_mat = info["outer_mat"]
@@ -962,6 +967,24 @@ class ColossalCrescentWave extends Node3D:
 							_outer_mat.set_shader_parameter("lead_edge_boost", lerpf(0.46, 0.70, swell_u))
 						if _light != null:
 							_light.light_energy = lerpf(3.6, 6.2, swell_u)
+					elif norm_elem == &"ice":
+						# 终点冻结定格：低过曝克制冷霜高光 + 沿 15m 弧刃凝结一排大型 3D 青白冰棘
+						jitter = Vector3.ZERO
+						if _outer_mat != null:
+							_outer_mat.set_shader_parameter("core_hdr", lerpf(1.14, 1.24, swell_u))
+							_outer_mat.set_shader_parameter("freeze_glint", lerpf(0.20, 0.85, swell_u))
+							_outer_mat.set_shader_parameter("lead_edge_boost", lerpf(0.18, 0.28, swell_u))
+						if _light != null:
+							_light.light_energy = lerpf(2.8, 4.2, swell_u)
+					elif norm_elem == &"ink":
+						# 峰值略微粘滞，随后按气泡孔洞腐蚀解体
+						jitter = Vector3.ZERO
+						if _outer_mat != null:
+							_outer_mat.set_shader_parameter("core_hdr", lerpf(1.10, 1.16, swell_u))
+							_outer_mat.set_shader_parameter("wet_glint", lerpf(0.22, 0.78, swell_u))
+							_outer_mat.set_shader_parameter("lead_edge_boost", lerpf(0.18, 0.26, swell_u))
+						if _light != null:
+							_light.light_energy = lerpf(2.2, 3.0, swell_u)
 					else:
 						var strobe := 0.85 + 0.35 * absf(sin(_age * 115.0))
 						if _outer_mat != null:
@@ -1023,23 +1046,32 @@ class ColossalCrescentWave extends Node3D:
 			_fade_age += delta
 			var fade_dur := 0.28
 			if _is_element_master:
-				fade_dur = 0.50 if VFX_LOCAL.normalize_element_type(_element_type) == &"fire" else 0.34
+				var norm_e_fade: StringName = VFX_LOCAL.normalize_element_type(_element_type)
+				fade_dur = 0.50 if norm_e_fade == &"fire" else (0.56 if norm_e_fade == &"ice" else (0.56 if norm_e_fade == &"ink" else 0.34))
 			var fade_u := clampf(_fade_age / fade_dur, 0.0, 1.0)
 			var ease_u := 1.0 - pow(1.0 - fade_u, 2.6)
 			if _is_element_master:
-				var is_fire_m := (VFX_LOCAL.normalize_element_type(_element_type) == &"fire")
-				var diss_m := smoothstep(0.10 if is_fire_m else 0.06, 1.0, fade_u)
+				var norm_e_m: StringName = VFX_LOCAL.normalize_element_type(_element_type)
+				var is_fire_m := (norm_e_m == &"fire")
+				var is_ice_m := (norm_e_m == &"ice")
+				var is_ink_m := (norm_e_m == &"ink")
+				var diss_m := smoothstep(0.10 if is_fire_m else (0.08 if (is_ice_m or is_ink_m) else 0.06), 1.0, fade_u)
 				if _outer_mat != null:
 					_outer_mat.set_shader_parameter("dissolve_progress", diss_m)
 					if is_fire_m:
 						_outer_mat.set_shader_parameter("core_hdr", lerpf(2.35, 1.45, fade_u))
+					elif is_ice_m:
+						_outer_mat.set_shader_parameter("core_hdr", lerpf(1.24, 1.08, fade_u))
+						_outer_mat.set_shader_parameter("freeze_glint", lerpf(0.75, 0.0, fade_u))
+					elif is_ink_m:
+						pass
 					else:
 						var st_v := LB_ELEM_VFX_LOCAL._eval_lightning_strobe(fade_u)
 						_outer_mat.set_shader_parameter("core_hdr", clampf(1.15 + 0.65 * st_v, 1.02, 1.98))
 				if _core_mat != null:
 					_core_mat.set_shader_parameter("dissolve_progress", diss_m)
 				if _light != null:
-					_light.light_energy = lerpf(6.5, 0.0, pow(fade_u, 1.4 if is_fire_m else 2.2))
+					_light.light_energy = lerpf(1.0 if is_ink_m else 6.5, 0.0, pow(fade_u, 1.4 if is_fire_m else (1.7 if (is_ice_m or is_ink_m) else 2.2)))
 			else:
 				# 前 0.08s 维持极刺目过载白爆，随后丝缕裂解消散
 				var flash_hdr := lerpf(18.0, 6.0, fade_u)
@@ -1135,14 +1167,19 @@ class ColossalCrescentWave extends Node3D:
 				any_hit = true
 				_skill.report_skill_hit(tgt, dmg, _source_cast_id)
 				if DisplayServer.get_name() != "headless" and is_instance_valid(_world_host):
-					VFX_LOCAL.spawn_hit_spark_burst(_world_host, hit_pt, -_dir, right, 0.95, {
-						"weapon_style": &"long_blade",
-						"element_type": _element_type,
-						"slash_count": 2,
-						"core_hdr": 5.0,
-						"spark_amount": 10,
-						"light_energy": 1.4,
-					})
+					if VFX_LOCAL.normalize_element_type(_element_type) == &"ice":
+						VFX_LOCAL.spawn_ice_crystal_hit_impact(_world_host, hit_pt, -_dir, 0.90)
+					elif VFX_LOCAL.normalize_element_type(_element_type) == &"ink":
+						VFX_LOCAL.spawn_ink_hit_impact(_world_host, hit_pt, -_dir, 0.88)
+					else:
+						VFX_LOCAL.spawn_hit_spark_burst(_world_host, hit_pt, -_dir, right, 0.95, {
+							"weapon_style": &"long_blade",
+							"element_type": _element_type,
+							"slash_count": 2,
+							"core_hdr": 5.0,
+							"spark_amount": 10,
+							"light_energy": 1.4,
+						})
 		if any_hit:
 			CombatSFX.play(self, &"attack_hit_heavy", 1.06, -6.5, 0.04)
 
@@ -1165,14 +1202,19 @@ class ColossalCrescentWave extends Node3D:
 				if _skill._apply_damage_to_target(tgt, dmg, hit_pt, push, W_EXPLODE_STAGGER, W_EXPLODE_KNOCKBACK, W_EXPLODE_HITSTOP):
 					_skill.report_skill_hit(tgt, dmg, _source_cast_id)
 					if DisplayServer.get_name() != "headless" and is_instance_valid(_world_host):
-						VFX_LOCAL.spawn_hit_spark_burst(_world_host, hit_pt, -push, right, 1.50, {
-							"weapon_style": &"long_blade",
-							"element_type": _element_type,
-							"slash_count": 3,
-							"core_hdr": 6.4,
-							"spark_amount": 20,
-							"light_energy": 2.4,
-						})
+						if VFX_LOCAL.normalize_element_type(_element_type) == &"ice":
+							VFX_LOCAL.spawn_ice_crystal_hit_impact(_world_host, hit_pt, -push, 1.35)
+						elif VFX_LOCAL.normalize_element_type(_element_type) == &"ink":
+							VFX_LOCAL.spawn_ink_hit_impact(_world_host, hit_pt, -push, 1.25)
+						else:
+							VFX_LOCAL.spawn_hit_spark_burst(_world_host, hit_pt, -push, right, 1.50, {
+								"weapon_style": &"long_blade",
+								"element_type": _element_type,
+								"slash_count": 3,
+								"core_hdr": 6.4,
+								"spark_amount": 20,
+								"light_energy": 2.4,
+							})
 
 		if DisplayServer.get_name() == "headless" or not is_instance_valid(_world_host):
 			return

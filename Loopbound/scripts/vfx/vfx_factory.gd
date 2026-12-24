@@ -42,12 +42,18 @@ const RESONANCE_CONTRAST_SHADER: Shader = preload("res://assets/shaders/resonanc
 const VFX_NB_LUMA_SHADER: Shader = preload("res://assets/shaders/vfx_nb_luma.gdshader")
 const VFX_FIRE_SLASH_WAVE_SHADER: Shader = preload("res://assets/shaders/vfx_fire_slash_wave.gdshader")
 const VFX_LIGHTNING_SLASH_WAVE_SHADER: Shader = preload("res://assets/shaders/vfx_lightning_slash_wave.gdshader")
+const VFX_ICE_SLASH_WAVE_SHADER: Shader = preload("res://assets/shaders/vfx_ice_slash_wave.gdshader")
+const VFX_INK_SLASH_WAVE_SHADER: Shader = preload("res://assets/shaders/vfx_ink_slash_wave.gdshader")
 const VFX_SWORD_PIERCE_FIRE_SHADER: Shader = preload("res://assets/shaders/vfx_sword_pierce_fire.gdshader")
 const VFX_SWORD_PIERCE_LIGHTNING_SHADER: Shader = preload("res://assets/shaders/vfx_sword_pierce_lightning.gdshader")
+const VFX_SWORD_PIERCE_ICE_SHADER: Shader = preload("res://assets/shaders/vfx_sword_pierce_ice.gdshader")
+const VFX_SWORD_PIERCE_INK_SHADER: Shader = preload("res://assets/shaders/vfx_sword_pierce_ink.gdshader")
 const VFX_SLAM_FIRE_WAVE_SHADER: Shader = preload("res://assets/shaders/vfx_slam_fire_wave.gdshader")
 const VFX_SLAM_GROUND_CRACKS_SHADER: Shader = preload("res://assets/shaders/vfx_slam_ground_cracks.gdshader")
 const VFX_SLAM_LIGHTNING_WAVE_SHADER: Shader = preload("res://assets/shaders/vfx_slam_lightning_wave.gdshader")
 const VFX_SLAM_LIGHTNING_GROUND_SHADER: Shader = preload("res://assets/shaders/vfx_slam_lightning_ground.gdshader")
+const VFX_SLAM_ICE_FROST_CRACKS_SHADER: Shader = preload("res://assets/shaders/vfx_slam_ice_frost_cracks.gdshader")
+const VFX_SLAM_INK_SPLASH_SHADER: Shader = preload("res://assets/shaders/vfx_slam_ink_splash.gdshader")
 const SHOCKWAVE_REFRACTION_SHADER: Shader = preload("res://assets/shaders/shockwave_refraction.gdshader")
 const SHOCKWAVE_TORN_BLAST_SHADER: Shader = preload("res://assets/shaders/shockwave_torn_blast.gdshader")
 
@@ -56,8 +62,15 @@ const FIRE_SLASH_EROSION_PATH: String = "res://assets/vfx/fire_slash/fire_slash_
 const FIRE_SLASH_SMOKE_PATH: String = "res://assets/vfx/fire_slash/fire_slash_smoke.png"
 const LIGHTNING_SLASH_ARC_PATH: String = "res://assets/vfx/lightning_slash/tex_lightning_slash_arc_gray.png"
 const LIGHTNING_SLASH_JITTER_PATH: String = "res://assets/vfx/lightning_slash/tex_lightning_jitter_noise_gray.png"
+const ICE_SLASH_ARC_PATH: String = "res://assets/vfx/ice_slash/tex_ice_slash_arc_gray.png"
+const ICE_CRYSTAL_NOISE_PATH: String = "res://assets/vfx/ice_slash/tex_ice_crystal_noise_gray.png"
+const INK_SLASH_ARC_PATH: String = "res://assets/vfx/ink_slash/tex_ink_slash_arc_gray.png"
+const INK_BRUSH_NOISE_PATH: String = "res://assets/vfx/ink_slash/tex_ink_brush_noise_gray.png"
+const INK_MARBLE_FLOW_PATH: String = "res://assets/vfx/ink_slash/tex_ink_marble_flow.png"
 const SWORD_PIERCE_FIRE_FLOW_PATH: String = "res://assets/vfx/sword_pierce/tex_sword_pierce_fire_flow_gray.png"
 const SWORD_PIERCE_LIGHTNING_FLOW_PATH: String = "res://assets/vfx/sword_pierce/tex_sword_pierce_lightning_flow_gray.png"
+const SWORD_PIERCE_ICE_SPEAR_PATH: String = "res://assets/vfx/sword_pierce/tex_sword_pierce_ice_spear_gray.png"
+const SWORD_PIERCE_INK_SPEAR_PATH: String = "res://assets/vfx/sword_pierce/tex_sword_pierce_ink_gray.png"
 const SWORD_PIERCE_NOISE_PATH: String = "res://assets/vfx/sword_pierce/tex_sword_pierce_noise_gray.png"
 const SWORD_PIERCE_BURST_PATH: String = "res://assets/vfx/sword_pierce/tex_sword_pierce_burst_gray.png"
 const SWORD_PIERCE_DARK_SMOKE_FALLBACK_PATH: String = "res://assets/vfx/fire_slash/tex_dark_smoke_wisp_gray.png"
@@ -65,6 +78,8 @@ const SLAM_FIRE_WAVE_PATH: String = "res://assets/vfx/slam_fire/tex_slam_fire_wa
 const SLAM_GROUND_CRACKS_PATH: String = "res://assets/vfx/slam_fire/tex_slam_ground_cracks_gray.png"
 const SLAM_LIGHTNING_BOLT_PATH: String = "res://assets/vfx/slam_lightning/tex_slam_lightning_bolt_gray.png"
 const SLAM_LIGHTNING_GROUND_ARCS_PATH: String = "res://assets/vfx/slam_lightning/tex_slam_lightning_ground_arcs_gray.png"
+const SLAM_ICE_FROST_CRACKS_PATH: String = "res://assets/vfx/slam_ice/tex_slam_ice_frost_cracks_gray.png"
+const SLAM_INK_SPLASH_PATH: String = "res://assets/vfx/slam_ink/tex_slam_ink_splash_gray.png"
 
 const NB_FIRE_RIBBON_PATH: String = "res://assets/vfx/nb_textures/fire_ribbon_strip.png"
 const NB_FIRE_PLUME_PATH: String = "res://assets/vfx/nb_textures/fire_burst_plume.png"
@@ -119,8 +134,40 @@ static var _lightning_slash_weld_mat: ShaderMaterial
 static var _lightning_slash_weld_quad_mesh: ArrayMesh
 static var _lightning_slash_weld_proc: ParticleProcessMaterial
 static var _lightning_slash_ground_weld_proc: ParticleProcessMaterial
+static var _ice_slash_arc_tex: Texture2D
+static var _ice_crystal_noise_tex: Texture2D
+static var _ice_slash_lut: GradientTexture1D
+static var _ice_slash_wave_mat_pool: Array[ShaderMaterial] = []
+static var _ice_slash_mist_mat: ShaderMaterial
+static var _ice_slash_shard_mat: ShaderMaterial
+static var _ice_shard_3d_lit_shader: Shader
+static var _ice_slash_mist_quad_mesh: QuadMesh
+static var _ice_slash_shard_mesh: ArrayMesh
+static var _ice_slash_mist_proc: ParticleProcessMaterial
+static var _ice_slash_shard_proc: ParticleProcessMaterial
+static var _ice_slash_bounce_shard_proc: ParticleProcessMaterial
+static var _ice_frost_flake_mat: ShaderMaterial
+static var _ice_frost_flake_quad_mesh: Mesh
+static var _ice_frost_flake_proc: ParticleProcessMaterial
+static var _ice_spike_cluster_mesh: ArrayMesh
+static var _ink_slash_arc_tex: Texture2D
+static var _ink_brush_noise_tex: Texture2D
+static var _ink_marble_flow_tex: Texture2D
+static var _sword_pierce_ink_spear_tex: Texture2D
+static var _slam_ink_splash_tex: Texture2D
+static var _ink_slash_wave_mat_pool: Array[ShaderMaterial] = []
+static var _ink_mist_mat: ShaderMaterial
+static var _ink_mist_quad_mesh: QuadMesh
+static var _ink_mist_proc: ParticleProcessMaterial
+static var _ink_droplet_mat: ShaderMaterial
+static var _ink_droplet_mesh: ArrayMesh
+static var _ink_droplet_proc: ParticleProcessMaterial
+static var _ink_rock_mat: ShaderMaterial
+static var _ink_splash_wave_mesh: ArrayMesh
 static var _sword_pierce_fire_flow_tex: Texture2D
 static var _sword_pierce_lightning_flow_tex: Texture2D
+static var _sword_pierce_ice_spear_tex: Texture2D
+static var _slam_ice_frost_cracks_tex: Texture2D
 static var _sword_pierce_noise_tex: Texture2D
 static var _sword_pierce_burst_tex: Texture2D
 static var _sword_pierce_smoke_tex: Texture2D
@@ -352,6 +399,17 @@ const ELEMENT_CONFIGS: Dictionary = {
 		"ink_edge_color": Color(0.06, 0.15, 0.26),
 		"particle_core": Color(0.85, 0.97, 1.0),
 		"particle_edge": Color(0.38, 0.82, 1.0),
+		"effect_mode": 0,
+	},
+	&"ink": {
+		"implemented": true,
+		# 高对比黑白玄墨色盘：宣纸白飞白 #EDF1F5 ~ #FFFFFF -> 焦墨灰 #4C525C -> 漆黑浓墨 #040507 ~ #14171D
+		"core_color": Color(0.957, 0.969, 0.984),
+		"edge_color": Color(0.298, 0.322, 0.361),
+		"mid_color": Color(0.078, 0.090, 0.114),
+		"ink_edge_color": Color(0.016, 0.020, 0.028),
+		"particle_core": Color(0.929, 0.945, 0.961),
+		"particle_edge": Color(0.078, 0.090, 0.114),
 		"effect_mode": 0,
 	},
 	&"wind": {
@@ -647,6 +705,56 @@ static func get_lightning_slash_lut() -> GradientTexture1D:
 	_lightning_slash_lut = lut
 	return _lightning_slash_lut
 
+static func get_ice_slash_arc_texture() -> Texture2D:
+	if _ice_slash_arc_tex != null:
+		return _ice_slash_arc_tex
+	_ice_slash_arc_tex = _load_vfx_texture_safe(ICE_SLASH_ARC_PATH)
+	return _ice_slash_arc_tex
+
+static func get_ice_crystal_noise_texture() -> Texture2D:
+	if _ice_crystal_noise_tex != null:
+		return _ice_crystal_noise_tex
+	_ice_crystal_noise_tex = _load_vfx_texture_safe(ICE_CRYSTAL_NOISE_PATH)
+	return _ice_crystal_noise_tex
+
+static func get_ice_slash_lut() -> GradientTexture1D:
+	if _ice_slash_lut != null:
+		return _ice_slash_lut
+	# 冰川冷银白 + 冷岩青灰阴影色盘（彻底去海水青绿，也远离电光蓝/紫）：
+	# 透明 -> 冷岩暗影 #345368 -> 暗面青灰 #4A7088 -> 磨砂冰层 #9AD0E2 -> 浅冰灰青 #BFE8F5 -> 冷霜白 #F7FCFF -> #FFFFFF
+	var grad: Gradient = Gradient.new()
+	grad.offsets = PackedFloat32Array([0.00, 0.15, 0.36, 0.62, 0.80, 0.93, 1.00])
+	grad.colors = PackedColorArray([
+		Color(0.140, 0.240, 0.320, 0.00),
+		Color(0.204, 0.325, 0.408, 0.88),
+		Color(0.290, 0.439, 0.533, 0.92),
+		Color(0.604, 0.816, 0.886, 0.96),
+		Color(0.749, 0.910, 0.961, 0.98),
+		Color(0.969, 0.988, 1.000, 1.00),
+		Color(1.000, 1.000, 1.000, 1.00),
+	])
+	var lut: GradientTexture1D = GradientTexture1D.new()
+	lut.width = 256
+	lut.gradient = grad
+	_ice_slash_lut = lut
+	return _ice_slash_lut
+
+static func get_ice_shard_3d_mesh() -> ArrayMesh:
+	_ensure_ice_slash_master_resources()
+	return _ice_slash_shard_mesh
+
+static func get_ice_mist_quad_mesh() -> QuadMesh:
+	_ensure_ice_slash_master_resources()
+	return _ice_slash_mist_quad_mesh
+
+static func get_ice_frost_flake_quad_mesh() -> Mesh:
+	_ensure_ice_slash_master_resources()
+	return _ice_frost_flake_quad_mesh
+
+static func get_ice_spike_cluster_mesh() -> ArrayMesh:
+	_ensure_ice_slash_master_resources()
+	return _ice_spike_cluster_mesh
+
 static func get_sword_pierce_fire_flow_texture() -> Texture2D:
 	if _sword_pierce_fire_flow_tex != null:
 		return _sword_pierce_fire_flow_tex
@@ -658,6 +766,48 @@ static func get_sword_pierce_lightning_flow_texture() -> Texture2D:
 		return _sword_pierce_lightning_flow_tex
 	_sword_pierce_lightning_flow_tex = _load_vfx_texture_safe(SWORD_PIERCE_LIGHTNING_FLOW_PATH)
 	return _sword_pierce_lightning_flow_tex
+
+static func get_sword_pierce_ice_spear_texture() -> Texture2D:
+	if _sword_pierce_ice_spear_tex != null:
+		return _sword_pierce_ice_spear_tex
+	_sword_pierce_ice_spear_tex = _load_vfx_texture_safe(SWORD_PIERCE_ICE_SPEAR_PATH)
+	return _sword_pierce_ice_spear_tex
+
+static func get_slam_ice_frost_cracks_texture() -> Texture2D:
+	if _slam_ice_frost_cracks_tex != null:
+		return _slam_ice_frost_cracks_tex
+	_slam_ice_frost_cracks_tex = _load_vfx_texture_safe(SLAM_ICE_FROST_CRACKS_PATH)
+	return _slam_ice_frost_cracks_tex
+
+static func get_ink_slash_arc_texture() -> Texture2D:
+	if _ink_slash_arc_tex != null:
+		return _ink_slash_arc_tex
+	_ink_slash_arc_tex = _load_vfx_texture_safe(INK_SLASH_ARC_PATH)
+	return _ink_slash_arc_tex
+
+static func get_ink_brush_noise_texture() -> Texture2D:
+	if _ink_brush_noise_tex != null:
+		return _ink_brush_noise_tex
+	_ink_brush_noise_tex = _load_vfx_texture_safe(INK_BRUSH_NOISE_PATH)
+	return _ink_brush_noise_tex
+
+static func get_ink_marble_flow_texture() -> Texture2D:
+	if _ink_marble_flow_tex != null:
+		return _ink_marble_flow_tex
+	_ink_marble_flow_tex = _load_vfx_texture_safe(INK_MARBLE_FLOW_PATH)
+	return _ink_marble_flow_tex
+
+static func get_sword_pierce_ink_spear_texture() -> Texture2D:
+	if _sword_pierce_ink_spear_tex != null:
+		return _sword_pierce_ink_spear_tex
+	_sword_pierce_ink_spear_tex = _load_vfx_texture_safe(SWORD_PIERCE_INK_SPEAR_PATH)
+	return _sword_pierce_ink_spear_tex
+
+static func get_slam_ink_splash_texture() -> Texture2D:
+	if _slam_ink_splash_tex != null:
+		return _slam_ink_splash_tex
+	_slam_ink_splash_tex = _load_vfx_texture_safe(SLAM_INK_SPLASH_PATH)
+	return _slam_ink_splash_tex
 
 static func get_sword_pierce_noise_texture() -> Texture2D:
 	if _sword_pierce_noise_tex != null:
@@ -959,6 +1109,10 @@ static func ensure_vfx_resources_cached() -> void:
 	get_lightning_slash_jitter_texture()
 	get_lightning_slash_lut()
 	_ensure_lightning_slash_master_resources()
+	get_ice_slash_arc_texture()
+	get_ice_crystal_noise_texture()
+	get_ice_slash_lut()
+	_ensure_ice_slash_master_resources()
 	_get_unit_quad_mesh()
 	_get_bottom_pivot_quad_mesh()
 	_get_crossed_lightning_mesh()
@@ -2652,6 +2806,14 @@ static func spawn_hit_spark_burst(parent: Node, point: Vector3, hit_normal: Vect
 	# 白光替换制：只要命中带有火（&"fire"）或雷（&"lightning"）且非金色弹反，强制跳过白色大十字星芒与泛白受击火花，只渲染干净对应属性受击特效
 	var is_deflect_gold: bool = bool(params.get("deflect_gold", false))
 	var elem: StringName = normalize_element_type(params.get("element_type", &"none"))
+	if not is_deflect_gold and elem == &"ice":
+		if not bool(params.get("skip_element_particles", false)):
+			spawn_ice_crystal_hit_impact(parent, point, sweep_dir, clampf(scale, 0.65, 1.85))
+		return
+	if not is_deflect_gold and elem == &"ink":
+		if not bool(params.get("skip_element_particles", false)):
+			spawn_ink_hit_impact(parent, point, sweep_dir, clampf(scale, 0.65, 1.85))
+		return
 	if not is_deflect_gold and (elem == &"fire" or elem == &"lightning"):
 		if not bool(params.get("skip_element_particles", false)):
 			var light_e: float = clampf(float(params.get("light_energy", 1.2 * clampf(scale, 0.7, 1.4))), 0.0, 1.8)
@@ -6504,6 +6666,794 @@ static func _spawn_lightning_slash_ground_weld_sparks(parent: Node, at_pos: Vect
 	_schedule_node_free(sparks, sparks.lifetime + 0.08, ignore_ts)
 
 # ==============================================================================
+# 11B. 极寒碎晶挥砍母版管线（沿用长刀 2 3D 连续弧带架构：极白冰川锋刃 + 晶格折光 + 短暂凝滞 + 硬边脆裂 + 低沉寒雾 + 3D 棱形弹跳冰碴）
+# ==============================================================================
+
+static func _get_ice_shard_3d_lit_shader() -> Shader:
+	if _ice_shard_3d_lit_shader != null:
+		return _ice_shard_3d_lit_shader
+	# 真实受光 3D 低面数多面体碎冰着色器（非 unshaded，flat 硬棱面 + 镜面反射 + 半透明 + 随机粗楔形/细长尖晶长宽比）
+	var sh: Shader = Shader.new()
+	sh.code = """shader_type spatial;
+render_mode cull_back, blend_mix, depth_draw_opaque, diffuse_lambert, specular_schlick_ggx;
+
+uniform vec3 shadow_color : source_color = vec3(0.204, 0.325, 0.408); // #345368 深冷灰背光面
+uniform vec3 mid_color : source_color = vec3(0.604, 0.816, 0.886);    // #9AD0E2 浅冰蓝受光面
+uniform vec3 bright_color : source_color = vec3(0.749, 0.910, 0.961); // #BFE8F5 冰川浅灰青
+uniform vec3 frost_color : source_color = vec3(0.969, 0.988, 1.000);  // #F7FCFF 霜白高光棱脊
+
+varying float v_life_alpha;
+varying float v_facet_tint;
+varying vec3 v_world_n;
+
+float hash11(float p) {
+	p = fract(p * 0.1031);
+	p *= p + 33.33;
+	p *= p + p;
+	return fract(p);
+}
+
+void vertex() {
+	// 按粒子实例随机微调长宽比：一半偏向粗楔形硬块，一半偏向细长尖晶
+	float id_f = float(INSTANCE_ID) + INSTANCE_CUSTOM.x * 13.7 + INSTANCE_CUSTOM.y * 29.3;
+	float r_aspect = hash11(id_f);
+	float r_slant = hash11(id_f + 17.13);
+	vec3 aspect_scale = (r_aspect < 0.48)
+		? vec3(mix(1.10, 1.55, r_slant), mix(0.62, 0.92, r_aspect * 2.0), mix(0.85, 1.35, 1.0 - r_slant))
+		: vec3(mix(0.55, 0.88, r_slant), mix(1.15, 1.78, (r_aspect - 0.48) * 1.92), mix(0.55, 0.88, 1.0 - r_slant));
+	VERTEX *= aspect_scale;
+	v_life_alpha = clamp(COLOR.a, 0.0, 1.0);
+	v_facet_tint = clamp(UV.y, 0.0, 1.0);
+	v_world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+
+void fragment() {
+	if (v_life_alpha < 0.015) {
+		discard;
+	}
+	// 逐面硬切面法线（flat_shaded 立体棱面反差）
+	vec3 flat_n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	NORMAL = flat_n;
+	vec3 v_dir = normalize(VIEW);
+	float ndv = abs(dot(flat_n, v_dir));
+	float fresnel = pow(clamp(1.0 - ndv, 0.0, 1.0), 2.2);
+
+	// 结合世界法线高度建立清晰的受光面/背光面基础明暗，再叠加场景真实光照与镜面反射
+	vec3 sun_hint = normalize(vec3(0.42, 0.84, 0.34));
+	float lit_t = clamp(dot(v_world_n, sun_hint) * 0.5 + 0.5, 0.0, 1.0);
+	float facet_step = smoothstep(0.18, 0.82, lit_t * 0.78 + (1.0 - v_facet_tint) * 0.22);
+
+	vec3 base_rgb = mix(shadow_color, mid_color, smoothstep(0.15, 0.62, facet_step));
+	base_rgb = mix(base_rgb, bright_color, smoothstep(0.54, 0.88, facet_step));
+	base_rgb = mix(base_rgb, frost_color, clamp(fresnel * 0.58 + smoothstep(0.86, 1.0, facet_step) * 0.35, 0.0, 1.0));
+
+	ALBEDO = base_rgb;
+	ROUGHNESS = 0.14;
+	METALLIC = 0.08;
+	SPECULAR = 0.78;
+	CLEARCOAT = 0.82;
+	CLEARCOAT_ROUGHNESS = 0.09;
+	BACKLIGHT = shadow_color * 0.55;
+	EMISSION = frost_color * clamp(fresnel * 0.14, 0.0, 0.16);
+	ALPHA = clamp(mix(0.82, 0.94, fresnel * 0.55 + facet_step * 0.25) * v_life_alpha, 0.0, 0.94);
+}
+"""
+	_ice_shard_3d_lit_shader = sh
+	return _ice_shard_3d_lit_shader
+
+static func _build_sharp_ice_crystal_shard_mesh(scale_mult: float = 1.0) -> ArrayMesh:
+	# 程序化尖锐六面棱形双锥冰晶（真实 3D 低面数多面体与逐面硬法线，严禁扁平纯色纸片）
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var top_pt: Vector3 = Vector3(0.006, 0.135, -0.004) * scale_mult
+	var bot_pt: Vector3 = Vector3(-0.005, -0.072, 0.005) * scale_mult
+	var ring: Array[Vector3] = []
+	var radii: Array[float] = [0.040, 0.026, 0.044, 0.029, 0.036, 0.023]
+	var y_jit: Array[float] = [0.016, -0.010, 0.018, -0.008, 0.012, -0.014]
+	for i: int in range(6):
+		var ang: float = (float(i) / 6.0) * TAU + 0.18
+		var r: float = radii[i] * scale_mult
+		ring.append(Vector3(cos(ang) * r, y_jit[i] * scale_mult, sin(ang) * r))
+	for i: int in range(6):
+		var p0: Vector3 = ring[i]
+		var p1: Vector3 = ring[(i + 1) % 6]
+		var u0: float = float(i) / 6.0
+		var u1: float = float(i + 1) / 6.0
+		# 上棱锥尖锋面（独立硬法线，不平滑插值）
+		var n_top: Vector3 = (p1 - top_pt).cross(p0 - top_pt).normalized()
+		st.set_normal(n_top); st.set_color(Color.WHITE); st.set_uv(Vector2(0.5, 0.0)); st.add_vertex(top_pt)
+		st.set_normal(n_top); st.set_color(Color.WHITE); st.set_uv(Vector2(u0, 0.56)); st.add_vertex(p0)
+		st.set_normal(n_top); st.set_color(Color.WHITE); st.set_uv(Vector2(u1, 0.56)); st.add_vertex(p1)
+		# 下棱锥截断面（独立硬法线，形成清晰暗面）
+		var n_bot: Vector3 = (p0 - bot_pt).cross(p1 - bot_pt).normalized()
+		st.set_normal(n_bot); st.set_color(Color.WHITE); st.set_uv(Vector2(0.5, 1.0)); st.add_vertex(bot_pt)
+		st.set_normal(n_bot); st.set_color(Color.WHITE); st.set_uv(Vector2(u1, 0.62)); st.add_vertex(p1)
+		st.set_normal(n_bot); st.set_color(Color.WHITE); st.set_uv(Vector2(u0, 0.62)); st.add_vertex(p0)
+	return st.commit()
+
+static func _append_faceted_ice_cone(st: SurfaceTool, base_offset: Vector3, tilt_euler: Vector3,
+		height: float, base_r: float, sides: int, phase_r: float) -> void:
+	var b_rot: Basis = Basis.from_euler(tilt_euler)
+	var tip: Vector3 = base_offset + b_rot * Vector3(0.0, height, 0.0)
+	var mid_h: float = height * 0.42
+	var base_ring: Array[Vector3] = []
+	var mid_ring: Array[Vector3] = []
+	for i: int in range(sides):
+		var ang: float = (float(i) / float(sides)) * TAU + phase_r
+		var r_var: float = 0.82 + 0.34 * absf(sin(float(i) * 2.1 + phase_r))
+		var r0: float = base_r * r_var
+		var r1: float = base_r * 0.68 * r_var
+		base_ring.append(base_offset + b_rot * Vector3(cos(ang) * r0, -0.04, sin(ang) * r0))
+		mid_ring.append(base_offset + b_rot * Vector3(cos(ang + 0.14) * r1, mid_h, sin(ang + 0.14) * r1))
+	var col: Color = Color(phase_r * 0.15, 0.0, 0.0, 1.0)
+	for i: int in range(sides):
+		var ni: int = (i + 1) % sides
+		var u0: float = float(i) / float(sides)
+		var u1: float = float(i + 1) / float(sides)
+		var b0: Vector3 = base_ring[i]
+		var b1: Vector3 = base_ring[ni]
+		var m0: Vector3 = mid_ring[i]
+		var m1: Vector3 = mid_ring[ni]
+		# 下段六棱柱斜切面
+		var n_low: Vector3 = (m0 - b0).cross(b1 - b0).normalized()
+		st.set_normal(n_low); st.set_color(col); st.set_uv(Vector2(u0, 0.0)); st.add_vertex(b0)
+		st.set_normal(n_low); st.set_color(col); st.set_uv(Vector2(u1, 0.0)); st.add_vertex(b1)
+		st.set_normal(n_low); st.set_color(col); st.set_uv(Vector2(u1, 0.48)); st.add_vertex(m1)
+		st.set_normal(n_low); st.set_color(col); st.set_uv(Vector2(u0, 0.0)); st.add_vertex(b0)
+		st.set_normal(n_low); st.set_color(col); st.set_uv(Vector2(u1, 0.48)); st.add_vertex(m1)
+		st.set_normal(n_low); st.set_color(col); st.set_uv(Vector2(u0, 0.48)); st.add_vertex(m0)
+		# 上段尖锐冰棱锥面
+		var n_top: Vector3 = (tip - m0).cross(m1 - m0).normalized()
+		st.set_normal(n_top); st.set_color(col); st.set_uv(Vector2(u0, 0.48)); st.add_vertex(m0)
+		st.set_normal(n_top); st.set_color(col); st.set_uv(Vector2(u1, 0.48)); st.add_vertex(m1)
+		st.set_normal(n_top); st.set_color(col); st.set_uv(Vector2((u0 + u1) * 0.5, 1.0)); st.add_vertex(tip)
+
+static func _build_ice_spike_cluster_mesh() -> ArrayMesh:
+	# 低面数 3D 尖锐冰刺晶簇（1 根倾斜主棱锥 + 2 根错落副冰棱，真实多面体法线，非方块）
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_append_faceted_ice_cone(st, Vector3(0.0, 0.0, 0.0), Vector3(deg_to_rad(-22.0), 0.12, deg_to_rad(6.0)), 1.00, 0.22, 5, 0.20)
+	_append_faceted_ice_cone(st, Vector3(0.14, 0.0, 0.06), Vector3(deg_to_rad(-34.0), 0.95, deg_to_rad(-18.0)), 0.64, 0.15, 5, 1.45)
+	_append_faceted_ice_cone(st, Vector3(-0.13, 0.0, 0.08), Vector3(deg_to_rad(-16.0), -1.10, deg_to_rad(24.0)), 0.52, 0.13, 5, 2.70)
+	return st.commit()
+
+static func _ensure_ice_slash_master_resources() -> void:
+	if _ice_slash_mist_mat != null and _ice_slash_shard_mat != null and _ice_slash_shard_mesh != null and _ice_spike_cluster_mesh != null and _ice_frost_flake_quad_mesh != null:
+		return
+
+	# 贴地克制冷霜寒雾材质（shader_role = 1，复用 tex_dark_smoke_wisp_gray.png 重染，去浪花水汽感）
+	_ice_slash_mist_mat = ShaderMaterial.new()
+	_ice_slash_mist_mat.shader = VFX_ICE_SLASH_WAVE_SHADER
+	_ice_slash_mist_mat.set_shader_parameter("shader_role", 1)
+	_ice_slash_mist_mat.set_shader_parameter("mist_tex", get_sword_pierce_dark_smoke_texture())
+	_ice_slash_mist_mat.set_shader_parameter("crystal_noise_tex", get_ice_crystal_noise_texture())
+	_ice_slash_mist_mat.set_shader_parameter("mist_deep_color", Color(0.749, 0.910, 0.961))
+	_ice_slash_mist_mat.set_shader_parameter("mist_bright_color", Color(0.969, 0.988, 1.000))
+	_ice_slash_mist_mat.set_shader_parameter("mist_opacity", 0.13)
+	_ice_slash_mist_mat.set_shader_parameter("depth_softness", 0.34)
+	_ice_slash_mist_mat.render_priority = 2
+
+	_ice_slash_mist_quad_mesh = QuadMesh.new()
+	_ice_slash_mist_quad_mesh.size = Vector2(0.62, 0.62)
+	_ice_slash_mist_quad_mesh.material = _ice_slash_mist_mat
+
+	# 3D 真实受光多面体碎冰碴材质（非 unshaded，flat 硬棱面 + 霜白高光 + 浅冰蓝受光面 + 深冷灰背光面）
+	_ice_slash_shard_mat = ShaderMaterial.new()
+	_ice_slash_shard_mat.shader = _get_ice_shard_3d_lit_shader()
+	_ice_slash_shard_mat.render_priority = 5
+
+	_ice_slash_shard_mesh = _build_sharp_ice_crystal_shard_mesh(1.0)
+	_ice_slash_shard_mesh.surface_set_material(0, _ice_slash_shard_mat)
+
+	# 细小 3D 受光多面体微冰晶（彻底取代 unshaded 纯白平涂菱形/六角广告牌纸片）
+	_ice_frost_flake_mat = _ice_slash_shard_mat
+
+	var small_crystal_mesh: ArrayMesh = _build_sharp_ice_crystal_shard_mesh(0.46)
+	small_crystal_mesh.surface_set_material(0, _ice_slash_shard_mat)
+	_ice_frost_flake_quad_mesh = small_crystal_mesh
+
+	# 3D 固态半透明冰刺晶簇网格
+	_ice_spike_cluster_mesh = _build_ice_spike_cluster_mesh()
+
+	var flake_grad: Gradient = Gradient.new()
+	flake_grad.offsets = PackedFloat32Array([0.0, 0.12, 0.76, 1.0])
+	flake_grad.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 0.0),
+		Color(1.0, 1.0, 1.0, 0.92),
+		Color(0.88, 0.95, 0.98, 0.74),
+		Color(0.60, 0.82, 0.89, 0.0),
+	])
+	var flake_ramp: GradientTexture1D = GradientTexture1D.new()
+	flake_ramp.gradient = flake_grad
+
+	_ice_frost_flake_proc = ParticleProcessMaterial.new()
+	_ice_frost_flake_proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	_ice_frost_flake_proc.emission_sphere_radius = 0.26
+	_ice_frost_flake_proc.direction = Vector3(0.0, 0.30, -0.95).normalized()
+	_ice_frost_flake_proc.spread = 82.0
+	_ice_frost_flake_proc.initial_velocity_min = 0.95
+	_ice_frost_flake_proc.initial_velocity_max = 3.1
+	_ice_frost_flake_proc.gravity = Vector3(0.0, -3.4, 0.0)
+	_ice_frost_flake_proc.damping_min = 1.4
+	_ice_frost_flake_proc.damping_max = 2.8
+	_ice_frost_flake_proc.particle_flag_rotate_y = true
+	_ice_frost_flake_proc.angle_min = -180.0
+	_ice_frost_flake_proc.angle_max = 180.0
+	_ice_frost_flake_proc.angular_velocity_min = -280.0
+	_ice_frost_flake_proc.angular_velocity_max = 280.0
+	_ice_frost_flake_proc.scale_min = 0.65
+	_ice_frost_flake_proc.scale_max = 1.35
+	_ice_frost_flake_proc.color_ramp = flake_ramp
+
+	var mist_grad: Gradient = Gradient.new()
+	mist_grad.offsets = PackedFloat32Array([0.0, 0.20, 0.66, 1.0])
+	mist_grad.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 0.0),
+		Color(1.0, 1.0, 1.0, 0.72),
+		Color(1.0, 1.0, 1.0, 0.42),
+		Color(1.0, 1.0, 1.0, 0.0),
+	])
+	var mist_ramp: GradientTexture1D = GradientTexture1D.new()
+	mist_ramp.gradient = mist_grad
+
+	_ice_slash_mist_proc = ParticleProcessMaterial.new()
+	_ice_slash_mist_proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	_ice_slash_mist_proc.emission_sphere_radius = 0.16
+	_ice_slash_mist_proc.direction = Vector3(0.0, -0.55, -0.83).normalized()
+	_ice_slash_mist_proc.spread = 42.0
+	_ice_slash_mist_proc.initial_velocity_min = 0.28
+	_ice_slash_mist_proc.initial_velocity_max = 0.85
+	_ice_slash_mist_proc.gravity = Vector3(0.0, -0.75, 0.0)
+	_ice_slash_mist_proc.damping_min = 1.4
+	_ice_slash_mist_proc.damping_max = 2.4
+	_ice_slash_mist_proc.angular_velocity_min = -20.0
+	_ice_slash_mist_proc.angular_velocity_max = 20.0
+	_ice_slash_mist_proc.scale_min = 0.52
+	_ice_slash_mist_proc.scale_max = 0.92
+	_ice_slash_mist_proc.color_ramp = mist_ramp
+
+	var shard_grad: Gradient = Gradient.new()
+	shard_grad.offsets = PackedFloat32Array([0.0, 0.10, 0.76, 1.0])
+	shard_grad.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 1.0),
+		Color(1.0, 1.0, 1.0, 0.98),
+		Color(0.82, 0.96, 1.0, 0.82),
+		Color(0.45, 0.86, 1.0, 0.0),
+	])
+	var shard_ramp: GradientTexture1D = GradientTexture1D.new()
+	shard_ramp.gradient = shard_grad
+
+	# 沿切线甩出并坠落翻滚的 3D 棱形碎冰碴（启用刚体碰撞弹跳）
+	_ice_slash_shard_proc = ParticleProcessMaterial.new()
+	_ice_slash_shard_proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	_ice_slash_shard_proc.emission_sphere_radius = 0.18
+	_ice_slash_shard_proc.direction = Vector3(0.0, 0.22, -0.97).normalized()
+	_ice_slash_shard_proc.spread = 32.0
+	_ice_slash_shard_proc.initial_velocity_min = 3.8
+	_ice_slash_shard_proc.initial_velocity_max = 8.6
+	_ice_slash_shard_proc.gravity = Vector3(0.0, -13.5, 0.0)
+	_ice_slash_shard_proc.damping_min = 1.4
+	_ice_slash_shard_proc.damping_max = 2.8
+	_ice_slash_shard_proc.particle_flag_rotate_y = true
+	_ice_slash_shard_proc.angle_min = -180.0
+	_ice_slash_shard_proc.angle_max = 180.0
+	_ice_slash_shard_proc.angular_velocity_min = -360.0
+	_ice_slash_shard_proc.angular_velocity_max = 360.0
+	_ice_slash_shard_proc.scale_min = 0.72
+	_ice_slash_shard_proc.scale_max = 1.55
+	_ice_slash_shard_proc.collision_mode = ParticleProcessMaterial.COLLISION_RIGID
+	_ice_slash_shard_proc.collision_bounce = 0.48
+	_ice_slash_shard_proc.collision_friction = 0.22
+	_ice_slash_shard_proc.color_ramp = shard_ramp
+
+	# 贴地弹跳飞溅的 3D 棱形碎冰碴（高弹起弧线 + 翻滚）
+	_ice_slash_bounce_shard_proc = ParticleProcessMaterial.new()
+	_ice_slash_bounce_shard_proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	_ice_slash_bounce_shard_proc.emission_box_extents = Vector3(0.28, 0.04, 0.28)
+	_ice_slash_bounce_shard_proc.direction = Vector3(0.0, 0.72, -0.69).normalized()
+	_ice_slash_bounce_shard_proc.spread = 46.0
+	_ice_slash_bounce_shard_proc.initial_velocity_min = 3.4
+	_ice_slash_bounce_shard_proc.initial_velocity_max = 7.4
+	_ice_slash_bounce_shard_proc.gravity = Vector3(0.0, -13.8, 0.0)
+	_ice_slash_bounce_shard_proc.damping_min = 1.2
+	_ice_slash_bounce_shard_proc.damping_max = 2.6
+	_ice_slash_bounce_shard_proc.particle_flag_rotate_y = true
+	_ice_slash_bounce_shard_proc.angle_min = -180.0
+	_ice_slash_bounce_shard_proc.angle_max = 180.0
+	_ice_slash_bounce_shard_proc.angular_velocity_min = -420.0
+	_ice_slash_bounce_shard_proc.angular_velocity_max = 420.0
+	_ice_slash_bounce_shard_proc.scale_min = 0.68
+	_ice_slash_bounce_shard_proc.scale_max = 1.48
+	_ice_slash_bounce_shard_proc.collision_mode = ParticleProcessMaterial.COLLISION_RIGID
+	_ice_slash_bounce_shard_proc.collision_bounce = 0.52
+	_ice_slash_bounce_shard_proc.collision_friction = 0.20
+	_ice_slash_bounce_shard_proc.color_ramp = shard_ramp
+
+static func _acquire_ice_slash_wave_material(config: Dictionary) -> ShaderMaterial:
+	var mat: ShaderMaterial = _ice_slash_wave_mat_pool.pop_back() if not _ice_slash_wave_mat_pool.is_empty() else ShaderMaterial.new()
+	mat.shader = VFX_ICE_SLASH_WAVE_SHADER
+	mat.set_shader_parameter("shader_role", 0)
+	mat.set_shader_parameter("ice_arc_tex", get_ice_slash_arc_texture())
+	mat.set_shader_parameter("crystal_noise_tex", get_ice_crystal_noise_texture())
+	mat.set_shader_parameter("ice_lut", get_ice_slash_lut())
+	mat.set_shader_parameter("flow_tile_u", clampf(float(config.get("flow_tile_u", 1.35)), 1.0, 2.0))
+	mat.set_shader_parameter("crystal_tile_u", clampf(float(config.get("crystal_tile_u", 1.45)), 0.9, 2.2))
+	mat.set_shader_parameter("crystal_tile_v", float(config.get("crystal_tile_v", 0.88)))
+	mat.set_shader_parameter("flow_speed_a", minf(float(config.get("flow_speed_a", 0.025)), 0.05))
+	mat.set_shader_parameter("flow_speed_b", minf(float(config.get("flow_speed_b", 0.04)), 0.08))
+	mat.set_shader_parameter("refraction_strength", minf(float(config.get("refraction_strength", 0.004)), 0.008))
+	mat.set_shader_parameter("seed_offset", randf_range(0.0, 48.0))
+	mat.set_shader_parameter("sweep_head", 0.06)
+	mat.set_shader_parameter("sweep_tail", 0.0)
+	mat.set_shader_parameter("dissolve_progress", 0.0)
+	mat.set_shader_parameter("freeze_glint", 0.0)
+	mat.set_shader_parameter("core_hdr", clampf(float(config.get("core_hdr", 1.06)), 1.00, 1.12))
+	mat.set_shader_parameter("lead_edge_boost", clampf(float(config.get("lead_edge_boost", 0.14)), 0.04, 0.24))
+	mat.set_shader_parameter("depth_softness", clampf(float(config.get("depth_softness", 0.22)), 0.08, 0.60))
+	mat.render_priority = int(config.get("render_priority", 4))
+	return mat
+
+static func create_ice_spike_material(core_hdr_val: float = 1.14) -> ShaderMaterial:
+	_ensure_ice_slash_master_resources()
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	mat.shader = VFX_ICE_SLASH_WAVE_SHADER
+	mat.set_shader_parameter("shader_role", 5)
+	mat.set_shader_parameter("crystal_noise_tex", get_ice_crystal_noise_texture())
+	mat.set_shader_parameter("seed_offset", randf_range(0.0, 56.0))
+	mat.set_shader_parameter("dissolve_progress", 0.0)
+	mat.set_shader_parameter("freeze_glint", 0.0)
+	mat.set_shader_parameter("core_hdr", clampf(core_hdr_val, 1.00, 1.24))
+	mat.render_priority = 4
+	return mat
+
+## 固态青白 3D 尖锐冰刺晶簇（瞬间破土生长 -> 冻结定格 -> 大块多边形剥落脆裂 + 弹跳碎冰碴）
+static func spawn_ice_spike_cluster(parent: Node, pos: Vector3, forward_dir: Vector3,
+		scale_v: Vector3 = Vector3.ONE, grow_dur: float = 0.075, freeze_hold: float = 0.15,
+		shatter_dur: float = 0.26, delay_s: float = 0.0, emit_shards: bool = true) -> Node3D:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(parent):
+		return null
+	ensure_vfx_resources_cached()
+	_ensure_ice_slash_master_resources()
+
+	var fwd: Vector3 = Vector3(forward_dir.x, 0.0, forward_dir.z).normalized()
+	if fwd.is_zero_approx():
+		fwd = Vector3.FORWARD
+	var yaw: float = atan2(-fwd.x, -fwd.z) + randf_range(-0.32, 0.32)
+	var pitch: float = deg_to_rad(randf_range(-14.0, 8.0))
+	var roll: float = deg_to_rad(randf_range(-16.0, 16.0))
+	var base_b: Basis = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch) * Basis(Vector3.FORWARD, roll)
+
+	var root: Node3D = Node3D.new()
+	root.name = "IceSpikeCluster"
+	_attach_node_at_global_xform(parent, root, Transform3D(base_b, pos))
+
+	var mat: ShaderMaterial = create_ice_spike_material(1.14)
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	mi.mesh = _ice_spike_cluster_mesh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.scale = Vector3(scale_v.x * 0.25, 0.02, scale_v.z * 0.25)
+	mi.visible = (delay_s <= 0.001)
+	root.add_child(mi)
+
+	var fade_dur: float = maxf(shatter_dur, 0.55)
+	var total_t: float = delay_s + grow_dur + freeze_hold + fade_dur
+	var shatter_fired: Array[bool] = [false]
+	var tw: Tween = root.create_tween()
+	tw.tween_method(func(el: float) -> void:
+		if not is_instance_valid(mi):
+			return
+		if el < delay_s:
+			mi.visible = false
+			return
+		mi.visible = true
+		var lt: float = el - delay_s
+		if lt < grow_dur:
+			var gu: float = clampf(lt / maxf(grow_dur, 0.01), 0.0, 1.0)
+			var ease_g: float = 1.0 - pow(1.0 - gu, 2.8)
+			mi.scale = Vector3(
+				lerpf(scale_v.x * 0.45, scale_v.x, ease_g),
+				lerpf(0.04, scale_v.y, ease_g),
+				lerpf(scale_v.z * 0.45, scale_v.z, ease_g)
+			)
+			mat.set_shader_parameter("dissolve_progress", 0.0)
+			mat.set_shader_parameter("spike_fade_alpha", 1.0)
+			mat.set_shader_parameter("freeze_glint", ease_g * 0.45)
+		elif lt < grow_dur + freeze_hold:
+			# 固态冰刺冻结定格期
+			var hu: float = clampf((lt - grow_dur) / maxf(freeze_hold, 0.01), 0.0, 1.0)
+			mi.scale = scale_v
+			mat.set_shader_parameter("dissolve_progress", 0.0)
+			mat.set_shader_parameter("spike_fade_alpha", 1.0)
+			mat.set_shader_parameter("freeze_glint", 0.25 + 0.40 * sin(hu * PI))
+		else:
+			if emit_shards and not shatter_fired[0]:
+				shatter_fired[0] = true
+				_spawn_ice_slash_bounce_shards(root, pos + Vector3.UP * (scale_v.y * 0.42), (fwd * 0.35 + Vector3.UP * 0.90).normalized(), 4, 1.18)
+			# 普通缓慢平滑淡出隐藏（关闭噪点溶解）
+			var su: float = clampf((lt - grow_dur - freeze_hold) / fade_dur, 0.0, 1.0)
+			mat.set_shader_parameter("freeze_glint", 0.0)
+			mat.set_shader_parameter("dissolve_progress", 0.0)
+			mat.set_shader_parameter("spike_fade_alpha", pow(1.0 - su, 1.35))
+	, 0.0, total_t, total_t)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(mi):
+			mi.visible = false)
+
+	_schedule_node_free(root, maxf(total_t + 0.45, 2.2), false)
+	return root
+
+## 纯冰系固态命中反馈（3D 棱形碎冰碴 + 细小片状雪花/霜屑 + 低沉冷白寒雾，彻底消灭细长白线火花）
+static func spawn_ice_crystal_hit_impact(parent: Node, pos: Vector3, dir: Vector3,
+		scale_f: float = 1.0) -> Node3D:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(parent):
+		return null
+	ensure_vfx_resources_cached()
+	_ensure_ice_slash_master_resources()
+
+	var fwd: Vector3 = dir.normalized() if dir.length_squared() > 0.001 else Vector3.FORWARD
+	var up_r: Vector3 = Vector3.UP if absf(fwd.dot(Vector3.UP)) < 0.94 else Vector3.RIGHT
+	var root: Node3D = Node3D.new()
+	root.name = "IceCrystalHitImpact"
+	_attach_node_at_global_xform(parent, root, Transform3D(Basis.looking_at(fwd, up_r), pos))
+
+	var sc: float = clampf(scale_f, 0.65, 1.85)
+	_spawn_ice_slash_bounce_shards(root, pos, (fwd * 0.55 + Vector3.UP * 0.72).normalized(), clampi(int(round(5.0 * sc)), 3, 10), 1.12)
+
+	var flakes: GPUParticles3D = GPUParticles3D.new()
+	flakes.name = "IceHitFrostFlakes"
+	flakes.emitting = false
+	flakes.local_coords = false
+	flakes.amount = clampi(int(round(2.0 * sc)), 1, 4)
+	flakes.lifetime = 1.18
+	flakes.one_shot = true
+	flakes.explosiveness = 0.88
+	flakes.randomness = 0.45
+	flakes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flakes.process_material = _ice_frost_flake_proc
+	flakes.draw_pass_1 = _ice_frost_flake_quad_mesh
+	root.add_child(flakes)
+	flakes.restart()
+	flakes.emitting = true
+
+	var mist: GPUParticles3D = GPUParticles3D.new()
+	mist.name = "IceHitMist"
+	mist.emitting = false
+	mist.local_coords = false
+	mist.amount = clampi(int(round(6.0 * sc)), 4, 12)
+	mist.lifetime = 1.22
+	mist.one_shot = true
+	mist.explosiveness = 0.86
+	mist.randomness = 0.40
+	mist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mist.process_material = _ice_slash_mist_proc
+	mist.draw_pass_1 = _ice_slash_mist_quad_mesh
+	root.add_child(mist)
+	mist.restart()
+	mist.emitting = true
+
+	var light: OmniLight3D = OmniLight3D.new()
+	light.shadow_enabled = false
+	light.light_color = Color(0.78, 0.92, 0.98)
+	light.light_energy = 2.4 * sc
+	light.omni_range = 3.8 * sc
+	root.add_child(light)
+	var ltw: Tween = light.create_tween()
+	ltw.tween_property(light, "light_energy", 0.0, 0.22).set_ease(Tween.EASE_OUT)
+	ltw.tween_callback(func() -> void:
+		if is_instance_valid(light):
+			light.visible = false)
+
+	_schedule_node_free(root, 2.0, false)
+	return root
+
+static func _release_ice_slash_wave_material(mat: ShaderMaterial) -> void:
+	if mat != null and _ice_slash_wave_mat_pool.size() < 12:
+		_ice_slash_wave_mat_pool.append(mat)
+
+## 极寒碎晶挥砍母版管线（1:1 对齐火弧母版 3D 弧带与范围）：
+## 1) 主冰晶弧（同高分段 3D Arc Mesh + vfx_ice_slash_wave.gdshader shader_role=0，短暂凝滞后硬边块状脆裂）
+## 2) 贴近弧尾下沉的极淡冷白/霜青寒雾（GPUParticles3D，1.25s~1.48s 余韵）
+## 3) 沿切线甩出并弹跳的 3D 尖锐棱形碎冰碴（GPUParticles3D，1.25s~1.48s 余韵）
+## 4) 清冷冰青 OmniLight3D 瞬态打光；外层容器自动销毁统一放宽至 2.0s
+static func spawn_cinematic_ice_slash_wave(parent: Node, origin: Vector3, basis: Basis,
+		config: Dictionary = {}) -> Node3D:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(parent):
+		return null
+	ensure_vfx_resources_cached()
+	_ensure_ice_slash_master_resources()
+
+	var arc_deg: float = float(config.get("arc_deg", 300.0))
+	var hit_radius: float = maxf(float(config.get("hit_radius", 2.12)), 0.40)
+	var outer_mult: float = clampf(float(config.get("outer_expand_ratio", 1.024)), 1.00, 1.045)
+	var outer_r: float = hit_radius * outer_mult
+	var inner_r: float = clampf(float(config.get("inner_radius", hit_radius * 0.34)), 0.22, outer_r - 0.35)
+	var sweep_sign: float = -1.0 if float(config.get("sweep_dir_sign", -1.0)) < 0.0 else 1.0
+	var stereo_h: float = clampf(float(config.get("stereo_thickness", 0.38)), 0.22, 0.62)
+
+	var total_dur: float = clampf(float(config.get("duration", 0.74)), 0.56, 0.98)
+	var sweep_dur: float = clampf(float(config.get("sweep_duration", 0.15)), 0.09, total_dur * 0.40)
+	var freeze_hold: float = clampf(float(config.get("freeze_hold", 0.14)), 0.10, 0.20)
+	var hold_until: float = clampf(float(config.get("erode_start_time", sweep_dur + freeze_hold)), sweep_dur + 0.08, total_dur * 0.72)
+	var spawn_arc_spikes: bool = bool(config.get("spawn_arc_spikes", true))
+	var arc_spike_count: int = clampi(int(config.get("spike_count", 6)), 0, 12)
+	var arc_spike_scale: float = clampf(float(config.get("spike_scale", 0.76)), 0.35, 1.85)
+	var height_offset: float = float(config.get("height_offset", 1.00))
+	var ground_y: float = float(config.get("ground_y", origin.y - height_offset))
+	var ignore_ts: bool = bool(config.get("ignore_time_scale", false))
+	var anchor_getter_raw: Variant = config.get("anchor_getter", Callable())
+	var anchor_getter: Callable = anchor_getter_raw as Callable if anchor_getter_raw is Callable else Callable()
+
+	var root: Node3D = Node3D.new()
+	root.name = "CinematicIceSlashWave"
+	_attach_node_at_global_xform(parent, root, Transform3D(basis, origin))
+
+	var arc_mesh: ArrayMesh = _get_fire_slash_3d_arc_mesh(arc_deg, inner_r, outer_r, sweep_sign, stereo_h)
+	var arc_mat: ShaderMaterial = _acquire_ice_slash_wave_material(config)
+	var arc_mi: MeshInstance3D = MeshInstance3D.new()
+	arc_mi.name = "IceWaveArcMesh"
+	arc_mi.mesh = arc_mesh
+	arc_mi.material_override = arc_mat
+	arc_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(arc_mi)
+	register_ambient_combat_vfx(root, [arc_mat], false)
+
+	var span_rad: float = deg_to_rad(arc_deg)
+	var start_ang: float = -span_rad * 0.5 if sweep_sign > 0.0 else span_rad * 0.5
+	var end_ang: float = span_rad * 0.5 if sweep_sign > 0.0 else -span_rad * 0.5
+	var init_dir_local: Vector3 = Vector3(sin(start_ang), 0.0, -cos(start_ang))
+	var init_tan_local: Vector3 = Vector3(cos(start_ang) * sweep_sign, 0.0, sin(start_ang) * sweep_sign).normalized()
+
+	# 层 2：紧贴地面缓慢扩散的克制冷霜寒雾（压低高度、尺寸与不透明度，不翻涌成拍岸水花）
+	var mist_gp: GPUParticles3D = GPUParticles3D.new()
+	mist_gp.name = "IceSlashSinkingMist"
+	mist_gp.local_coords = false
+	mist_gp.amount = clampi(int(round(float(config.get("mist_amount", 14)) * 0.65)), 6, 20)
+	mist_gp.lifetime = clampf(float(config.get("mist_lifetime", 1.28)), 1.05, 1.42)
+	mist_gp.one_shot = false
+	mist_gp.explosiveness = 0.14
+	mist_gp.randomness = 0.42
+	mist_gp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mist_gp.process_material = _ice_slash_mist_proc
+	mist_gp.draw_pass_1 = _ice_slash_mist_quad_mesh
+	var mist_init_pos: Vector3 = origin + basis * (init_dir_local * (lerpf(inner_r, outer_r, 0.58)))
+	mist_init_pos.y = ground_y + 0.16
+	_attach_node_at_global_xform(root, mist_gp, Transform3D(basis, mist_init_pos))
+	mist_gp.restart()
+	mist_gp.emitting = true
+	register_ambient_combat_vfx(mist_gp, [], true)
+
+	# 层 3A：沿外锋切线甩出的 3D 尖锐棱形碎冰碴（1.25s~1.48s 余韵）
+	var shard_amt_cfg: int = clampi(int(config.get("shard_amount", 32)), 0, 60)
+	var shard_gp: GPUParticles3D = null
+	if shard_amt_cfg > 0:
+		shard_gp = GPUParticles3D.new()
+		shard_gp.name = "IceSlashTangentShards"
+		shard_gp.local_coords = false
+		shard_gp.amount = shard_amt_cfg
+		shard_gp.lifetime = clampf(float(config.get("shard_lifetime", 1.36)), 1.18, 1.52)
+		shard_gp.one_shot = false
+		shard_gp.explosiveness = 0.18
+		shard_gp.randomness = 0.44
+		shard_gp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		shard_gp.process_material = _ice_slash_shard_proc
+		shard_gp.draw_pass_1 = _ice_slash_shard_mesh
+		var init_throw_w: Vector3 = (basis * (init_tan_local * 0.84 + init_dir_local * 0.34 + Vector3(0.0, 0.22, 0.0))).normalized()
+		var up_ref0: Vector3 = Vector3.UP if absf(init_throw_w.dot(Vector3.UP)) < 0.94 else Vector3.RIGHT
+		_attach_node_at_global_xform(root, shard_gp, Transform3D(Basis.looking_at(init_throw_w, up_ref0), origin + basis * (init_dir_local * (outer_r * 0.94))))
+		shard_gp.restart()
+		shard_gp.emitting = true
+		register_ambient_combat_vfx(shard_gp, [], true)
+
+	# 层 3B：细小片状雪花/霜屑粒子（彻底取代细长白线火花）
+	var flake_amt_cfg: int = clampi(int(config.get("flake_amount", 22)), 0, 44)
+	var flake_gp: GPUParticles3D = null
+	if flake_amt_cfg > 0:
+		flake_gp = GPUParticles3D.new()
+		flake_gp.name = "IceSlashFrostFlakes"
+		flake_gp.local_coords = false
+		flake_gp.amount = flake_amt_cfg
+		flake_gp.lifetime = clampf(float(config.get("flake_lifetime", 1.32)), 1.10, 1.50)
+		flake_gp.one_shot = false
+		flake_gp.explosiveness = 0.16
+		flake_gp.randomness = 0.46
+		flake_gp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		flake_gp.process_material = _ice_frost_flake_proc
+		flake_gp.draw_pass_1 = _ice_frost_flake_quad_mesh
+		_attach_node_at_global_xform(root, flake_gp, Transform3D(basis, origin + basis * (init_dir_local * (outer_r * 0.82))))
+		flake_gp.restart()
+		flake_gp.emitting = true
+		register_ambient_combat_vfx(flake_gp, [], true)
+
+	# 沿主弧外缘瞬时凝结的 3D 固态青白冰棘簇（在扫出至对应角度时破土/破空生长，定格后随冰弧一同剥落碎裂）
+	var arc_spike_fired: Array[bool] = []
+	for _si: int in range(arc_spike_count):
+		arc_spike_fired.append(false)
+
+	# 预计算弧带最低点，用于刀锋扫过时触发贴地弹跳 3D 棱形碎冰碴
+	var lowest_u: float = 0.5
+	var lowest_world_y: float = 9999.0
+	for sample_i: int in range(25):
+		var su: float = float(sample_i) / 24.0
+		var sa: float = lerpf(start_ang, end_ang, su)
+		var spt: Vector3 = origin + basis * (Vector3(sin(sa), 0.0, -cos(sa)) * outer_r)
+		if spt.y < lowest_world_y:
+			lowest_world_y = spt.y
+			lowest_u = su
+	var scrape_fired: Array[bool] = [false]
+	var shatter_burst_fired: Array[bool] = [false]
+
+	# 层 4：冰川冷银白 OmniLight3D 瞬态打光（低刺眼度、去海水青绿）
+	var peak_light_energy: float = clampf(float(config.get("light_energy", 2.4)), 1.4, 3.8)
+	var light_range: float = clampf(float(config.get("light_range", outer_r * 2.55)), 4.4, 8.0)
+	var arc_light: OmniLight3D = OmniLight3D.new()
+	arc_light.name = "IceSlashFlashLight"
+	arc_light.shadow_enabled = false
+	arc_light.light_color = Color(0.78, 0.92, 0.98)
+	arc_light.light_energy = peak_light_energy
+	arc_light.omni_range = light_range
+	arc_light.omni_attenuation = 1.18
+	_attach_node_at_global_xform(root, arc_light, Transform3D(Basis.IDENTITY, origin + basis * Vector3(0.0, 0.14, -outer_r * 0.42)))
+
+	var emitters_stopped: Array[bool] = [false]
+	var tw: Tween = root.create_tween()
+	if ignore_ts:
+		tw.set_ignore_time_scale(true)
+
+	tw.tween_method(func(elapsed_t: float) -> void:
+		if not is_instance_valid(root):
+			return
+		# 扫出与短暂凝滞期锚定施法者（或分身）水平圆心，保证 1:1 覆盖范围
+		if elapsed_t <= hold_until and anchor_getter.is_valid():
+			var dyn_pos_v: Variant = anchor_getter.call()
+			if dyn_pos_v is Vector3:
+				var dyn_pos: Vector3 = dyn_pos_v as Vector3
+				root.global_position = Vector3(dyn_pos.x, dyn_pos.y + height_offset, dyn_pos.z)
+
+		var active_origin: Vector3 = root.global_position
+		var sweep_raw: float = clampf(elapsed_t / maxf(sweep_dur, 0.01), 0.0, 1.0)
+		var sweep_eased: float = 1.0 - pow(1.0 - sweep_raw, 2.2)
+		var head_val: float = lerpf(0.08, 1.08, sweep_eased)
+
+		# 凝滞冻结感：扫满后在 [sweep_dur, hold_until] 期间定格弧带并拉高晶格折光闪耀
+		var freeze_g: float = 0.0
+		if elapsed_t >= sweep_dur * 0.85 and elapsed_t <= hold_until + 0.04:
+			var fu: float = clampf((elapsed_t - sweep_dur * 0.85) / maxf(hold_until - sweep_dur * 0.85 + 0.04, 0.02), 0.0, 1.0)
+			freeze_g = sin(fu * PI)
+
+		var tail_val: float = 0.0
+		var diss_val: float = 0.0
+		if elapsed_t > hold_until:
+			var diss_u: float = clampf((elapsed_t - hold_until) / maxf(total_dur - hold_until, 0.05), 0.0, 1.0)
+			diss_val = pow(diss_u, 0.92)
+			tail_val = lerpf(0.0, 0.28, pow(diss_u, 1.15))
+
+		arc_mat.set_shader_parameter("sweep_head", head_val)
+		arc_mat.set_shader_parameter("sweep_tail", tail_val)
+		arc_mat.set_shader_parameter("dissolve_progress", diss_val)
+		arc_mat.set_shader_parameter("freeze_glint", freeze_g)
+
+		var track_u: float = clampf(sweep_eased, 0.0, 1.0)
+		var cur_ang: float = lerpf(start_ang, end_ang, track_u)
+		var cur_radial_local: Vector3 = Vector3(sin(cur_ang), 0.0, -cos(cur_ang))
+		var cur_tan_local: Vector3 = Vector3(cos(cur_ang) * sweep_sign, 0.0, sin(cur_ang) * sweep_sign).normalized()
+
+		if is_instance_valid(mist_gp):
+			var mist_pos: Vector3 = active_origin + basis * (cur_radial_local * lerpf(inner_r, outer_r, 0.56))
+			mist_pos.y = ground_y + 0.16
+			mist_gp.global_position = mist_pos
+
+		if is_instance_valid(shard_gp):
+			var throw_w: Vector3 = (basis * (cur_tan_local * 0.84 + cur_radial_local * 0.34 + Vector3(0.0, 0.22, 0.0))).normalized()
+			var up_r: Vector3 = Vector3.UP if absf(throw_w.dot(Vector3.UP)) < 0.94 else Vector3.RIGHT
+			var shard_pos: Vector3 = active_origin + basis * (cur_radial_local * (outer_r * 0.95))
+			shard_gp.global_transform = Transform3D(Basis.looking_at(throw_w, up_r), shard_pos)
+
+		if is_instance_valid(flake_gp):
+			flake_gp.global_position = active_origin + basis * (cur_radial_local * (outer_r * 0.82))
+
+		# 沿主弧外缘瞬时凝结错落倾斜的 3D 半透明青白冰棘簇
+		if spawn_arc_spikes and arc_spike_count > 0:
+			for si: int in range(arc_spike_count):
+				if arc_spike_fired[si]:
+					continue
+				var target_u: float = lerpf(0.12, 0.88, float(si) / maxf(float(arc_spike_count - 1), 1.0))
+				if track_u >= target_u:
+					arc_spike_fired[si] = true
+					var s_ang: float = lerpf(start_ang, end_ang, target_u)
+					var s_rad_l: Vector3 = Vector3(sin(s_ang), 0.0, -cos(s_ang))
+					var s_world: Vector3 = active_origin + basis * (s_rad_l * (outer_r * 0.94))
+					# 冰棘扎根地面，随主冰弧定格片刻后一同大块剥落碎裂
+					s_world.y = ground_y
+					var s_fwd: Vector3 = (basis * s_rad_l)
+					s_fwd.y = 0.0
+					var rem_hold: float = maxf(hold_until - elapsed_t, 0.08)
+					var rem_shatter: float = maxf(total_dur - hold_until, 0.22)
+					var size_var: float = arc_spike_scale * randf_range(0.78, 1.24)
+					spawn_ice_spike_cluster(parent, s_world, s_fwd, Vector3(size_var, size_var * randf_range(0.88, 1.28), size_var), 0.06, rem_hold, rem_shatter, 0.0, true)
+
+		# 弧带经过低点时触发贴地弹跳 3D 碎冰碴
+		var bounce_amt_cfg: int = clampi(int(config.get("bounce_shard_amount", 16)), 0, 32)
+		if bounce_amt_cfg > 0 and not scrape_fired[0] and track_u >= maxf(0.16, lowest_u - 0.05):
+			scrape_fired[0] = true
+			var low_ang: float = lerpf(start_ang, end_ang, lowest_u)
+			var low_rad_l: Vector3 = Vector3(sin(low_ang), 0.0, -cos(low_ang))
+			var low_tan_l: Vector3 = Vector3(cos(low_ang) * sweep_sign, 0.0, sin(low_ang) * sweep_sign).normalized()
+			var low_world: Vector3 = active_origin + basis * (low_rad_l * (outer_r * 0.88))
+			low_world.y = ground_y + 0.06
+			var bounce_dir: Vector3 = (basis * (low_tan_l * 0.72 + low_rad_l * 0.28) + Vector3(0.0, 0.65, 0.0)).normalized()
+			_spawn_ice_slash_bounce_shards(root, low_world, bounce_dir, bounce_amt_cfg, 1.38)
+
+		# 凝滞结束开始脆裂瞬间，在弧中段补一组集中崩碎的 3D 棱形碎冰碴
+		var shatter_amt_cfg: int = clampi(int(config.get("shatter_shard_amount", 14)), 0, 28)
+		if shatter_amt_cfg > 0 and not shatter_burst_fired[0] and elapsed_t >= hold_until:
+			shatter_burst_fired[0] = true
+			var mid_ang: float = lerpf(start_ang, end_ang, 0.55)
+			var mid_rad: Vector3 = Vector3(sin(mid_ang), 0.0, -cos(mid_ang))
+			var mid_world: Vector3 = active_origin + basis * (mid_rad * (outer_r * 0.78))
+			_spawn_ice_slash_bounce_shards(root, mid_world, (basis * mid_rad + Vector3(0.0, 0.45, 0.0)).normalized(), shatter_amt_cfg, 1.32)
+
+		if not emitters_stopped[0] and elapsed_t >= (sweep_dur + 0.05):
+			emitters_stopped[0] = true
+			if is_instance_valid(mist_gp):
+				mist_gp.emitting = false
+			if is_instance_valid(shard_gp):
+				shard_gp.emitting = false
+			if is_instance_valid(flake_gp):
+				flake_gp.emitting = false
+
+		if is_instance_valid(arc_light):
+			var light_u: float = clampf(elapsed_t / maxf(hold_until + 0.14, 0.18), 0.0, 1.0)
+			var light_ang: float = lerpf(start_ang, end_ang, clampf(track_u * 0.85, 0.12, 0.85))
+			var light_rad_l: Vector3 = Vector3(sin(light_ang), 0.0, -cos(light_ang))
+			arc_light.global_position = active_origin + basis * (light_rad_l * (outer_r * 0.50) + Vector3(0.0, 0.14, 0.0))
+			var env: float = (1.0 + freeze_g * 0.25) * pow(1.0 - light_u, 1.55)
+			arc_light.light_energy = maxf(0.0, peak_light_energy * env)
+	, 0.0, total_dur, total_dur)
+
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(mist_gp):
+			mist_gp.emitting = false
+		if is_instance_valid(shard_gp):
+			shard_gp.emitting = false
+		if is_instance_valid(flake_gp):
+			flake_gp.emitting = false
+		if is_instance_valid(arc_light):
+			arc_light.light_energy = 0.0
+			arc_light.visible = false
+		if is_instance_valid(arc_mi):
+			arc_mi.visible = false
+			arc_mi.material_override = null
+		_release_ice_slash_wave_material(arc_mat)
+	)
+	# 外层容器自动销毁统一放宽至 2.0s，确保 1.2s~1.5s 弹跳冰碴与下沉寒雾自然散尽
+	_schedule_node_free(root, maxf(float(config.get("container_life", 2.0)), 2.0), ignore_ts)
+	return root
+
+static func _spawn_ice_slash_bounce_shards(parent: Node, at_pos: Vector3, bounce_dir: Vector3,
+		amount: int = 16, life_s: float = 1.38) -> void:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(parent):
+		return
+	var shards: GPUParticles3D = GPUParticles3D.new()
+	shards.name = "IceSlashBounceShards"
+	shards.emitting = false
+	shards.local_coords = false
+	shards.amount = amount
+	shards.lifetime = clampf(life_s, 1.20, 1.52)
+	shards.one_shot = true
+	shards.explosiveness = 0.92
+	shards.randomness = 0.45
+	shards.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shards.process_material = _ice_slash_bounce_shard_proc
+	shards.draw_pass_1 = _ice_slash_shard_mesh
+	var dir_n: Vector3 = bounce_dir.normalized() if bounce_dir.length_squared() > 0.001 else Vector3.UP
+	var up_r: Vector3 = Vector3.UP if absf(dir_n.dot(Vector3.UP)) < 0.94 else Vector3.RIGHT
+	_attach_node_at_global_xform(parent, shards, Transform3D(Basis.looking_at(dir_n, up_r), at_pos))
+	shards.restart()
+	shards.emitting = true
+	register_ambient_combat_vfx(shards, [], true)
+
+# ==============================================================================
 # 12. 通用元素穿刺载体母版管线（当前启用 &"fire"，后续 &"lightning" 可直接克隆换图）
 # 四层组装：
 #   1) 3D 穿刺载体（十字交叉纵长光带 + 细长枪锥，U: 剑根 0 -> 枪尖 1，V: 横向 0 -> 1）
@@ -8380,3 +9330,1819 @@ static func spawn_cinematic_lightning_slam(parent: Node, slam_pos: Vector3, forw
 	if not cfg.has("with_smoke"):
 		cfg["with_smoke"] = false
 	return spawn_cinematic_element_slam(parent, slam_pos, forward, cfg)
+
+# ==============================================================================
+# 14. 固态冰晶穿刺与 360° 冰封砸地（仅斩马刀槽位 2 专属）管线
+# 严格对齐已定稿 vfx_ice_slash_wave.gdshader 固态磨砂冰层范式：
+# - blend_mix 固态冰层、低 HDR、#F2FFFF/#B5F7F2/#8CEEE8/#2B7A8C/#1D5B6E 固定色盘
+# - 彻底禁止细长白线火花粒子；仅用 3D 棱形碎冰碴 + 片状雪屑 + 低沉冷白寒雾
+# - 外层容器自动 queue_free() 统一放宽至 2.2s
+# ==============================================================================
+
+static func spawn_cinematic_ice_pierce_ring(parent: Node, center_pos: Vector3, normal_dir: Vector3,
+		size_m: float = 1.45, duration: float = 0.30, config: Dictionary = {}) -> Node3D:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(parent):
+		return null
+	ensure_vfx_resources_cached()
+	_ensure_ice_slash_master_resources()
+
+	var n_dir: Vector3 = normal_dir.normalized() if normal_dir.length_squared() > 0.0001 else Vector3.FORWARD
+	var up_ref: Vector3 = Vector3.UP if absf(n_dir.dot(Vector3.UP)) < 0.95 else Vector3.FORWARD
+	var ring_basis: Basis = Basis.looking_at(n_dir, up_ref)
+	var cone_depth: float = float(config.get("cone_depth", 0.44))
+	var advance_dist: float = float(config.get("advance_dist", 0.28))
+	var ignore_ts: bool = bool(config.get("ignore_time_scale", false))
+
+	var ring_root: Node3D = Node3D.new()
+	ring_root.name = "PierceBrokenFrostRing"
+	var init_s: float = size_m * 0.38
+	_attach_node_at_global_xform(parent, ring_root, Transform3D(ring_basis.scaled_local(Vector3(init_s, init_s, maxf(cone_depth * 0.5, 0.06))), center_pos))
+
+	var ring_mat: ShaderMaterial = ShaderMaterial.new()
+	ring_mat.shader = VFX_SWORD_PIERCE_ICE_SHADER
+	ring_mat.set_shader_parameter("shader_role", 4)
+	ring_mat.set_shader_parameter("crystal_noise_tex", get_ice_crystal_noise_texture())
+	ring_mat.set_shader_parameter("ice_lut", get_ice_slash_lut())
+	ring_mat.set_shader_parameter("core_hdr", clampf(float(config.get("core_hdr", 1.12)), 1.00, 1.24))
+	ring_mat.set_shader_parameter("depth_softness", 0.20)
+	ring_mat.set_shader_parameter("seed_offset", randf_range(0.0, 56.0))
+	ring_mat.set_shader_parameter("dissolve_progress", 0.0)
+	ring_mat.render_priority = 4
+
+	var ring_mi: MeshInstance3D = MeshInstance3D.new()
+	ring_mi.name = "BrokenFrostRingMesh"
+	ring_mi.mesh = _get_element_pierce_dual_ring_mesh()
+	ring_mi.material_override = ring_mat
+	ring_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring_root.add_child(ring_mi)
+	register_ambient_combat_vfx(ring_root, [ring_mat], false)
+
+	var tw: Tween = ring_root.create_tween()
+	if ignore_ts:
+		tw.set_ignore_time_scale(true)
+	tw.tween_method(func(u: float) -> void:
+		if not is_instance_valid(ring_root):
+			return
+		var ease_u: float = 1.0 - pow(1.0 - u, 2.4)
+		var cur_s: float = lerpf(size_m * 0.40, size_m * 1.00, ease_u)
+		var cur_d: float = maxf(lerpf(cone_depth * 0.50, cone_depth * 0.92, ease_u), 0.04)
+		var cur_pos: Vector3 = center_pos + n_dir * (advance_dist * ease_u)
+		ring_root.global_transform = Transform3D(ring_basis.scaled_local(Vector3(cur_s, cur_s, cur_d)), cur_pos)
+		ring_mat.set_shader_parameter("dissolve_progress", smoothstep(0.28, 1.0, u))
+	, 0.0, 1.0, duration)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(ring_root):
+			ring_root.queue_free())
+	return ring_root
+
+static func spawn_cinematic_ice_pierce(parent: Node, start_pos: Vector3, direction: Vector3,
+		config: Dictionary = {}) -> Node3D:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(parent):
+		return null
+	ensure_vfx_resources_cached()
+	_ensure_ice_slash_master_resources()
+
+	var dir: Vector3 = direction.normalized() if direction.length_squared() > 0.0001 else Vector3.FORWARD
+	var up_ref: Vector3 = Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.95 else Vector3.RIGHT
+	var lance_basis: Basis = Basis.looking_at(dir, up_ref)
+
+	var is_finisher: bool = bool(config.get("is_finisher", false))
+	var is_companion: bool = bool(config.get("is_companion", false))
+	var length_m: float = float(config.get("length", 5.4 if is_finisher else 3.8))
+	var width_m: float = float(config.get("width", 2.15 if is_finisher else 1.14))
+	var advance_m: float = float(config.get("advance", 0.52 if is_finisher else 0.34))
+	var total_dur: float = clampf(float(config.get("duration", 0.68 if is_finisher else 0.48)), 0.42, 0.80)
+	var thrust_dur: float = clampf(float(config.get("thrust_duration", 0.09 if is_finisher else 0.075)), 0.05, 0.14)
+	var freeze_hold: float = clampf(float(config.get("freeze_hold", 0.16 if is_finisher else 0.13)), 0.12, 0.18)
+	var hold_until: float = minf(thrust_dur + freeze_hold, total_dur * 0.68)
+	var ignore_ts: bool = bool(config.get("ignore_time_scale", false))
+	var with_ring: bool = bool(config.get("with_ring", not is_companion))
+	var with_burst: bool = bool(config.get("with_burst", not is_companion))
+	var with_particles: bool = bool(config.get("with_particles", not is_companion))
+	var with_light: bool = bool(config.get("with_light", not is_companion))
+	var container_life: float = maxf(float(config.get("container_life", 2.2)), 2.2)
+
+	var container: Node3D = Node3D.new()
+	container.name = "CinematicIcePierceFinisher" if is_finisher else "CinematicIcePierce"
+	_attach_node_at_global_xform(parent, container, Transform3D(lance_basis, start_pos))
+
+	# 1) 固态棱面冰晶主矛（tex_sword_pierce_ice_spear_gray.png 不滚动，峰值凝滞后大块多边形剥落）
+	var spear_pivot: Node3D = Node3D.new()
+	spear_pivot.name = "IceSpearPivot"
+	spear_pivot.scale = Vector3(width_m, width_m, length_m)
+	container.add_child(spear_pivot)
+
+	var lance_mat: ShaderMaterial = ShaderMaterial.new()
+	lance_mat.shader = VFX_SWORD_PIERCE_ICE_SHADER
+	lance_mat.set_shader_parameter("shader_role", 0)
+	lance_mat.set_shader_parameter("ice_spear_tex", get_sword_pierce_ice_spear_texture())
+	lance_mat.set_shader_parameter("crystal_noise_tex", get_ice_crystal_noise_texture())
+	lance_mat.set_shader_parameter("ice_lut", get_ice_slash_lut())
+	lance_mat.set_shader_parameter("dark_floor", 0.048)
+	lance_mat.set_shader_parameter("crystal_tile_u", float(config.get("crystal_tile_u", 2.15)))
+	lance_mat.set_shader_parameter("crystal_tile_v", float(config.get("crystal_tile_v", 1.35)))
+	lance_mat.set_shader_parameter("flow_speed_a", 0.08)
+	lance_mat.set_shader_parameter("flow_speed_b", 0.14)
+	lance_mat.set_shader_parameter("refraction_strength", 0.010)
+	lance_mat.set_shader_parameter("seed_offset", randf_range(0.0, 56.0))
+	lance_mat.set_shader_parameter("thrust_head", 0.12)
+	lance_mat.set_shader_parameter("thrust_tail", 0.0)
+	lance_mat.set_shader_parameter("dissolve_progress", 0.0)
+	lance_mat.set_shader_parameter("freeze_glint", 0.0)
+	lance_mat.set_shader_parameter("core_hdr", clampf(float(config.get("core_hdr", 1.14)), 1.00, 1.24))
+	lance_mat.set_shader_parameter("depth_softness", 0.22)
+	lance_mat.render_priority = 4
+
+	var lance_mi: MeshInstance3D = MeshInstance3D.new()
+	lance_mi.name = "PierceIceSpearMesh"
+	lance_mi.mesh = _get_element_pierce_carrier_mesh()
+	lance_mi.material_override = lance_mat
+	lance_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	spear_pivot.add_child(lance_mi)
+
+	# 2) 冷白定向星芒爆闪（tex_sword_pierce_burst_gray.png）
+	var burst_pivot: Node3D = null
+	var burst_mat: ShaderMaterial = null
+	var burst_offset: float = float(config.get("burst_offset", 0.18 if is_finisher else 0.14))
+	var burst_w: float = float(config.get("burst_width", 2.45 if is_finisher else 1.20))
+	var burst_len: float = float(config.get("burst_length", 3.10 if is_finisher else 1.56))
+	var burst_dur: float = clampf(float(config.get("burst_duration", 0.34 if is_finisher else 0.24)), 0.14, total_dur)
+	if with_burst:
+		burst_mat = ShaderMaterial.new()
+		burst_mat.shader = VFX_SWORD_PIERCE_ICE_SHADER
+		burst_mat.set_shader_parameter("shader_role", 1)
+		burst_mat.set_shader_parameter("burst_tex", get_sword_pierce_burst_texture())
+		burst_mat.set_shader_parameter("crystal_noise_tex", get_ice_crystal_noise_texture())
+		burst_mat.set_shader_parameter("ice_lut", get_ice_slash_lut())
+		burst_mat.set_shader_parameter("dark_floor", 0.048)
+		burst_mat.set_shader_parameter("core_hdr", 1.14)
+		burst_mat.set_shader_parameter("burst_intensity", float(config.get("burst_intensity", 1.16 if is_finisher else 1.08)))
+		burst_mat.set_shader_parameter("depth_softness", 0.22)
+		burst_mat.set_shader_parameter("seed_offset", randf_range(0.0, 56.0))
+		burst_mat.set_shader_parameter("dissolve_progress", 0.0)
+		burst_mat.render_priority = 4
+
+		burst_pivot = Node3D.new()
+		burst_pivot.name = "IcePierceBurstPivot"
+		burst_pivot.position = Vector3(0.0, 0.0, -burst_offset)
+		container.add_child(burst_pivot)
+
+		var b_mesh: ArrayMesh = _get_element_pierce_burst_mesh()
+		for bi: int in range(2):
+			var bmi: MeshInstance3D = MeshInstance3D.new()
+			bmi.mesh = b_mesh
+			bmi.material_override = burst_mat
+			bmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if bi == 1:
+				bmi.rotation = Vector3(0.0, 0.0, PI * 0.25)
+				bmi.scale = Vector3(0.86, 0.86, 0.88)
+			burst_pivot.add_child(bmi)
+
+	var duck_mats: Array[ShaderMaterial] = [lance_mat]
+	if burst_mat != null:
+		duck_mats.append(burst_mat)
+	register_ambient_combat_vfx(container, duck_mats, false)
+
+	# 2B) 紧凑肩宽垂直破空断续碎霜细弧（无脚底水平环，alpha 0.45~0.55）
+	if with_ring:
+		var ring_size: float = float(config.get("cone_ring_size", 1.95 if is_finisher else 1.12))
+		var ring_depth: float = float(config.get("cone_depth", 0.58 if is_finisher else 0.42))
+		var ring_pos: Vector3 = start_pos + dir * float(config.get("ring_offset", length_m * 0.18))
+		spawn_cinematic_ice_pierce_ring(parent, ring_pos, dir, ring_size, clampf(total_dur * 0.62, 0.24, 0.44), {
+			"cone_depth": ring_depth,
+			"advance_dist": advance_m * 0.60,
+			"core_hdr": 1.12,
+			"ignore_time_scale": ignore_ts,
+		})
+
+	# 3) 粒子层：3D 棱形碎冰碴 + 片状雪屑 + 极轻下沉冷白寒雾（零细长白线火花）
+	if with_particles:
+		var shard_amt: int = clampi(int(config.get("shard_amount", 10 if is_finisher else 3)), 0, 48)
+		var shard_life: float = clampf(float(config.get("shard_lifetime", 1.36 if is_finisher else 1.18)), 0.95, 1.52)
+		if shard_amt > 0:
+			var shard_gp: GPUParticles3D = GPUParticles3D.new()
+			shard_gp.name = "IcePierceShards"
+			shard_gp.emitting = false
+			shard_gp.local_coords = false
+			shard_gp.amount = shard_amt
+			shard_gp.lifetime = shard_life
+			shard_gp.one_shot = true
+			shard_gp.explosiveness = 0.92
+			shard_gp.randomness = 0.45
+			shard_gp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var spm: ParticleProcessMaterial = _ice_slash_shard_proc.duplicate() as ParticleProcessMaterial
+			spm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+			spm.emission_box_extents = Vector3(0.22 if is_finisher else 0.12, 0.22 if is_finisher else 0.12, length_m * 0.28)
+			spm.direction = Vector3(0.0, 0.12, -1.0).normalized()
+			spm.spread = 46.0 if is_finisher else 34.0
+			spm.initial_velocity_min = 4.2 if is_finisher else 3.0
+			spm.initial_velocity_max = 11.2 if is_finisher else 7.8
+			spm.scale_min = 0.65 if is_finisher else 0.48
+			spm.scale_max = 1.45 if is_finisher else 1.05
+			shard_gp.process_material = spm
+			shard_gp.draw_pass_1 = _ice_slash_shard_mesh
+			shard_gp.position = Vector3(0.0, 0.0, -length_m * 0.35)
+			container.add_child(shard_gp)
+			shard_gp.restart()
+			shard_gp.emitting = true
+			register_ambient_combat_vfx(shard_gp, [], true)
+
+		var flake_amt: int = clampi(int(config.get("flake_amount", 3 if is_finisher else 0)), 0, 24)
+		if flake_amt > 0:
+			var flake_gp: GPUParticles3D = GPUParticles3D.new()
+			flake_gp.name = "IcePierceFlakes"
+			flake_gp.emitting = false
+			flake_gp.local_coords = false
+			flake_gp.amount = flake_amt
+			flake_gp.lifetime = clampf(shard_life * 0.96, 1.05, 1.48)
+			flake_gp.one_shot = true
+			flake_gp.explosiveness = 0.88
+			flake_gp.randomness = 0.46
+			flake_gp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			flake_gp.process_material = _ice_frost_flake_proc
+			flake_gp.draw_pass_1 = _ice_frost_flake_quad_mesh
+			flake_gp.position = Vector3(0.0, 0.0, -length_m * 0.32)
+			container.add_child(flake_gp)
+			flake_gp.restart()
+			flake_gp.emitting = true
+			register_ambient_combat_vfx(flake_gp, [], true)
+
+		var mist_amt: int = clampi(int(config.get("mist_amount", 10 if is_finisher else 4)), 2, 20)
+		var mist_gp: GPUParticles3D = GPUParticles3D.new()
+		mist_gp.name = "IcePierceLightMist"
+		mist_gp.emitting = false
+		mist_gp.local_coords = false
+		mist_gp.amount = mist_amt
+		mist_gp.lifetime = clampf(float(config.get("mist_lifetime", 1.45 if is_finisher else 1.24)), 1.15, 1.52)
+		mist_gp.one_shot = true
+		mist_gp.explosiveness = 0.84
+		mist_gp.randomness = 0.42
+		mist_gp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mist_gp.process_material = _ice_slash_mist_proc
+		mist_gp.draw_pass_1 = _ice_slash_mist_quad_mesh
+		mist_gp.position = Vector3(0.0, -0.06, -length_m * 0.25)
+		container.add_child(mist_gp)
+		mist_gp.restart()
+		mist_gp.emitting = true
+		register_ambient_combat_vfx(mist_gp, [], true)
+
+	# 4) 轻柔青白 OmniLight3D
+	var peak_light: float = clampf(float(config.get("light_energy", 3.4 if is_finisher else 1.9)), 0.8, 4.6)
+	var light_range: float = clampf(float(config.get("light_range", 6.0 if is_finisher else 3.8)), 2.4, 7.6)
+	var thrust_light: OmniLight3D = null
+	if with_light:
+		thrust_light = OmniLight3D.new()
+		thrust_light.name = "IcePierceLight"
+		thrust_light.shadow_enabled = false
+		thrust_light.light_color = Color(0.62, 0.96, 0.94)
+		thrust_light.light_energy = peak_light
+		thrust_light.omni_range = light_range
+		thrust_light.omni_attenuation = 1.22
+		thrust_light.position = Vector3(0.0, 0.0, -(1.10 if is_finisher else 0.72))
+		container.add_child(thrust_light)
+
+	var shatter_shards_fired: Array[bool] = [false]
+	var tw: Tween = container.create_tween()
+	if ignore_ts:
+		tw.set_ignore_time_scale(true)
+	tw.tween_method(func(el: float) -> void:
+		if not is_instance_valid(container):
+			return
+		var thrust_raw: float = clampf(el / thrust_dur, 0.0, 1.0)
+		var thrust_eased: float = 1.0 - pow(1.0 - thrust_raw, 2.5)
+		var head_val: float = lerpf(0.12, 1.08, thrust_eased)
+
+		var freeze_g: float = 0.0
+		if el >= thrust_dur * 0.85 and el <= hold_until + 0.03:
+			var fu: float = clampf((el - thrust_dur * 0.85) / maxf(hold_until - thrust_dur * 0.85 + 0.03, 0.02), 0.0, 1.0)
+			freeze_g = sin(fu * PI)
+
+		var tail_val: float = 0.0
+		var diss_val: float = 0.0
+		if el > hold_until:
+			var p_shatter_amt: int = clampi(int(config.get("shatter_shard_amount", 5 if is_finisher else 0)), 0, 24)
+			if p_shatter_amt > 0 and not shatter_shards_fired[0] and with_particles:
+				shatter_shards_fired[0] = true
+				_spawn_ice_slash_bounce_shards(container, start_pos + dir * (length_m * 0.52), (dir * 0.65 + Vector3.UP * 0.45).normalized(), p_shatter_amt, 1.24)
+			var du: float = clampf((el - hold_until) / maxf(total_dur - hold_until, 0.05), 0.0, 1.0)
+			diss_val = pow(du, 0.90)
+			tail_val = lerpf(0.0, 0.48, pow(du, 1.25))
+
+		var cur_len: float = lerpf(length_m * 0.84, length_m * 1.04, thrust_eased)
+		spear_pivot.position = Vector3(0.0, 0.0, -advance_m * thrust_eased)
+		spear_pivot.scale = Vector3(width_m, width_m, cur_len)
+
+		lance_mat.set_shader_parameter("thrust_head", head_val)
+		lance_mat.set_shader_parameter("thrust_tail", tail_val)
+		lance_mat.set_shader_parameter("dissolve_progress", diss_val)
+		lance_mat.set_shader_parameter("freeze_glint", freeze_g)
+
+		if is_instance_valid(burst_pivot) and burst_mat != null:
+			var bu: float = clampf(el / burst_dur, 0.0, 1.0)
+			if bu >= 1.0:
+				burst_pivot.visible = false
+			else:
+				var b_ease: float = 1.0 - pow(1.0 - bu, 2.4)
+				var bw: float = lerpf(burst_w * 0.65, burst_w * 1.12, b_ease)
+				var bl: float = lerpf(burst_len * 0.62, burst_len * 1.16, b_ease)
+				burst_pivot.position = Vector3(0.0, 0.0, -(advance_m * thrust_eased + burst_offset))
+				burst_pivot.scale = Vector3(bw, bw, bl)
+				burst_mat.set_shader_parameter("dissolve_progress", smoothstep(0.24, 1.0, bu))
+				burst_mat.set_shader_parameter("freeze_glint", freeze_g)
+
+		if is_instance_valid(thrust_light):
+			var lu: float = clampf(el / maxf(hold_until + 0.14, 0.18), 0.0, 1.0)
+			thrust_light.light_energy = maxf(0.0, peak_light * (1.0 + freeze_g * 0.22) * pow(1.0 - lu, 1.6))
+			if lu >= 1.0:
+				thrust_light.visible = false
+	, 0.0, total_dur, total_dur)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(spear_pivot):
+			spear_pivot.visible = false
+		if is_instance_valid(burst_pivot):
+			burst_pivot.visible = false
+		if is_instance_valid(thrust_light):
+			thrust_light.visible = false)
+
+	_schedule_node_free(container, container_life, ignore_ts)
+	return container
+
+## 斩马刀槽位 2 专属：唯一 360° 冰封重砸（1:1 咬死 AOE 半径）
+## - 沿 AOE 边缘向外斜向刺出的 3D 多面体错落尖锐冰刺/冰墙簇（绝非平滑发光圆环呼啦圈，绝非彩色方块）
+## - 地面贴地冰裂霜花图（tex_slam_ice_frost_cracks_gray.png + 数学径向遮罩 0.42~0.46 外硬压 alpha=0，零方框）
+## - 重型 3D 碎冰块 + 暗炭灰碎石 + 厚实低沉冷白寒雾 + 细小雪屑 + 青白动态光
+## - 节奏：瞬结（0.08s）-> 冻结定格 0.25s~0.35s -> 冰刺簇大块崩碎飞溅至 1.0s~1.2s -> 冰裂/碎冰/寒雾余韵至 1.85s~2.0s，容器 2.2s 销毁
+static func spawn_cinematic_ice_slam(parent: Node, slam_pos: Vector3, forward: Vector3,
+		config: Dictionary = {}) -> Node3D:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(parent):
+		return null
+	ensure_vfx_resources_cached()
+	_ensure_ice_slash_master_resources()
+	_ensure_slam_fire_master_resources()
+
+	var fwd: Vector3 = Vector3(forward.x, 0.0, forward.z).normalized()
+	if fwd.is_zero_approx():
+		fwd = Vector3.FORWARD
+	var yaw: float = atan2(-fwd.x, -fwd.z)
+
+	var aoe_radius: float = maxf(float(config.get("aoe_radius", 3.8)), 1.4)
+	var grow_dur: float = 0.095
+	var freeze_hold: float = clampf(float(config.get("freeze_hold", 0.95)), 0.50, 1.30)
+	var shatter_dur: float = clampf(float(config.get("shatter_duration", 0.85)), 0.55, 1.15)
+	var cracks_dur: float = clampf(float(config.get("cracks_duration", 2.10)), 1.85, 2.30)
+	var master_dur: float = maxf(float(config.get("master_duration", 2.45)), 2.45)
+	var ignore_ts: bool = bool(config.get("ignore_time_scale", false))
+
+	var root: Node3D = Node3D.new()
+	root.name = "CinematicIceSlam360"
+	_attach_node_at_global_xform(parent, root, Transform3D(Basis(Vector3.UP, yaw), slam_pos))
+
+	# 1) 地面径向冰封霜花裂纹（tex_slam_ice_frost_cracks_gray.png，数学径向遮罩 <= 0.455 零方框）
+	var cracks_mat: ShaderMaterial = ShaderMaterial.new()
+	cracks_mat.shader = VFX_SLAM_ICE_FROST_CRACKS_SHADER
+	cracks_mat.set_shader_parameter("crack_mode", 0)
+	cracks_mat.set_shader_parameter("frost_cracks_tex", get_slam_ice_frost_cracks_texture())
+	cracks_mat.set_shader_parameter("crystal_noise_tex", get_ice_crystal_noise_texture())
+	cracks_mat.set_shader_parameter("ice_lut", get_ice_slash_lut())
+	cracks_mat.set_shader_parameter("luma_floor", 0.050)
+	cracks_mat.set_shader_parameter("reveal_progress", 0.0)
+	cracks_mat.set_shader_parameter("freeze_glint", 0.0)
+	cracks_mat.set_shader_parameter("dissolve_progress", 0.0)
+	cracks_mat.set_shader_parameter("core_hdr", 1.12)
+	cracks_mat.set_shader_parameter("seed_offset", randf_range(0.0, 56.0))
+	cracks_mat.set_shader_parameter("radial_soft_inner", 0.35)
+	cracks_mat.set_shader_parameter("radial_hard_outer", 0.455)
+	cracks_mat.render_priority = 2
+
+	var cracks_plane: PlaneMesh = PlaneMesh.new()
+	var cracks_size: float = aoe_radius * 2.26
+	cracks_plane.size = Vector2(cracks_size, cracks_size)
+	var cracks_mi: MeshInstance3D = MeshInstance3D.new()
+	cracks_mi.name = "IceSlamFrostCracks"
+	cracks_mi.mesh = cracks_plane
+	cracks_mi.material_override = cracks_mat
+	cracks_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cracks_mi.position = Vector3(0.0, 0.042, 0.0)
+	cracks_mi.rotation.y = randf_range(0.0, TAU)
+	root.add_child(cracks_mi)
+
+	# 2) 360° 错落尖锐 3D 多面体冰刺/冰墙簇（沿 AOE 边缘向外斜向刺出，1:1 咬死 AOE 半径）
+	var spike_count: int = clampi(int(config.get("wall_spike_count", 16)), 12, 20)
+	var spike_entries: Array[Dictionary] = []
+	for si: int in range(spike_count):
+		var frac: float = float(si) / float(spike_count)
+		var ang: float = frac * TAU + randf_range(-0.11, 0.11)
+		var radial_dir: Vector3 = Vector3(sin(ang), 0.0, -cos(ang))
+		var ring_r: float = aoe_radius * randf_range(0.82, 0.98)
+		var sp_mat: ShaderMaterial = create_ice_spike_material(1.14)
+		var sp_mi: MeshInstance3D = MeshInstance3D.new()
+		sp_mi.name = "IceWallSpike_%d" % si
+		sp_mi.mesh = _ice_spike_cluster_mesh
+		sp_mi.material_override = sp_mat
+		sp_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var sp_yaw: float = atan2(-radial_dir.x, -radial_dir.z) + randf_range(-0.18, 0.18)
+		# 向外倾斜 18°~34° 形成锯齿冰墙爆发剪影
+		var outward_pitch: float = deg_to_rad(randf_range(-34.0, -18.0))
+		var sp_roll: float = deg_to_rad(randf_range(-14.0, 14.0))
+		var sp_basis: Basis = Basis(Vector3.UP, sp_yaw) * Basis(Vector3.RIGHT, outward_pitch) * Basis(Vector3.FORWARD, sp_roll)
+		var is_tall: bool = (si % 2 == 0)
+		var target_scale: Vector3 = Vector3(
+			randf_range(1.15, 1.65) if is_tall else randf_range(0.88, 1.28),
+			randf_range(1.65, 2.35) if is_tall else randf_range(1.15, 1.62),
+			randf_range(1.15, 1.65) if is_tall else randf_range(0.88, 1.28)
+		)
+		sp_mi.transform = Transform3D(sp_basis, radial_dir * ring_r + Vector3(0.0, -0.06, 0.0))
+		sp_mi.scale = Vector3(target_scale.x * 0.35, 0.03, target_scale.z * 0.35)
+		root.add_child(sp_mi)
+		spike_entries.append({
+			"mi": sp_mi,
+			"mat": sp_mat,
+			"target_scale": target_scale,
+			"local_pos": radial_dir * ring_r,
+			"radial": radial_dir,
+			"shatter_delay": randf_range(0.0, 0.14),
+		})
+
+	# 内圈点缀 6 簇矮尖冰棱增强中心砸击层次
+	for inner_i: int in range(6):
+		var i_ang: float = (float(inner_i) / 6.0) * TAU + randf_range(-0.25, 0.25)
+		var i_rad: Vector3 = Vector3(sin(i_ang), 0.0, -cos(i_ang))
+		var i_r: float = aoe_radius * randf_range(0.32, 0.56)
+		var i_mat: ShaderMaterial = create_ice_spike_material(1.13)
+		var i_mi: MeshInstance3D = MeshInstance3D.new()
+		i_mi.mesh = _ice_spike_cluster_mesh
+		i_mi.material_override = i_mat
+		i_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var i_yaw: float = atan2(-i_rad.x, -i_rad.z)
+		var i_basis: Basis = Basis(Vector3.UP, i_yaw) * Basis(Vector3.RIGHT, deg_to_rad(randf_range(-24.0, -10.0)))
+		var i_scale: Vector3 = Vector3(randf_range(0.75, 1.05), randf_range(0.85, 1.32), randf_range(0.75, 1.05))
+		i_mi.transform = Transform3D(i_basis, i_rad * i_r + Vector3(0.0, -0.05, 0.0))
+		i_mi.scale = Vector3(i_scale.x * 0.35, 0.03, i_scale.z * 0.35)
+		root.add_child(i_mi)
+		spike_entries.append({
+			"mi": i_mi,
+			"mat": i_mat,
+			"target_scale": i_scale,
+			"local_pos": i_rad * i_r,
+			"radial": i_rad,
+			"shatter_delay": randf_range(0.04, 0.18),
+		})
+
+	# 3) 重型 3D 碎冰块（初始砸击迸射 + 冰墙崩碎二次飞溅）
+	var heavy_shards: GPUParticles3D = GPUParticles3D.new()
+	heavy_shards.name = "IceSlamHeavyShards"
+	heavy_shards.emitting = false
+	heavy_shards.local_coords = false
+	heavy_shards.amount = clampi(int(config.get("shard_amount", 44)), 24, 68)
+	heavy_shards.lifetime = 1.85
+	heavy_shards.one_shot = true
+	heavy_shards.explosiveness = 0.94
+	heavy_shards.randomness = 0.42
+	heavy_shards.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var hsp: ParticleProcessMaterial = _ice_slash_bounce_shard_proc.duplicate() as ParticleProcessMaterial
+	hsp.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	hsp.emission_ring_axis = Vector3.UP
+	hsp.emission_ring_height = 0.22
+	hsp.emission_ring_radius = aoe_radius * 0.88
+	hsp.emission_ring_inner_radius = aoe_radius * 0.25
+	hsp.direction = Vector3.UP
+	hsp.spread = 76.0
+	hsp.initial_velocity_min = 4.6
+	hsp.initial_velocity_max = 11.4
+	hsp.gravity = Vector3(0.0, -16.8, 0.0)
+	hsp.scale_min = 1.10
+	hsp.scale_max = 2.25
+	heavy_shards.process_material = hsp
+	heavy_shards.draw_pass_1 = _ice_slash_shard_mesh
+	heavy_shards.position = Vector3(0.0, 0.18, 0.0)
+	root.add_child(heavy_shards)
+	heavy_shards.restart()
+	heavy_shards.emitting = true
+	register_ambient_combat_vfx(heavy_shards, [], true)
+
+	# 4) 暗炭灰碎石（无红/亮色方块）
+	var debris_rocks: CPUParticles3D = CPUParticles3D.new()
+	debris_rocks.name = "IceSlamCharredRocks"
+	debris_rocks.amount = clampi(int(config.get("debris_count", 30)), 14, 48)
+	debris_rocks.lifetime = 1.72
+	debris_rocks.one_shot = true
+	debris_rocks.explosiveness = 0.96
+	debris_rocks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	debris_rocks.mesh = _get_rock_chunk_mesh()
+	debris_rocks.material_override = _slam_charred_rock_mat
+	debris_rocks.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	debris_rocks.emission_ring_axis = Vector3.UP
+	debris_rocks.emission_ring_height = 0.16
+	debris_rocks.emission_ring_radius = aoe_radius * 0.72
+	debris_rocks.emission_ring_inner_radius = aoe_radius * 0.18
+	debris_rocks.direction = Vector3.UP
+	debris_rocks.spread = 72.0
+	debris_rocks.gravity = Vector3(0.0, -18.5, 0.0)
+	debris_rocks.initial_velocity_min = 4.8
+	debris_rocks.initial_velocity_max = 11.5
+	debris_rocks.angular_velocity_min = -480.0
+	debris_rocks.angular_velocity_max = 480.0
+	debris_rocks.scale_amount_min = 0.42
+	debris_rocks.scale_amount_max = 1.15
+	var rsc: Curve = Curve.new()
+	rsc.add_point(Vector2(0.0, 1.0))
+	rsc.add_point(Vector2(0.76, 0.92))
+	rsc.add_point(Vector2(1.0, 0.0))
+	debris_rocks.scale_amount_curve = rsc
+	debris_rocks.position = Vector3(0.0, 0.14, 0.0)
+	root.add_child(debris_rocks)
+	debris_rocks.restart()
+	debris_rocks.emitting = true
+
+	# 5) 厚实低沉冷白寒雾（贴地向外平铺沉降，余韵 1.92s）+ 片状雪屑
+	var mist_ring: GPUParticles3D = GPUParticles3D.new()
+	mist_ring.name = "IceSlamLowMist"
+	mist_ring.emitting = false
+	mist_ring.local_coords = false
+	mist_ring.amount = clampi(int(config.get("mist_amount", 34)), 16, 52)
+	mist_ring.lifetime = 1.92
+	mist_ring.one_shot = true
+	mist_ring.explosiveness = 0.88
+	mist_ring.randomness = 0.42
+	mist_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mpm: ParticleProcessMaterial = _ice_slash_mist_proc.duplicate() as ParticleProcessMaterial
+	mpm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	mpm.emission_ring_axis = Vector3.UP
+	mpm.emission_ring_height = 0.25
+	mpm.emission_ring_radius = aoe_radius * 0.82
+	mpm.emission_ring_inner_radius = aoe_radius * 0.15
+	mpm.direction = Vector3(0.0, -0.35, 0.0)
+	mpm.spread = 115.0
+	mpm.radial_velocity_min = 1.2
+	mpm.radial_velocity_max = 2.8
+	mpm.gravity = Vector3(0.0, -0.45, 0.0)
+	mpm.scale_min = 1.35
+	mpm.scale_max = 2.35
+	mist_ring.process_material = mpm
+	mist_ring.draw_pass_1 = _ice_slash_mist_quad_mesh
+	mist_ring.position = Vector3(0.0, 0.32, 0.0)
+	root.add_child(mist_ring)
+	mist_ring.restart()
+	mist_ring.emitting = true
+	register_ambient_combat_vfx(mist_ring, [], true)
+
+	var flakes_gp: GPUParticles3D = GPUParticles3D.new()
+	flakes_gp.name = "IceSlamFlakes"
+	flakes_gp.emitting = false
+	flakes_gp.local_coords = false
+	flakes_gp.amount = 32
+	flakes_gp.lifetime = 1.82
+	flakes_gp.one_shot = true
+	flakes_gp.explosiveness = 0.90
+	flakes_gp.randomness = 0.46
+	flakes_gp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var fpm: ParticleProcessMaterial = _ice_frost_flake_proc.duplicate() as ParticleProcessMaterial
+	fpm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	fpm.emission_ring_axis = Vector3.UP
+	fpm.emission_ring_height = 0.45
+	fpm.emission_ring_radius = aoe_radius * 0.92
+	fpm.emission_ring_inner_radius = aoe_radius * 0.18
+	fpm.initial_velocity_min = 2.2
+	fpm.initial_velocity_max = 6.4
+	flakes_gp.process_material = fpm
+	flakes_gp.draw_pass_1 = _ice_frost_flake_quad_mesh
+	flakes_gp.position = Vector3(0.0, 0.45, 0.0)
+	root.add_child(flakes_gp)
+	flakes_gp.restart()
+	flakes_gp.emitting = true
+	register_ambient_combat_vfx(flakes_gp, [], true)
+
+	# 6) 轻柔青白动态光
+	var slam_light: OmniLight3D = OmniLight3D.new()
+	slam_light.name = "IceSlamLight"
+	slam_light.shadow_enabled = false
+	slam_light.light_color = Color(0.62, 0.96, 0.94)
+	slam_light.light_energy = clampf(float(config.get("light_energy", 4.6)), 2.4, 6.2)
+	slam_light.omni_range = clampf(float(config.get("light_range", aoe_radius * 2.4)), 6.0, 11.0)
+	slam_light.position = Vector3(0.0, 1.10, 0.0)
+	root.add_child(slam_light)
+
+	# 主节奏驱动：砸地瞬结 -> 冻结定格 0.25s~0.35s -> 冰墙大块崩碎并爆散碎冰碴 -> 地面冰裂余韵至 1.92s
+	var wall_shatter_burst_fired: Array[bool] = [false]
+	var peak_l: float = slam_light.light_energy
+	var tw: Tween = root.create_tween()
+	if ignore_ts:
+		tw.set_ignore_time_scale(true)
+	tw.tween_method(func(el: float) -> void:
+		if not is_instance_valid(root):
+			return
+		# 地面霜裂：0.16s 极速向外冰封 -> 定格 -> 后半段大块晶格剥落
+		var rev: float = clampf(el / 0.16, 0.0, 1.0)
+		var c_glint: float = 0.0
+		if el >= 0.08 and el <= grow_dur + freeze_hold + 0.06:
+			c_glint = sin(clampf((el - 0.08) / maxf(grow_dur + freeze_hold - 0.02, 0.05), 0.0, 1.0) * PI)
+		var c_diss: float = clampf((el - cracks_dur * 0.54) / maxf(cracks_dur * 0.46, 0.10), 0.0, 1.0)
+		cracks_mat.set_shader_parameter("reveal_progress", rev)
+		cracks_mat.set_shader_parameter("freeze_glint", c_glint)
+		cracks_mat.set_shader_parameter("dissolve_progress", pow(c_diss, 0.92))
+
+		# 360° 冰刺墙簇：瞬结 -> 冻结定格 0.25s~0.35s -> 大块多边形崩碎至 ~1.10s
+		var wall_shatter_start: float = grow_dur + freeze_hold
+		if not wall_shatter_burst_fired[0] and el >= wall_shatter_start:
+			wall_shatter_burst_fired[0] = true
+			# 冰墙崩碎瞬间沿整圈爆出大量 3D 棱形碎冰碴
+			var burst_shards: GPUParticles3D = GPUParticles3D.new()
+			burst_shards.name = "IceWallShatterBurst"
+			burst_shards.emitting = false
+			burst_shards.local_coords = false
+			burst_shards.amount = 48
+			burst_shards.lifetime = 1.48
+			burst_shards.one_shot = true
+			burst_shards.explosiveness = 0.95
+			burst_shards.randomness = 0.44
+			burst_shards.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var bsp: ParticleProcessMaterial = _ice_slash_bounce_shard_proc.duplicate() as ParticleProcessMaterial
+			bsp.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+			bsp.emission_ring_axis = Vector3.UP
+			bsp.emission_ring_height = 0.70
+			bsp.emission_ring_radius = aoe_radius * 0.92
+			bsp.emission_ring_inner_radius = aoe_radius * 0.72
+			bsp.radial_velocity_min = 3.2
+			bsp.radial_velocity_max = 8.4
+			bsp.direction = Vector3.UP
+			bsp.spread = 88.0
+			bsp.initial_velocity_min = 2.8
+			bsp.initial_velocity_max = 7.4
+			bsp.scale_min = 0.95
+			bsp.scale_max = 1.95
+			burst_shards.process_material = bsp
+			burst_shards.draw_pass_1 = _ice_slash_shard_mesh
+			burst_shards.position = Vector3(0.0, 0.78, 0.0)
+			root.add_child(burst_shards)
+			burst_shards.restart()
+			burst_shards.emitting = true
+			register_ambient_combat_vfx(burst_shards, [], true)
+
+		for entry: Dictionary in spike_entries:
+			var sp_mi: MeshInstance3D = entry["mi"] as MeshInstance3D
+			var sp_mat: ShaderMaterial = entry["mat"] as ShaderMaterial
+			var t_sc: Vector3 = entry["target_scale"] as Vector3
+			var s_del: float = float(entry["shatter_delay"])
+			if not is_instance_valid(sp_mi):
+				continue
+			if el < grow_dur:
+				var gu: float = clampf(el / grow_dur, 0.0, 1.0)
+				var eg: float = 1.0 - pow(1.0 - gu, 2.8)
+				sp_mi.scale = Vector3(lerpf(t_sc.x * 0.42, t_sc.x, eg), lerpf(0.04, t_sc.y, eg), lerpf(t_sc.z * 0.42, t_sc.z, eg))
+				sp_mat.set_shader_parameter("dissolve_progress", 0.0)
+				sp_mat.set_shader_parameter("spike_fade_alpha", 1.0)
+				sp_mat.set_shader_parameter("freeze_glint", eg * 0.45)
+			elif el < wall_shatter_start + s_del:
+				var hu: float = clampf((el - grow_dur) / maxf(freeze_hold + s_del, 0.05), 0.0, 1.0)
+				sp_mi.scale = t_sc
+				sp_mat.set_shader_parameter("dissolve_progress", 0.0)
+				sp_mat.set_shader_parameter("spike_fade_alpha", 1.0)
+				sp_mat.set_shader_parameter("freeze_glint", 0.25 + 0.40 * sin(hu * PI))
+			else:
+				# 冰柱采用普通缓慢淡出隐藏（绝不做噪点溶解）
+				var su: float = clampf((el - (wall_shatter_start + s_del)) / maxf(shatter_dur, 0.15), 0.0, 1.0)
+				sp_mat.set_shader_parameter("freeze_glint", 0.0)
+				sp_mat.set_shader_parameter("dissolve_progress", 0.0)
+				sp_mat.set_shader_parameter("spike_fade_alpha", pow(1.0 - su, 1.35))
+				if su >= 1.0:
+					sp_mi.visible = false
+
+		if is_instance_valid(slam_light):
+			var lu: float = clampf(el / 1.05, 0.0, 1.0)
+			slam_light.light_energy = maxf(0.0, peak_l * pow(1.0 - lu, 1.55))
+			if lu >= 1.0:
+				slam_light.visible = false
+	, 0.0, cracks_dur, cracks_dur)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(cracks_mi):
+			cracks_mi.visible = false
+		for entry: Dictionary in spike_entries:
+			var sp_mi: MeshInstance3D = entry["mi"] as MeshInstance3D
+			if is_instance_valid(sp_mi):
+				sp_mi.visible = false)
+
+	_schedule_node_free(root, master_dur, ignore_ts)
+	return root
+
+
+# ==============================================================================
+# 玄墨（水墨 &"ink"）统一母版管线（blend_mix + unshaded 漆黑浓墨 + 宣白飞白 + 严控粒子上限）
+# ==============================================================================
+
+static func _build_ink_droplet_3d_mesh() -> ArrayMesh:
+	# 深黑拉长水滴/甩墨片 3D 网格（沿飞行速度 Y 轴拉长，前端厚润、尾端尖锐甩墨）
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lat_seg: int = 6
+	var lon_seg: int = 8
+	var r_xz: float = 0.018
+	var r_y: float = 0.105
+	for i: int in range(lat_seg):
+		var v0: float = float(i) / float(lat_seg)
+		var v1: float = float(i + 1) / float(lat_seg)
+		var theta0: float = v0 * PI
+		var theta1: float = v1 * PI
+		var taper0: float = lerpf(1.22, 0.24, v0)
+		var taper1: float = lerpf(1.22, 0.24, v1)
+		for j: int in range(lon_seg):
+			var u0: float = float(j) / float(lon_seg)
+			var u1: float = float(j + 1) / float(lon_seg)
+			var phi0: float = u0 * TAU
+			var phi1: float = u1 * TAU
+
+			var p00: Vector3 = Vector3(sin(theta0) * cos(phi0) * r_xz * taper0, cos(theta0) * r_y, sin(theta0) * sin(phi0) * r_xz * taper0)
+			var p10: Vector3 = Vector3(sin(theta1) * cos(phi0) * r_xz * taper1, cos(theta1) * r_y, sin(theta1) * sin(phi0) * r_xz * taper1)
+			var p11: Vector3 = Vector3(sin(theta1) * cos(phi1) * r_xz * taper1, cos(theta1) * r_y, sin(theta1) * sin(phi1) * r_xz * taper1)
+			var p01: Vector3 = Vector3(sin(theta0) * cos(phi1) * r_xz * taper0, cos(theta0) * r_y, sin(theta0) * sin(phi1) * r_xz * taper0)
+
+			st.set_uv(Vector2(u0, v0))
+			st.set_normal(p00.normalized())
+			st.add_vertex(p00)
+			st.set_uv(Vector2(u0, v1))
+			st.set_normal(p10.normalized())
+			st.add_vertex(p10)
+			st.set_uv(Vector2(u1, v1))
+			st.set_normal(p11.normalized())
+			st.add_vertex(p11)
+
+			st.set_uv(Vector2(u0, v0))
+			st.set_normal(p00.normalized())
+			st.add_vertex(p00)
+			st.set_uv(Vector2(u1, v1))
+			st.set_normal(p11.normalized())
+			st.add_vertex(p11)
+			st.set_uv(Vector2(u1, v0))
+			st.set_normal(p01.normalized())
+			st.add_vertex(p01)
+	return st.commit()
+
+static func _build_ink_splash_wave_mesh() -> ArrayMesh:
+	# 斩马刀槽位 2 专属：围绕冲击圈向外舒展翻卷的 4 道低矮斜向 3D 水墨泼浪（外缘柔和淡白水晕，与地面泼墨融为一体）
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wave_configs: Array[Dictionary] = [
+		{"ang": 0.18, "span": 1.38, "h": 0.56, "r_in": 0.40, "r_out": 1.24, "tilt": 0.24, "phase": 0.05},
+		{"ang": 1.72, "span": 1.22, "h": 0.44, "r_in": 0.46, "r_out": 1.32, "tilt": -0.20, "phase": 0.31},
+		{"ang": 3.35, "span": 1.46, "h": 0.62, "r_in": 0.36, "r_out": 1.20, "tilt": 0.28, "phase": 0.58},
+		{"ang": 4.92, "span": 1.28, "h": 0.48, "r_in": 0.44, "r_out": 1.30, "tilt": -0.22, "phase": 0.84},
+	]
+	var seg_u: int = 10
+	var seg_v: int = 6
+	for wc: Dictionary in wave_configs:
+		var base_ang: float = float(wc["ang"])
+		var lobe_span: float = float(wc["span"])
+		var lobe_h: float = float(wc["h"])
+		var r_in: float = float(wc["r_in"])
+		var r_out: float = float(wc["r_out"])
+		var tilt: float = float(wc["tilt"])
+		var phase_f: float = float(wc["phase"])
+		for i: int in range(seg_u):
+			var u0: float = float(i) / float(seg_u)
+			var u1: float = float(i + 1) / float(seg_u)
+			var a0: float = base_ang + (u0 - 0.5) * lobe_span
+			var a1: float = base_ang + (u1 - 0.5) * lobe_span
+			var arch0: float = pow(sin(u0 * PI), 0.72)
+			var arch1: float = pow(sin(u1 * PI), 0.72)
+			var skew0: float = (u0 - 0.5) * tilt
+			var skew1: float = (u1 - 0.5) * tilt
+			for j: int in range(seg_v):
+				var v0: float = float(j) / float(seg_v)
+				var v1: float = float(j + 1) / float(seg_v)
+				# 斜向外翻卷的舒展剖面：贴地起势，中段低伏舒展，外梢微扬外泼
+				var curl0: float = sin(v0 * PI * 0.62) * (0.72 + 0.28 * v0)
+				var curl1: float = sin(v1 * PI * 0.62) * (0.72 + 0.28 * v1)
+				var r0: float = lerpf(r_in, r_out, pow(v0, 0.68))
+				var r1: float = lerpf(r_in, r_out, pow(v1, 0.68))
+				var y0_a: float = maxf(0.01, curl0 * arch0 * lobe_h * (1.0 + skew0))
+				var y1_a: float = maxf(0.01, curl1 * arch0 * lobe_h * (1.0 + skew0))
+				var y0_b: float = maxf(0.01, curl0 * arch1 * lobe_h * (1.0 + skew1))
+				var y1_b: float = maxf(0.01, curl1 * arch1 * lobe_h * (1.0 + skew1))
+
+				var p00: Vector3 = Vector3(sin(a0) * r0, y0_a, -cos(a0) * r0)
+				var p10: Vector3 = Vector3(sin(a1) * r0, y0_b, -cos(a1) * r0)
+				var p11: Vector3 = Vector3(sin(a1) * r1, y1_b, -cos(a1) * r1)
+				var p01: Vector3 = Vector3(sin(a0) * r1, y1_a, -cos(a0) * r1)
+				var n0: Vector3 = Vector3(sin(a0) * 0.45, 0.89, -cos(a0) * 0.45).normalized()
+				var n1: Vector3 = Vector3(sin(a1) * 0.45, 0.89, -cos(a1) * 0.45).normalized()
+
+				st.set_color(Color(phase_f, 0.0, 0.0, 1.0))
+				st.set_uv(Vector2(u0, v0))
+				st.set_normal(n0)
+				st.add_vertex(p00)
+				st.set_uv(Vector2(u1, v0))
+				st.set_normal(n1)
+				st.add_vertex(p10)
+				st.set_uv(Vector2(u1, v1))
+				st.set_normal(n1)
+				st.add_vertex(p11)
+
+				st.set_color(Color(phase_f, 0.0, 0.0, 1.0))
+				st.set_uv(Vector2(u0, v0))
+				st.set_normal(n0)
+				st.add_vertex(p00)
+				st.set_uv(Vector2(u1, v1))
+				st.set_normal(n1)
+				st.add_vertex(p11)
+				st.set_uv(Vector2(u0, v1))
+				st.set_normal(n0)
+				st.add_vertex(p01)
+	return st.commit()
+
+static func _ensure_ink_slash_master_resources() -> void:
+	if _ink_droplet_mesh != null and _ink_mist_quad_mesh != null and _ink_rock_mat != null and _ink_splash_wave_mesh != null:
+		return
+
+	# 1) 贴地低矮淡灰墨烟（blend_mix 复用 tex_dark_smoke_wisp_gray.png，重染半透明淡灰墨烟）
+	_ink_mist_mat = ShaderMaterial.new()
+	_ink_mist_mat.shader = VFX_INK_SLASH_WAVE_SHADER
+	_ink_mist_mat.set_shader_parameter("shader_role", 1)
+	_ink_mist_mat.set_shader_parameter("mist_tex", get_sword_pierce_dark_smoke_texture())
+	_ink_mist_mat.set_shader_parameter("marble_flow_tex", get_ink_marble_flow_texture())
+	_ink_mist_mat.set_shader_parameter("erosion_noise_tex", get_fire_slash_erosion_texture())
+	_ink_mist_mat.set_shader_parameter("brush_noise_tex", get_ink_brush_noise_texture())
+	_ink_mist_mat.set_shader_parameter("dark_floor", 0.030)
+	_ink_mist_mat.set_shader_parameter("mist_deep_color", Color(0.020, 0.024, 0.031))
+	_ink_mist_mat.set_shader_parameter("mist_bright_color", Color(0.820, 0.850, 0.895))
+	_ink_mist_mat.set_shader_parameter("mist_opacity", 0.32)
+	_ink_mist_mat.set_shader_parameter("depth_softness", 0.32)
+	_ink_mist_mat.render_priority = 3
+
+	_ink_mist_quad_mesh = QuadMesh.new()
+	_ink_mist_quad_mesh.size = Vector2(1.28, 0.78)
+	_ink_mist_quad_mesh.material = _ink_mist_mat
+
+	_ink_mist_proc = ParticleProcessMaterial.new()
+	_ink_mist_proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	_ink_mist_proc.emission_sphere_radius = 0.22
+	_ink_mist_proc.direction = Vector3(0.0, 0.08, 0.0)
+	_ink_mist_proc.spread = 115.0
+	_ink_mist_proc.initial_velocity_min = 0.16
+	_ink_mist_proc.initial_velocity_max = 0.50
+	_ink_mist_proc.gravity = Vector3(0.0, -0.45, 0.0)
+	_ink_mist_proc.damping_min = 1.8
+	_ink_mist_proc.damping_max = 2.6
+	_ink_mist_proc.angle_min = -180.0
+	_ink_mist_proc.angle_max = 180.0
+	_ink_mist_proc.angular_velocity_min = -14.0
+	_ink_mist_proc.angular_velocity_max = 14.0
+	_ink_mist_proc.scale_min = 0.80
+	_ink_mist_proc.scale_max = 1.32
+	var mist_scale_curve: Curve = Curve.new()
+	mist_scale_curve.add_point(Vector2(0.0, 0.45))
+	mist_scale_curve.add_point(Vector2(0.28, 1.0))
+	mist_scale_curve.add_point(Vector2(1.0, 1.34))
+	var mist_scale_tex: CurveTexture = CurveTexture.new()
+	mist_scale_tex.curve = mist_scale_curve
+	_ink_mist_proc.scale_curve = mist_scale_tex
+	var mist_grad: Gradient = Gradient.new()
+	mist_grad.offsets = PackedFloat32Array([0.0, 0.16, 0.62, 1.0])
+	mist_grad.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 0.0),
+		Color(1.0, 1.0, 1.0, 0.90),
+		Color(1.0, 1.0, 1.0, 0.66),
+		Color(1.0, 1.0, 1.0, 0.0),
+	])
+	var mist_ramp: GradientTexture1D = GradientTexture1D.new()
+	mist_ramp.gradient = mist_grad
+	_ink_mist_proc.color_ramp = mist_ramp
+
+	# 2) 3D 飞溅拉长黑墨滴（unshaded 漆黑带极细宣白边反光，高重力快速甩落地面）
+	_ink_droplet_mat = ShaderMaterial.new()
+	_ink_droplet_mat.shader = VFX_INK_SLASH_WAVE_SHADER
+	_ink_droplet_mat.set_shader_parameter("shader_role", 2)
+	_ink_droplet_mat.render_priority = 4
+
+	_ink_droplet_mesh = _build_ink_droplet_3d_mesh()
+	_ink_droplet_mesh.surface_set_material(0, _ink_droplet_mat)
+
+	_ink_droplet_proc = ParticleProcessMaterial.new()
+	_ink_droplet_proc.particle_flag_align_y = true
+	_ink_droplet_proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	_ink_droplet_proc.emission_sphere_radius = 0.14
+	_ink_droplet_proc.direction = Vector3(0.0, 0.35, -1.0).normalized()
+	_ink_droplet_proc.spread = 36.0
+	_ink_droplet_proc.initial_velocity_min = 3.8
+	_ink_droplet_proc.initial_velocity_max = 7.6
+	_ink_droplet_proc.gravity = Vector3(0.0, -25.0, 0.0)
+	_ink_droplet_proc.damping_min = 0.35
+	_ink_droplet_proc.damping_max = 0.85
+	_ink_droplet_proc.scale_min = 0.62
+	_ink_droplet_proc.scale_max = 1.15
+	var drop_sc: Curve = Curve.new()
+	drop_sc.add_point(Vector2(0.0, 0.88))
+	drop_sc.add_point(Vector2(0.18, 1.08))
+	drop_sc.add_point(Vector2(0.75, 0.72))
+	drop_sc.add_point(Vector2(1.0, 0.0))
+	var drop_st: CurveTexture = CurveTexture.new()
+	drop_st.curve = drop_sc
+	_ink_droplet_proc.scale_curve = drop_st
+	var drop_grad: Gradient = Gradient.new()
+	drop_grad.offsets = PackedFloat32Array([0.0, 0.10, 0.78, 1.0])
+	drop_grad.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 0.96),
+		Color(1.0, 1.0, 1.0, 1.0),
+		Color(1.0, 1.0, 1.0, 0.86),
+		Color(1.0, 1.0, 1.0, 0.0),
+	])
+	var drop_ramp: GradientTexture1D = GradientTexture1D.new()
+	drop_ramp.gradient = drop_grad
+	_ink_droplet_proc.color_ramp = drop_ramp
+
+	# 3) 沾墨黑岩碎石材质（unshaded 深黑岩面 + 极细冷白棱边）
+	_ink_rock_mat = ShaderMaterial.new()
+	_ink_rock_mat.shader = VFX_INK_SLASH_WAVE_SHADER
+	_ink_rock_mat.set_shader_parameter("shader_role", 4)
+	_ink_rock_mat.render_priority = 4
+
+	# 4) 斩马刀槽位 2 专属不对称 3D 弧形泼墨浪卷网格
+	_ink_splash_wave_mesh = _build_ink_splash_wave_mesh()
+
+static func _acquire_ink_slash_wave_material(config: Dictionary, layer_mode: int = 0) -> ShaderMaterial:
+	var mat: ShaderMaterial = _ink_slash_wave_mat_pool.pop_back() if not _ink_slash_wave_mat_pool.is_empty() else ShaderMaterial.new()
+	mat.shader = VFX_INK_SLASH_WAVE_SHADER
+	mat.set_shader_parameter("shader_role", 0)
+	mat.set_shader_parameter("arc_layer_mode", clampi(layer_mode, 0, 2))
+	mat.set_shader_parameter("ink_arc_tex", get_ink_slash_arc_texture())
+	mat.set_shader_parameter("marble_flow_tex", get_ink_marble_flow_texture())
+	mat.set_shader_parameter("erosion_noise_tex", get_fire_slash_erosion_texture())
+	mat.set_shader_parameter("brush_noise_tex", get_ink_brush_noise_texture())
+	# 严格锁死低 U 轴平铺倍率 1.0 ~ 1.5
+	mat.set_shader_parameter("flow_tile_u", clampf(float(config.get("flow_tile_u", 1.25)), 1.00, 1.50))
+	mat.set_shader_parameter("brush_tile_u", clampf(float(config.get("brush_tile_u", 1.20)), 0.85, 2.40))
+	mat.set_shader_parameter("brush_tile_v", clampf(float(config.get("brush_tile_v", 3.20)), 2.20, 4.80))
+	mat.set_shader_parameter("flow_speed_a", clampf(float(config.get("flow_speed_a", 0.030)), 0.005, 0.08))
+	mat.set_shader_parameter("flow_speed_b", clampf(float(config.get("flow_speed_b", 0.018)), 0.005, 0.08))
+	mat.set_shader_parameter("brush_wobble", clampf(float(config.get("brush_wobble", 0.008)), 0.001, 0.014))
+	mat.set_shader_parameter("seed_offset", float(config.get("seed_offset", randf_range(0.0, 56.0))))
+	mat.set_shader_parameter("dark_floor", 0.030)
+	mat.set_shader_parameter("sweep_head", 0.08)
+	mat.set_shader_parameter("sweep_tail", 0.0)
+	mat.set_shader_parameter("dissolve_progress", 0.0)
+	mat.set_shader_parameter("white_edge_boost", clampf(float(config.get("white_edge_boost", 0.16)), 0.0, 0.45))
+	mat.set_shader_parameter("depth_softness", clampf(float(config.get("depth_softness", 0.22)), 0.06, 0.55))
+	mat.render_priority = 3 if layer_mode == 1 else 4
+	return mat
+
+static func _release_ink_slash_wave_material(mat: ShaderMaterial) -> void:
+	if mat != null and _ink_slash_wave_mat_pool.size() < 16:
+		_ink_slash_wave_mat_pool.append(mat)
+
+## 3D 飞溅黑墨滴发射器（严格受重力甩落地面，轻招 8~12 / 重招 12~16 / 斩马刀 2 16~20 硬上限）
+static func spawn_ink_droplets_burst(parent: Node, pos: Vector3, throw_dir: Vector3,
+		amount: int = 10, life_s: float = 1.15, spread_deg: float = 40.0,
+		vel_min: float = 3.2, vel_max: float = 6.8, scale_mult: float = 1.0,
+		ring_radius: float = 0.0) -> GPUParticles3D:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(parent) or amount <= 0:
+		return null
+	ensure_vfx_resources_cached()
+	_ensure_ink_slash_master_resources()
+
+	var fwd: Vector3 = throw_dir.normalized() if throw_dir.length_squared() > 0.0001 else Vector3.UP
+	var up_r: Vector3 = Vector3.UP if absf(fwd.dot(Vector3.UP)) < 0.94 else Vector3.RIGHT
+	var gp: GPUParticles3D = GPUParticles3D.new()
+	gp.name = "InkDropletsBurst"
+	gp.emitting = false
+	gp.local_coords = false
+	gp.amount = clampi(amount, 1, 20)
+	gp.lifetime = clampf(life_s * 0.65, 0.44, 0.92)
+	gp.one_shot = true
+	gp.explosiveness = 0.94
+	gp.randomness = 0.38
+	gp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var pm: ParticleProcessMaterial = _ink_droplet_proc.duplicate() as ParticleProcessMaterial
+	if ring_radius > 0.05:
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+		pm.emission_ring_axis = Vector3.UP
+		pm.emission_ring_height = 0.12
+		pm.emission_ring_radius = ring_radius
+		pm.emission_ring_inner_radius = ring_radius * 0.25
+		pm.direction = Vector3.UP
+	else:
+		pm.direction = Vector3(0.0, 0.22, -1.0).normalized()
+	pm.spread = clampf(spread_deg, 12.0, 88.0)
+	pm.initial_velocity_min = vel_min
+	pm.initial_velocity_max = vel_max
+	pm.gravity = Vector3(0.0, -25.0, 0.0)
+	pm.scale_min = 0.58 * scale_mult
+	pm.scale_max = 1.08 * scale_mult
+	gp.process_material = pm
+	gp.draw_pass_1 = _ink_droplet_mesh
+	var xform: Transform3D = Transform3D(Basis.IDENTITY, pos) if ring_radius > 0.05 else Transform3D(Basis.looking_at(fwd, up_r), pos)
+	_attach_node_at_global_xform(parent, gp, xform)
+	gp.restart()
+	gp.emitting = true
+	register_ambient_combat_vfx(gp, [], true)
+	return gp
+
+## 贴地低矮淡灰墨烟（克制数量 3~6 团，压低高度不遮挡人物）
+static func spawn_ink_mist_burst(parent: Node, pos: Vector3, amount: int = 4,
+		life_s: float = 1.45, radius_m: float = 0.65, scale_mult: float = 1.0) -> GPUParticles3D:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(parent) or amount <= 0:
+		return null
+	ensure_vfx_resources_cached()
+	_ensure_ink_slash_master_resources()
+
+	var gp: GPUParticles3D = GPUParticles3D.new()
+	gp.name = "InkLowMist"
+	gp.emitting = false
+	gp.local_coords = false
+	gp.amount = clampi(amount, 1, 6)
+	gp.lifetime = clampf(life_s, 0.90, 1.75)
+	gp.one_shot = true
+	gp.explosiveness = 0.88
+	gp.randomness = 0.40
+	gp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var pm: ParticleProcessMaterial = _ink_mist_proc.duplicate() as ParticleProcessMaterial
+	if radius_m > 0.25:
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+		pm.emission_ring_axis = Vector3.UP
+		pm.emission_ring_height = 0.14
+		pm.emission_ring_radius = radius_m
+		pm.emission_ring_inner_radius = radius_m * 0.15
+	pm.scale_min = 0.72 * scale_mult
+	pm.scale_max = 1.18 * scale_mult
+	gp.process_material = pm
+	gp.draw_pass_1 = _ink_mist_quad_mesh
+	_attach_node_at_global_xform(parent, gp, Transform3D(Basis.IDENTITY, pos + Vector3(0.0, 0.18, 0.0)))
+	gp.restart()
+	gp.emitting = true
+	register_ambient_combat_vfx(gp, [], true)
+	return gp
+
+## 沾墨黑岩碎石（不规则多面体，斩马刀 2 8~10 块 / 斩马刀 4 6~8 块）
+static func spawn_ink_rocks_burst(parent: Node, pos: Vector3, amount: int = 8,
+		life_s: float = 1.40, radius_m: float = 0.60, vel_min: float = 3.8, vel_max: float = 8.4) -> CPUParticles3D:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(parent) or amount <= 0:
+		return null
+	ensure_vfx_resources_cached()
+	_ensure_ink_slash_master_resources()
+
+	var rocks: CPUParticles3D = CPUParticles3D.new()
+	rocks.name = "InkCharredRocks"
+	rocks.amount = clampi(amount, 1, 10)
+	rocks.lifetime = clampf(life_s, 0.90, 1.70)
+	rocks.one_shot = true
+	rocks.explosiveness = 0.95
+	rocks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rocks.mesh = _get_rock_chunk_mesh()
+	rocks.material_override = _ink_rock_mat
+	if radius_m > 0.25:
+		rocks.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+		rocks.emission_ring_axis = Vector3.UP
+		rocks.emission_ring_height = 0.14
+		rocks.emission_ring_radius = radius_m
+		rocks.emission_ring_inner_radius = radius_m * 0.20
+	else:
+		rocks.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		rocks.emission_sphere_radius = 0.20
+	rocks.direction = Vector3.UP
+	rocks.spread = 66.0
+	rocks.gravity = Vector3(0.0, -19.5, 0.0)
+	rocks.initial_velocity_min = vel_min
+	rocks.initial_velocity_max = vel_max
+	rocks.angular_velocity_min = -420.0
+	rocks.angular_velocity_max = 420.0
+	rocks.scale_amount_min = 0.36
+	rocks.scale_amount_max = 0.86
+	var rsc: Curve = Curve.new()
+	rsc.add_point(Vector2(0.0, 1.0))
+	rsc.add_point(Vector2(0.76, 0.90))
+	rsc.add_point(Vector2(1.0, 0.0))
+	rocks.scale_amount_curve = rsc
+	_attach_node_at_global_xform(parent, rocks, Transform3D(Basis.IDENTITY, pos + Vector3(0.0, 0.12, 0.0)))
+	rocks.restart()
+	rocks.emitting = true
+	return rocks
+
+## 玄墨受击反馈（少量 3D 黑墨滴 + 极轻淡墨烟 + 极轻冷月白微光，绝无白焊花线）
+static func spawn_ink_hit_impact(parent: Node, pos: Vector3, dir: Vector3,
+		scale_f: float = 1.0) -> Node3D:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(parent):
+		return null
+	ensure_vfx_resources_cached()
+	_ensure_ink_slash_master_resources()
+
+	var fwd: Vector3 = dir.normalized() if dir.length_squared() > 0.001 else Vector3.FORWARD
+	var up_r: Vector3 = Vector3.UP if absf(fwd.dot(Vector3.UP)) < 0.94 else Vector3.RIGHT
+	var root: Node3D = Node3D.new()
+	root.name = "InkHitImpact"
+	_attach_node_at_global_xform(parent, root, Transform3D(Basis.looking_at(fwd, up_r), pos))
+
+	var sc: float = clampf(scale_f, 0.65, 1.65)
+	spawn_ink_droplets_burst(root, pos, (fwd * 0.65 + Vector3.UP * 0.55).normalized(), clampi(int(round(6.0 * sc)), 4, 10), 0.92, 48.0, 3.0, 6.4, 0.88 * sc)
+	spawn_ink_mist_burst(root, pos - Vector3(0.0, 0.25, 0.0), clampi(int(round(2.0 * sc)), 2, 3), 1.05, 0.35, 0.72 * sc)
+
+	var light: OmniLight3D = OmniLight3D.new()
+	light.shadow_enabled = false
+	light.light_color = Color(0.86, 0.90, 0.96) # 极轻冷月白微光
+	light.light_energy = 0.62 * sc
+	light.omni_range = 1.6 * sc
+	light.omni_attenuation = 1.85
+	root.add_child(light)
+	var ltw: Tween = light.create_tween()
+	ltw.tween_property(light, "light_energy", 0.0, 0.16).set_ease(Tween.EASE_OUT)
+	ltw.tween_callback(func() -> void:
+		if is_instance_valid(light):
+			light.visible = false)
+
+	_schedule_node_free(root, 1.6, false)
+	return root
+
+## 玄墨狂草挥砍母版管线（双层漆黑浓墨底弧 + 高对比宣白飞白主弧，低 U 平铺 1.0~1.6，严格粒子上限）
+static func spawn_cinematic_ink_slash_wave(parent: Node, origin: Vector3, basis: Basis,
+		config: Dictionary = {}) -> Node3D:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(parent):
+		return null
+	ensure_vfx_resources_cached()
+	_ensure_ink_slash_master_resources()
+
+	var arc_deg: float = float(config.get("arc_deg", 300.0))
+	var hit_radius: float = maxf(float(config.get("hit_radius", 2.12)), 0.40)
+	var outer_mult: float = clampf(float(config.get("outer_expand_ratio", 1.024)), 1.00, 1.045)
+	var outer_r: float = hit_radius * outer_mult
+	var inner_r: float = clampf(float(config.get("inner_radius", hit_radius * 0.34)), 0.22, outer_r - 0.35)
+	var sweep_sign: float = -1.0 if float(config.get("sweep_dir_sign", -1.0)) < 0.0 else 1.0
+	var stereo_h: float = clampf(float(config.get("stereo_thickness", 0.40)), 0.22, 0.68)
+
+	# 分段时长：主墨弧 0.50s~0.80s（斩出利落 + 短促书法顿笔感 + 枯笔飞白拉丝侵蚀）
+	var total_dur: float = clampf(float(config.get("duration", 0.66)), 0.50, 0.80)
+	var sweep_dur: float = clampf(float(config.get("sweep_duration", 0.13)), 0.07, total_dur * 0.34)
+	var brush_hold: float = clampf(float(config.get("brush_hold", 0.09)), 0.05, 0.20)
+	var hold_until: float = clampf(float(config.get("erode_start_time", sweep_dur + brush_hold)), sweep_dur + 0.05, total_dur * 0.62)
+	var height_offset: float = float(config.get("height_offset", 1.00))
+	var ground_y: float = float(config.get("ground_y", origin.y - height_offset))
+	var ignore_ts: bool = bool(config.get("ignore_time_scale", false))
+	var anchor_getter_raw: Variant = config.get("anchor_getter", Callable())
+	var anchor_getter: Callable = anchor_getter_raw as Callable if anchor_getter_raw is Callable else Callable()
+
+	var root: Node3D = Node3D.new()
+	root.name = "CinematicInkSlashWave"
+	_attach_node_at_global_xform(parent, root, Transform3D(basis, origin))
+
+	var shared_seed: float = randf_range(0.0, 56.0)
+	var cfg_dark: Dictionary = config.duplicate()
+	cfg_dark["seed_offset"] = shared_seed
+	var cfg_main: Dictionary = config.duplicate()
+	cfg_main["seed_offset"] = shared_seed + 0.12
+
+	# 双层刀弧强化（复刻参考图立体笔势）：
+	# 层 A：宽厚实心漆黑浓墨底弧（100% 漆黑浓墨，强力遮挡深灰地砖）
+	var dark_mesh: ArrayMesh = _get_fire_slash_3d_arc_mesh(arc_deg, maxf(inner_r * 0.90, 0.16), outer_r * 1.04, sweep_sign, stereo_h * 1.16)
+	var dark_mat: ShaderMaterial = _acquire_ink_slash_wave_material(cfg_dark, 1)
+	var dark_mi: MeshInstance3D = MeshInstance3D.new()
+	dark_mi.name = "InkDarkBaseArcMesh"
+	dark_mi.mesh = dark_mesh
+	dark_mi.material_override = dark_mat
+	dark_mi.position = Vector3(0.0, -0.02, 0.0)
+	dark_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(dark_mi)
+
+	# 层 B：外缘与笔锋高对比宣白飞白叠加弧（仅飞白处显白，其余透明完全透出底层漆黑浓墨！）
+	var main_mesh: ArrayMesh = _get_fire_slash_3d_arc_mesh(arc_deg, inner_r, outer_r, sweep_sign, stereo_h)
+	var main_mat: ShaderMaterial = _acquire_ink_slash_wave_material(cfg_main, 2)
+	var main_mi: MeshInstance3D = MeshInstance3D.new()
+	main_mi.name = "InkMainFeibaiArcMesh"
+	main_mi.mesh = main_mesh
+	main_mi.material_override = main_mat
+	main_mi.position = Vector3(0.0, 0.02, 0.0)
+	main_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(main_mi)
+	register_ambient_combat_vfx(root, [dark_mat, main_mat], false)
+
+	var span_rad: float = deg_to_rad(arc_deg)
+	var start_ang: float = -span_rad * 0.5 if sweep_sign > 0.0 else span_rad * 0.5
+	var end_ang: float = span_rad * 0.5 if sweep_sign > 0.0 else -span_rad * 0.5
+
+	# 3D 飞溅黑墨点（沿实际挥斩中段切线甩出，轻招 8~12 / 重招 12~16）
+	var droplet_amt: int = clampi(int(config.get("droplet_amount", 10)), 0, 16)
+	var droplet_life: float = clampf(float(config.get("droplet_lifetime", 1.25)), 0.95, 1.55)
+	var droplet_scale: float = clampf(float(config.get("droplet_scale", 1.0)), 0.72, 1.50)
+	var droplet_fired: Array[bool] = [false]
+
+	# 低矮淡墨烟雾（严格 3~6 团）
+	var mist_amt: int = clampi(int(config.get("mist_amount", 4)), 0, 6)
+	var mist_life: float = clampf(float(config.get("mist_lifetime", 1.45)), 1.20, 1.65)
+	if mist_amt > 0:
+		var mid_ang0: float = lerpf(start_ang, end_ang, 0.50)
+		var mid_rad0: Vector3 = Vector3(sin(mid_ang0), 0.0, -cos(mid_ang0))
+		var mist_pos0: Vector3 = origin + basis * (mid_rad0 * lerpf(inner_r, outer_r, 0.56))
+		mist_pos0.y = ground_y
+		spawn_ink_mist_burst(root, mist_pos0, mist_amt, mist_life, outer_r * 0.42, clampf(float(config.get("mist_scale", 0.92)), 0.65, 1.30))
+
+	# 可选沾墨暗岩碎石（重招按需 6~8 块）
+	var rock_amt: int = clampi(int(config.get("rock_amount", 0)), 0, 10)
+	if rock_amt > 0:
+		var rock_ang: float = lerpf(start_ang, end_ang, 0.52)
+		var rock_rad: Vector3 = Vector3(sin(rock_ang), 0.0, -cos(rock_ang))
+		var rock_pos: Vector3 = origin + basis * (rock_rad * (outer_r * 0.78))
+		rock_pos.y = ground_y
+		spawn_ink_rocks_burst(root, rock_pos, rock_amt, 1.38, outer_r * 0.35, 3.6, 7.6)
+
+	# 极轻冷月白微光 OmniLight3D（短促提亮刀锋与角色背影轮廓，绝不把地板染白）
+	var peak_light_energy: float = clampf(float(config.get("light_energy", 0.85)), 0.35, 1.15)
+	var light_range: float = clampf(float(config.get("light_range", 2.6)), 1.6, 3.4)
+	var arc_light: OmniLight3D = OmniLight3D.new()
+	arc_light.name = "InkSlashMoonLight"
+	arc_light.shadow_enabled = false
+	arc_light.light_color = Color(0.86, 0.90, 0.96)
+	arc_light.light_energy = peak_light_energy
+	arc_light.omni_range = light_range
+	arc_light.omni_attenuation = 1.85
+	_attach_node_at_global_xform(root, arc_light, Transform3D(Basis.IDENTITY, origin + basis * Vector3(0.0, 0.16, -outer_r * 0.38)))
+
+	var tw: Tween = root.create_tween()
+	if ignore_ts:
+		tw.set_ignore_time_scale(true)
+	tw.tween_method(func(elapsed_t: float) -> void:
+		if not is_instance_valid(root):
+			return
+		if elapsed_t <= hold_until and anchor_getter.is_valid():
+			var dyn_pos_v: Variant = anchor_getter.call()
+			if dyn_pos_v is Vector3:
+				var dyn_pos: Vector3 = dyn_pos_v as Vector3
+				root.global_position = Vector3(dyn_pos.x, dyn_pos.y + height_offset, dyn_pos.z)
+
+		var active_origin: Vector3 = root.global_position
+		var sweep_raw: float = clampf(elapsed_t / maxf(sweep_dur, 0.01), 0.0, 1.0)
+		var sweep_eased: float = 1.0 - pow(1.0 - sweep_raw, 2.3)
+		var head_val: float = lerpf(0.08, 1.08, sweep_eased)
+
+		var tail_val: float = 0.0
+		var diss_val: float = 0.0
+		if elapsed_t > hold_until:
+			var diss_u: float = clampf((elapsed_t - hold_until) / maxf(total_dur - hold_until, 0.05), 0.0, 1.0)
+			diss_val = pow(diss_u, 0.92)
+			tail_val = lerpf(0.0, 0.28, pow(diss_u, 1.15))
+
+		dark_mat.set_shader_parameter("sweep_head", head_val)
+		dark_mat.set_shader_parameter("sweep_tail", tail_val)
+		dark_mat.set_shader_parameter("dissolve_progress", clampf(diss_val * 1.06, 0.0, 1.0))
+
+		main_mat.set_shader_parameter("sweep_head", head_val)
+		main_mat.set_shader_parameter("sweep_tail", tail_val)
+		main_mat.set_shader_parameter("dissolve_progress", diss_val)
+
+		var track_u: float = clampf(sweep_eased, 0.0, 1.0)
+		if droplet_amt > 0 and not droplet_fired[0] and track_u >= 0.42:
+			droplet_fired[0] = true
+			var d_ang: float = lerpf(start_ang, end_ang, 0.50)
+			var d_rad: Vector3 = Vector3(sin(d_ang), 0.0, -cos(d_ang))
+			var d_tan: Vector3 = Vector3(cos(d_ang) * sweep_sign, 0.0, sin(d_ang) * sweep_sign).normalized()
+			var d_world: Vector3 = active_origin + basis * (d_rad * (outer_r * 0.86))
+			var throw_w: Vector3 = (basis * (d_tan * 0.78 + d_rad * 0.42) + Vector3(0.0, 0.28, 0.0)).normalized()
+			spawn_ink_droplets_burst(root, d_world, throw_w, droplet_amt, droplet_life, 38.0, 3.2, 6.6, droplet_scale)
+
+		if is_instance_valid(arc_light):
+			var light_u: float = clampf(elapsed_t / maxf(hold_until + 0.14, 0.18), 0.0, 1.0)
+			var l_ang: float = lerpf(start_ang, end_ang, clampf(track_u * 0.85, 0.12, 0.85))
+			var l_rad: Vector3 = Vector3(sin(l_ang), 0.0, -cos(l_ang))
+			arc_light.global_position = active_origin + basis * (l_rad * (outer_r * 0.44) + Vector3(0.0, 0.16, 0.0))
+			arc_light.light_energy = maxf(0.0, peak_light_energy * pow(1.0 - light_u, 1.7))
+	, 0.0, total_dur, total_dur)
+
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(arc_light):
+			arc_light.light_energy = 0.0
+			arc_light.visible = false
+		if is_instance_valid(dark_mi):
+			dark_mi.visible = false
+			dark_mi.material_override = null
+		if is_instance_valid(main_mi):
+			main_mi.visible = false
+			main_mi.material_override = null
+		_release_ink_slash_wave_material(dark_mat)
+		_release_ink_slash_wave_material(main_mat)
+	)
+	_schedule_node_free(root, clampf(float(config.get("container_life", 2.20)), 2.20, 2.35), ignore_ts)
+	return root
+
+## 紧凑肩宽极细垂直破空断续墨丝环（直剑槽位 1 专属，alpha 0.45~0.55，绝无脚底水平环）
+static func spawn_cinematic_ink_pierce_ring(parent: Node, center_pos: Vector3, normal_dir: Vector3,
+		size_m: float = 1.10, duration: float = 0.30, config: Dictionary = {}) -> Node3D:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(parent):
+		return null
+	ensure_vfx_resources_cached()
+	_ensure_ink_slash_master_resources()
+
+	var n_dir: Vector3 = normal_dir.normalized() if normal_dir.length_squared() > 0.0001 else Vector3.FORWARD
+	var up_ref: Vector3 = Vector3.UP if absf(n_dir.dot(Vector3.UP)) < 0.95 else Vector3.FORWARD
+	var ring_basis: Basis = Basis.looking_at(n_dir, up_ref)
+	var cone_depth: float = float(config.get("cone_depth", 0.40))
+	var advance_dist: float = float(config.get("advance_dist", 0.24))
+	var ignore_ts: bool = bool(config.get("ignore_time_scale", false))
+
+	var ring_root: Node3D = Node3D.new()
+	ring_root.name = "PierceInkSilkRing"
+	var init_s: float = size_m * 0.38
+	_attach_node_at_global_xform(parent, ring_root, Transform3D(ring_basis.scaled_local(Vector3(init_s, init_s, maxf(cone_depth * 0.5, 0.06))), center_pos))
+
+	var ring_mat: ShaderMaterial = ShaderMaterial.new()
+	ring_mat.shader = VFX_SWORD_PIERCE_INK_SHADER
+	ring_mat.set_shader_parameter("shader_role", 4)
+	ring_mat.set_shader_parameter("marble_flow_tex", get_ink_marble_flow_texture())
+	ring_mat.set_shader_parameter("erosion_noise_tex", get_fire_slash_erosion_texture())
+	ring_mat.set_shader_parameter("brush_noise_tex", get_ink_brush_noise_texture())
+	ring_mat.set_shader_parameter("dark_floor", 0.030)
+	ring_mat.set_shader_parameter("depth_softness", 0.22)
+	ring_mat.set_shader_parameter("seed_offset", randf_range(0.0, 56.0))
+	ring_mat.set_shader_parameter("dissolve_progress", 0.0)
+	ring_mat.render_priority = 4
+
+	var ring_mi: MeshInstance3D = MeshInstance3D.new()
+	ring_mi.name = "InkSilkRingMesh"
+	ring_mi.mesh = _get_element_pierce_dual_ring_mesh()
+	ring_mi.material_override = ring_mat
+	ring_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring_root.add_child(ring_mi)
+	register_ambient_combat_vfx(ring_root, [ring_mat], false)
+
+	var tw: Tween = ring_root.create_tween()
+	if ignore_ts:
+		tw.set_ignore_time_scale(true)
+	tw.tween_method(func(u: float) -> void:
+		if not is_instance_valid(ring_root):
+			return
+		var ease_u: float = 1.0 - pow(1.0 - u, 2.4)
+		var cur_s: float = lerpf(size_m * 0.40, size_m * 1.00, ease_u)
+		var cur_d: float = maxf(lerpf(cone_depth * 0.50, cone_depth * 0.92, ease_u), 0.04)
+		var cur_pos: Vector3 = center_pos + n_dir * (advance_dist * ease_u)
+		ring_root.global_transform = Transform3D(ring_basis.scaled_local(Vector3(cur_s, cur_s, cur_d)), cur_pos)
+		ring_mat.set_shader_parameter("dissolve_progress", smoothstep(0.28, 1.0, u))
+	, 0.0, 1.0, duration)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(ring_root):
+			ring_root.queue_free())
+	return ring_root
+
+## 狼毫穿刺主墨枪（直剑槽位 1/4：tex_sword_pierce_ink_gray.png 矛尖 +U 严格朝向前方目标，绝不滚动主图）
+static func spawn_cinematic_ink_pierce(parent: Node, start_pos: Vector3, direction: Vector3,
+		config: Dictionary = {}) -> Node3D:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(parent):
+		return null
+	ensure_vfx_resources_cached()
+	_ensure_ink_slash_master_resources()
+
+	var dir: Vector3 = direction.normalized() if direction.length_squared() > 0.0001 else Vector3.FORWARD
+	var up_ref: Vector3 = Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.95 else Vector3.RIGHT
+	# Basis.looking_at(dir) 使局部 -Z 指向 dir；_get_element_pierce_carrier_mesh 沿局部 -Z 从 U=0(根部) 映射到 U=1(矛尖 +U)
+	var lance_basis: Basis = Basis.looking_at(dir, up_ref)
+
+	var is_finisher: bool = bool(config.get("is_finisher", false))
+	var is_companion: bool = bool(config.get("is_companion", false))
+	var length_m: float = float(config.get("length", 5.4 if is_finisher else 3.8))
+	var width_m: float = float(config.get("width", 2.05 if is_finisher else 1.10))
+	var advance_m: float = float(config.get("advance", 0.52 if is_finisher else 0.34))
+	var total_dur: float = clampf(float(config.get("duration", 0.70 if is_finisher else 0.54)), 0.50, 0.80)
+	var thrust_dur: float = clampf(float(config.get("thrust_duration", 0.085 if is_finisher else 0.070)), 0.05, 0.14)
+	var brush_hold: float = clampf(float(config.get("brush_hold", 0.12 if is_finisher else 0.09)), 0.06, 0.18)
+	var hold_until: float = minf(thrust_dur + brush_hold, total_dur * 0.62)
+	var ignore_ts: bool = bool(config.get("ignore_time_scale", false))
+	var with_ring: bool = bool(config.get("with_ring", not is_companion))
+	var with_burst: bool = bool(config.get("with_burst", not is_companion))
+	var with_particles: bool = bool(config.get("with_particles", not is_companion))
+	var with_light: bool = bool(config.get("with_light", not is_companion))
+	var container_life: float = clampf(float(config.get("container_life", 2.20)), 2.20, 2.35)
+
+	var container: Node3D = Node3D.new()
+	container.name = "CinematicInkPierceFinisher" if is_finisher else "CinematicInkPierce"
+	_attach_node_at_global_xform(parent, container, Transform3D(lance_basis, start_pos))
+
+	# 1) 狼毫穿刺主墨枪（静态采样不滚动，矛尖 +U 指向前方目标）
+	var spear_pivot: Node3D = Node3D.new()
+	spear_pivot.name = "InkSpearPivot"
+	spear_pivot.scale = Vector3(width_m, width_m, length_m)
+	container.add_child(spear_pivot)
+
+	var lance_mat: ShaderMaterial = ShaderMaterial.new()
+	lance_mat.shader = VFX_SWORD_PIERCE_INK_SHADER
+	lance_mat.set_shader_parameter("shader_role", 0)
+	lance_mat.set_shader_parameter("ink_spear_tex", get_sword_pierce_ink_spear_texture())
+	lance_mat.set_shader_parameter("marble_flow_tex", get_ink_marble_flow_texture())
+	lance_mat.set_shader_parameter("erosion_noise_tex", get_fire_slash_erosion_texture())
+	lance_mat.set_shader_parameter("brush_noise_tex", get_ink_brush_noise_texture())
+	lance_mat.set_shader_parameter("dark_floor", 0.030)
+	lance_mat.set_shader_parameter("brush_tile_u", float(config.get("brush_tile_u", 1.25)))
+	lance_mat.set_shader_parameter("brush_tile_v", float(config.get("brush_tile_v", 3.20)))
+	lance_mat.set_shader_parameter("flow_speed_a", 0.032)
+	lance_mat.set_shader_parameter("flow_speed_b", 0.020)
+	lance_mat.set_shader_parameter("brush_wobble", 0.006)
+	lance_mat.set_shader_parameter("seed_offset", randf_range(0.0, 56.0))
+	lance_mat.set_shader_parameter("thrust_head", 0.12)
+	lance_mat.set_shader_parameter("thrust_tail", 0.0)
+	lance_mat.set_shader_parameter("dissolve_progress", 0.0)
+	lance_mat.set_shader_parameter("white_edge_boost", clampf(float(config.get("white_edge_boost", 0.16)), 0.0, 0.45))
+	lance_mat.set_shader_parameter("depth_softness", 0.22)
+	lance_mat.render_priority = 4
+
+	var lance_mi: MeshInstance3D = MeshInstance3D.new()
+	lance_mi.name = "PierceInkSpearMesh"
+	lance_mi.mesh = _get_element_pierce_carrier_mesh()
+	lance_mi.material_override = lance_mat
+	lance_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	spear_pivot.add_child(lance_mi)
+
+	# 2) 黑白墨芒爆闪（复用 tex_sword_pierce_burst_gray.png）
+	var burst_pivot: Node3D = null
+	var burst_mat: ShaderMaterial = null
+	var burst_offset: float = float(config.get("burst_offset", 0.18 if is_finisher else 0.14))
+	var burst_w: float = float(config.get("burst_width", 2.30 if is_finisher else 1.15))
+	var burst_len: float = float(config.get("burst_length", 2.90 if is_finisher else 1.48))
+	var burst_dur: float = clampf(float(config.get("burst_duration", 0.34 if is_finisher else 0.25)), 0.16, total_dur)
+	if with_burst:
+		burst_mat = ShaderMaterial.new()
+		burst_mat.shader = VFX_SWORD_PIERCE_INK_SHADER
+		burst_mat.set_shader_parameter("shader_role", 1)
+		burst_mat.set_shader_parameter("burst_tex", get_sword_pierce_burst_texture())
+		burst_mat.set_shader_parameter("marble_flow_tex", get_ink_marble_flow_texture())
+		burst_mat.set_shader_parameter("erosion_noise_tex", get_fire_slash_erosion_texture())
+		burst_mat.set_shader_parameter("brush_noise_tex", get_ink_brush_noise_texture())
+		burst_mat.set_shader_parameter("dark_floor", 0.035)
+		burst_mat.set_shader_parameter("burst_intensity", float(config.get("burst_intensity", 1.08 if is_finisher else 1.02)))
+		burst_mat.set_shader_parameter("depth_softness", 0.20)
+		burst_mat.set_shader_parameter("seed_offset", randf_range(0.0, 56.0))
+		burst_mat.set_shader_parameter("dissolve_progress", 0.0)
+		burst_mat.render_priority = 4
+
+		burst_pivot = Node3D.new()
+		burst_pivot.name = "InkPierceBurstPivot"
+		burst_pivot.position = Vector3(0.0, 0.0, -burst_offset)
+		container.add_child(burst_pivot)
+
+		var b_mesh: ArrayMesh = _get_element_pierce_burst_mesh()
+		for bi: int in range(2):
+			var bmi: MeshInstance3D = MeshInstance3D.new()
+			bmi.mesh = b_mesh
+			bmi.material_override = burst_mat
+			bmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if bi == 1:
+				bmi.rotation = Vector3(0.0, 0.0, PI * 0.25)
+				bmi.scale = Vector3(0.86, 0.86, 0.88)
+			burst_pivot.add_child(bmi)
+
+	var duck_mats: Array[ShaderMaterial] = [lance_mat]
+	if burst_mat != null:
+		duck_mats.append(burst_mat)
+	register_ambient_combat_vfx(container, duck_mats, false)
+
+	# 2B) 紧凑肩宽极细垂直破空断续墨丝环（绝无脚底水平环）
+	if with_ring:
+		var ring_size: float = float(config.get("cone_ring_size", 1.75 if is_finisher else 1.05))
+		var ring_depth: float = float(config.get("cone_depth", 0.54 if is_finisher else 0.38))
+		var ring_pos: Vector3 = start_pos + dir * float(config.get("ring_offset", length_m * 0.18))
+		spawn_cinematic_ink_pierce_ring(parent, ring_pos, dir, ring_size, clampf(total_dur * 0.56, 0.24, 0.42), {
+			"cone_depth": ring_depth,
+			"advance_dist": advance_m * 0.56,
+			"ignore_time_scale": ignore_ts,
+		})
+
+	# 3) 克制粒子层：少量细锐拉长黑墨刺点 + 极少量淡墨烟
+	if with_particles:
+		var drop_amt: int = clampi(int(config.get("droplet_amount", 10 if is_finisher else 4)), 0, 12)
+		var drop_life: float = clampf(float(config.get("droplet_lifetime", 1.15 if is_finisher else 0.92)), 0.72, 1.35)
+		if drop_amt > 0:
+			spawn_ink_droplets_burst(container, start_pos + dir * (length_m * 0.42), dir, drop_amt, drop_life, 34.0 if is_finisher else 24.0, 3.8, 8.4 if is_finisher else 6.4, 1.05 if is_finisher else 0.80)
+		var mist_amt: int = clampi(int(config.get("mist_amount", 3 if is_finisher else 0)), 0, 5)
+		if mist_amt > 0:
+			var m_pos: Vector3 = start_pos + dir * (length_m * 0.35)
+			m_pos.y = float(config.get("ground_y", start_pos.y - 0.95))
+			spawn_ink_mist_burst(container, m_pos, mist_amt, 1.40, 0.60, 0.88)
+
+	# 4) 极轻冷月白微光（绝不染白地板）
+	var peak_light: float = clampf(float(config.get("light_energy", 0.95 if is_finisher else 0.60)), 0.30, 1.15)
+	var light_range: float = clampf(float(config.get("light_range", 2.8 if is_finisher else 2.0)), 1.4, 3.2)
+	var thrust_light: OmniLight3D = null
+	if with_light:
+		thrust_light = OmniLight3D.new()
+		thrust_light.name = "InkPierceMoonLight"
+		thrust_light.shadow_enabled = false
+		thrust_light.light_color = Color(0.86, 0.90, 0.96)
+		thrust_light.light_energy = peak_light
+		thrust_light.omni_range = light_range
+		thrust_light.omni_attenuation = 1.85
+		thrust_light.position = Vector3(0.0, 0.0, -(1.05 if is_finisher else 0.70))
+		container.add_child(thrust_light)
+
+	var tw: Tween = container.create_tween()
+	if ignore_ts:
+		tw.set_ignore_time_scale(true)
+	tw.tween_method(func(el: float) -> void:
+		if not is_instance_valid(container):
+			return
+		var thrust_raw: float = clampf(el / thrust_dur, 0.0, 1.0)
+		var thrust_eased: float = 1.0 - pow(1.0 - thrust_raw, 2.5)
+		var head_val: float = lerpf(0.12, 1.08, thrust_eased)
+
+		var tail_val: float = 0.0
+		var diss_val: float = 0.0
+		if el > hold_until:
+			var du: float = clampf((el - hold_until) / maxf(total_dur - hold_until, 0.05), 0.0, 1.0)
+			diss_val = pow(du, 0.92)
+			tail_val = lerpf(0.0, 0.42, pow(du, 1.25))
+
+		var cur_len: float = lerpf(length_m * 0.84, length_m * 1.04, thrust_eased)
+		spear_pivot.position = Vector3(0.0, 0.0, -advance_m * thrust_eased)
+		spear_pivot.scale = Vector3(width_m, width_m, cur_len)
+
+		lance_mat.set_shader_parameter("thrust_head", head_val)
+		lance_mat.set_shader_parameter("thrust_tail", tail_val)
+		lance_mat.set_shader_parameter("dissolve_progress", diss_val)
+
+		if is_instance_valid(burst_pivot) and burst_mat != null:
+			var bu: float = clampf(el / burst_dur, 0.0, 1.0)
+			if bu >= 1.0:
+				burst_pivot.visible = false
+			else:
+				var b_ease: float = 1.0 - pow(1.0 - bu, 2.4)
+				var bw: float = lerpf(burst_w * 0.65, burst_w * 1.12, b_ease)
+				var bl: float = lerpf(burst_len * 0.62, burst_len * 1.16, b_ease)
+				burst_pivot.position = Vector3(0.0, 0.0, -(advance_m * thrust_eased + burst_offset))
+				burst_pivot.scale = Vector3(bw, bw, bl)
+				burst_mat.set_shader_parameter("dissolve_progress", smoothstep(0.24, 1.0, bu))
+
+		if is_instance_valid(thrust_light):
+			var lu: float = clampf(el / maxf(hold_until + 0.14, 0.18), 0.0, 1.0)
+			thrust_light.light_energy = maxf(0.0, peak_light * pow(1.0 - lu, 1.7))
+			if lu >= 1.0:
+				thrust_light.visible = false
+	, 0.0, total_dur, total_dur)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(spear_pivot):
+			spear_pivot.visible = false
+		if is_instance_valid(burst_pivot):
+			burst_pivot.visible = false
+		if is_instance_valid(thrust_light):
+			thrust_light.visible = false)
+
+	_schedule_node_free(container, container_life, ignore_ts)
+	return container
+
+## 紧凑点墨泼洒印记（直剑槽位 2 后撤地面几笔断续点墨；全程锁死 scale = 1.0，干笔侵蚀消散）
+static func spawn_ink_compact_splat(parent: Node, ground_pos: Vector3, radius_m: float = 0.68,
+		duration_s: float = 1.45, ignore_ts: bool = false) -> Node3D:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(parent):
+		return null
+	ensure_vfx_resources_cached()
+	_ensure_ink_slash_master_resources()
+
+	var root: Node3D = Node3D.new()
+	root.name = "InkCompactSplat"
+	_attach_node_at_global_xform(parent, root, Transform3D(Basis(Vector3.UP, randf_range(0.0, TAU)), ground_pos + Vector3(0.0, 0.036, 0.0)))
+
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	mat.shader = VFX_SLAM_INK_SPLASH_SHADER
+	mat.set_shader_parameter("splash_mode", 2)
+	mat.set_shader_parameter("ink_splash_tex", get_slam_ink_splash_texture())
+	mat.set_shader_parameter("marble_flow_tex", get_ink_marble_flow_texture())
+	mat.set_shader_parameter("erosion_noise_tex", get_fire_slash_erosion_texture())
+	mat.set_shader_parameter("brush_noise_tex", get_ink_brush_noise_texture())
+	mat.set_shader_parameter("dark_floor", 0.030)
+	mat.set_shader_parameter("reveal_progress", 0.0)
+	mat.set_shader_parameter("dissolve_progress", 0.0)
+	mat.set_shader_parameter("seed_offset", randf_range(0.0, 56.0))
+	mat.render_priority = 2
+
+	var plane: PlaneMesh = PlaneMesh.new()
+	var sz: float = maxf(radius_m, 0.25) * 2.20
+	plane.size = Vector2(sz, sz)
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	mi.mesh = plane
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+	register_ambient_combat_vfx(root, [mat], false)
+
+	var dur: float = clampf(duration_s, 1.30, 1.70)
+	var tw: Tween = root.create_tween()
+	if ignore_ts:
+		tw.set_ignore_time_scale(true)
+	tw.tween_method(func(el: float) -> void:
+		if not is_instance_valid(root):
+			return
+		# 0.08s 泼开到位后全程锁死 scale = 1.0，靠干笔噪点侵蚀渗干
+		mat.set_shader_parameter("reveal_progress", clampf(el / 0.08, 0.0, 1.0))
+		mat.set_shader_parameter("dissolve_progress", pow(clampf((el - dur * 0.44) / maxf(dur * 0.56, 0.10), 0.0, 1.0), 0.92))
+	, 0.0, dur, dur)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(mi):
+			mi.visible = false)
+	_schedule_node_free(root, maxf(dur + 0.45, 2.20), ignore_ts)
+	return root
+
+## 正前方狭长直线干笔墨拖痕 / 斩马刀 4 前向浓墨飞白墨沟（裁剪泼墨图 + 噪点软边零方框、全程锁死 scale = 1.0）
+static func spawn_ink_linear_streak(parent: Node, start_pos: Vector3, forward_dir: Vector3,
+		length_m: float = 5.4, width_m: float = 1.15, duration_s: float = 1.55,
+		config: Dictionary = {}) -> Node3D:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(parent):
+		return null
+	ensure_vfx_resources_cached()
+	_ensure_ink_slash_master_resources()
+
+	var fwd: Vector3 = Vector3(forward_dir.x, 0.0, forward_dir.z).normalized()
+	if fwd.is_zero_approx():
+		fwd = Vector3.FORWARD
+	var yaw: float = atan2(-fwd.x, -fwd.z)
+	var ignore_ts: bool = bool(config.get("ignore_time_scale", false))
+	var dur: float = clampf(duration_s, 1.30, 1.70)
+
+	var root: Node3D = Node3D.new()
+	root.name = "InkLinearBrushStreak"
+	_attach_node_at_global_xform(parent, root, Transform3D(Basis(Vector3.UP, yaw), start_pos + Vector3(0.0, 0.038, 0.0)))
+
+	# 沿局部 -Z（前向）延伸的狭长平面，UV.x = 0(起点) -> 1(远端)，UV.y = 0..1(横向)
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var hw: float = maxf(width_m * 0.5, 0.20)
+	var len_z: float = maxf(length_m, 0.80)
+	var p00: Vector3 = Vector3(-hw, 0.0, 0.0)
+	var p10: Vector3 = Vector3(hw, 0.0, 0.0)
+	var p11: Vector3 = Vector3(hw, 0.0, -len_z)
+	var p01: Vector3 = Vector3(-hw, 0.0, -len_z)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(p00)
+	st.set_uv(Vector2(0.0, 1.0)); st.add_vertex(p10)
+	st.set_uv(Vector2(1.0, 1.0)); st.add_vertex(p11)
+	st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(p00)
+	st.set_uv(Vector2(1.0, 1.0)); st.add_vertex(p11)
+	st.set_uv(Vector2(1.0, 0.0)); st.add_vertex(p01)
+	var streak_mesh: ArrayMesh = st.commit()
+
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	mat.shader = VFX_SLAM_INK_SPLASH_SHADER
+	mat.set_shader_parameter("splash_mode", 1)
+	mat.set_shader_parameter("ink_splash_tex", get_slam_ink_splash_texture())
+	mat.set_shader_parameter("marble_flow_tex", get_ink_marble_flow_texture())
+	mat.set_shader_parameter("erosion_noise_tex", get_fire_slash_erosion_texture())
+	mat.set_shader_parameter("brush_noise_tex", get_ink_brush_noise_texture())
+	mat.set_shader_parameter("dark_floor", 0.030)
+	mat.set_shader_parameter("tile_u", clampf(length_m * 0.40, 1.1, 3.2))
+	mat.set_shader_parameter("reveal_progress", 0.0)
+	mat.set_shader_parameter("dissolve_progress", 0.0)
+	mat.set_shader_parameter("seed_offset", randf_range(0.0, 56.0))
+	mat.render_priority = 2
+
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	mi.mesh = streak_mesh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+	register_ambient_combat_vfx(root, [mat], false)
+
+	var tw: Tween = root.create_tween()
+	if ignore_ts:
+		tw.set_ignore_time_scale(true)
+	tw.tween_method(func(el: float) -> void:
+		if not is_instance_valid(root):
+			return
+		# 0.08s 迅速刷出后全程锁死 scale = 1.0，干笔拉丝渗干
+		mat.set_shader_parameter("reveal_progress", clampf(el / 0.08, 0.0, 1.0))
+		mat.set_shader_parameter("dissolve_progress", pow(clampf((el - dur * 0.46) / maxf(dur * 0.54, 0.10), 0.0, 1.0), 0.92))
+	, 0.0, dur, dur)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(mi):
+			mi.visible = false)
+
+	_schedule_node_free(root, clampf(float(config.get("container_life", 2.20)), 2.20, 2.35), ignore_ts)
+	return root
+
+## 斩马刀槽位 2 专属：唯一 360° 立体泼墨砸地（1:1 咬死原 AOE 半径）
+## - 地面层：tex_slam_ink_splash_gray.png 配数学径向防方框遮罩，0.08s 泼开后全程锁死 scale = 1.0，余韵 1.8s~2.0s 枯笔淡渗
+## - 3D 立体层：4 道不对称高低错落 3D 弧形泼墨浪卷（vfx_ink_slash_wave shader_role=5）+ 16~20 滴重黑墨滴 + 8~10 块沾墨暗岩碎石 + 5~6 团贴地淡灰墨烟
+static func spawn_cinematic_ink_slam(parent: Node, slam_pos: Vector3, forward: Vector3,
+		config: Dictionary = {}) -> Node3D:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(parent):
+		return null
+	ensure_vfx_resources_cached()
+	_ensure_ink_slash_master_resources()
+
+	var fwd: Vector3 = Vector3(forward.x, 0.0, forward.z).normalized()
+	if fwd.is_zero_approx():
+		fwd = Vector3.FORWARD
+	var yaw: float = atan2(-fwd.x, -fwd.z)
+
+	var aoe_radius: float = maxf(float(config.get("aoe_radius", 3.8)), 1.4)
+	var splash_dur: float = clampf(float(config.get("splash_duration", 1.92)), 1.80, 2.00)
+	var master_dur: float = clampf(float(config.get("master_duration", 2.20)), 2.20, 2.35)
+	var ignore_ts: bool = bool(config.get("ignore_time_scale", false))
+
+	var root: Node3D = Node3D.new()
+	root.name = "CinematicInkSlam360"
+	_attach_node_at_global_xform(parent, root, Transform3D(Basis(Vector3.UP, yaw), slam_pos))
+
+	# 1) 地面层：tex_slam_ink_splash_gray.png 0.08s 猛然泼开后全程锁死 scale = 1.0
+	var splash_mat: ShaderMaterial = ShaderMaterial.new()
+	splash_mat.shader = VFX_SLAM_INK_SPLASH_SHADER
+	splash_mat.set_shader_parameter("splash_mode", 0)
+	splash_mat.set_shader_parameter("ink_splash_tex", get_slam_ink_splash_texture())
+	splash_mat.set_shader_parameter("marble_flow_tex", get_ink_marble_flow_texture())
+	splash_mat.set_shader_parameter("erosion_noise_tex", get_fire_slash_erosion_texture())
+	splash_mat.set_shader_parameter("brush_noise_tex", get_ink_brush_noise_texture())
+	splash_mat.set_shader_parameter("dark_floor", 0.030)
+	splash_mat.set_shader_parameter("reveal_progress", 0.0)
+	splash_mat.set_shader_parameter("dissolve_progress", 0.0)
+	splash_mat.set_shader_parameter("seed_offset", randf_range(0.0, 56.0))
+	splash_mat.set_shader_parameter("radial_soft_inner", 0.37)
+	splash_mat.set_shader_parameter("radial_hard_outer", 0.47)
+	splash_mat.render_priority = 2
+
+	var splash_plane: PlaneMesh = PlaneMesh.new()
+	var splash_size: float = aoe_radius * 2.26
+	splash_plane.size = Vector2(splash_size, splash_size)
+	var splash_mi: MeshInstance3D = MeshInstance3D.new()
+	splash_mi.name = "InkSlamGroundSplash"
+	splash_mi.mesh = splash_plane
+	splash_mi.material_override = splash_mat
+	splash_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	splash_mi.position = Vector3(0.0, 0.042, 0.0)
+	splash_mi.rotation.y = randf_range(0.0, TAU)
+	root.add_child(splash_mi)
+
+	# 2) 3D 立体层：4 道压低外卷的斜向水墨泼浪（套用新版水墨融合 Shader，外缘自带柔和淡白水晕，与地面泼墨融为一体）
+	var wave_mat: ShaderMaterial = ShaderMaterial.new()
+	wave_mat.shader = VFX_INK_SLASH_WAVE_SHADER
+	wave_mat.set_shader_parameter("shader_role", 5)
+	wave_mat.set_shader_parameter("ink_arc_tex", get_ink_slash_arc_texture())
+	wave_mat.set_shader_parameter("marble_flow_tex", get_ink_marble_flow_texture())
+	wave_mat.set_shader_parameter("erosion_noise_tex", get_fire_slash_erosion_texture())
+	wave_mat.set_shader_parameter("brush_noise_tex", get_ink_brush_noise_texture())
+	wave_mat.set_shader_parameter("flow_tile_u", 1.25)
+	wave_mat.set_shader_parameter("dark_floor", 0.030)
+	wave_mat.set_shader_parameter("seed_offset", randf_range(0.0, 56.0))
+	wave_mat.set_shader_parameter("dissolve_progress", 0.0)
+	wave_mat.set_shader_parameter("wave_fade_alpha", 1.0)
+	wave_mat.render_priority = 4
+
+	var wave_mi: MeshInstance3D = MeshInstance3D.new()
+	wave_mi.name = "InkSlam3DWaves"
+	wave_mi.mesh = _ink_splash_wave_mesh
+	wave_mi.material_override = wave_mat
+	wave_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	wave_mi.position = Vector3(0.0, 0.025, 0.0)
+	wave_mi.rotation.y = randf_range(0.0, TAU)
+	wave_mi.scale = Vector3(aoe_radius * 0.48, 0.14, aoe_radius * 0.48)
+	root.add_child(wave_mi)
+	register_ambient_combat_vfx(root, [splash_mat, wave_mat], false)
+
+	# 3) 向外弧线甩出 16~20 滴重黑墨滴
+	var drop_amt: int = clampi(int(config.get("droplet_amount", 18)), 16, 20)
+	spawn_ink_droplets_burst(root, slam_pos + Vector3(0.0, 0.14, 0.0), Vector3.UP, drop_amt, 0.80, 68.0, 4.4, 8.6, 1.18, aoe_radius * 0.30)
+
+	# 4) 沾墨暗岩碎石（8~10 块）
+	var rock_amt: int = clampi(int(config.get("debris_count", 9)), 8, 10)
+	spawn_ink_rocks_burst(root, slam_pos, rock_amt, 1.45, aoe_radius * 0.66, 4.2, 8.8)
+
+	# 5) 贴地缓散的淡灰墨烟（5~6 团）
+	var mist_amt: int = clampi(int(config.get("mist_amount", 5)), 5, 6)
+	spawn_ink_mist_burst(root, slam_pos, mist_amt, 1.72, aoe_radius * 0.66, 1.08)
+
+	# 6) 极轻冷月白微光（绝不把地板染白）
+	var slam_light: OmniLight3D = OmniLight3D.new()
+	slam_light.name = "InkSlamMoonLight"
+	slam_light.shadow_enabled = false
+	slam_light.light_color = Color(0.86, 0.90, 0.96)
+	slam_light.light_energy = clampf(float(config.get("light_energy", 1.05)), 0.55, 1.20)
+	slam_light.omni_range = clampf(float(config.get("light_range", 3.4)), 2.4, 4.0)
+	slam_light.omni_attenuation = 1.80
+	slam_light.position = Vector3(0.0, 1.10, 0.0)
+	root.add_child(slam_light)
+
+	var peak_l: float = slam_light.light_energy
+	var wave_dur: float = 0.72
+	var tw: Tween = root.create_tween()
+	if ignore_ts:
+		tw.set_ignore_time_scale(true)
+	tw.tween_method(func(el: float) -> void:
+		if not is_instance_valid(root):
+			return
+		# 地面层：0.08s 猛然泼开 -> 全程锁定 scale = 1.0 -> 后半段干笔拉丝与淡墨渗干
+		splash_mat.set_shader_parameter("reveal_progress", clampf(el / 0.08, 0.0, 1.0))
+		var p_diss: float = clampf((el - splash_dur * 0.46) / maxf(splash_dur * 0.54, 0.10), 0.0, 1.0)
+		splash_mat.set_shader_parameter("dissolve_progress", p_diss)
+
+		# 3D 立体浪卷：0.12s 掀起到位 -> 随后保持尺寸并干笔拉丝散尽
+		if is_instance_valid(wave_mi):
+			if el >= wave_dur:
+				wave_mi.visible = false
+			else:
+				var rise_u: float = clampf(el / 0.12, 0.0, 1.0)
+				var rise_e: float = 1.0 - pow(1.0 - rise_u, 2.6)
+				var r_cur: float = lerpf(aoe_radius * 0.48, aoe_radius * 1.04, rise_e)
+				var h_cur: float = lerpf(0.14, 0.72, rise_e)
+				wave_mi.scale = Vector3(r_cur, h_cur, r_cur)
+				var w_diss: float = clampf((el - 0.18) / maxf(wave_dur - 0.18, 0.08), 0.0, 1.0)
+				wave_mat.set_shader_parameter("dissolve_progress", pow(w_diss, 0.92))
+				wave_mat.set_shader_parameter("wave_fade_alpha", 1.0 - smoothstep(0.80, 1.0, w_diss))
+
+		if is_instance_valid(slam_light):
+			var lu: float = clampf(el / 0.55, 0.0, 1.0)
+			slam_light.light_energy = maxf(0.0, peak_l * pow(1.0 - lu, 1.65))
+			if lu >= 1.0:
+				slam_light.visible = false
+	, 0.0, splash_dur, splash_dur)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(splash_mi):
+			splash_mi.visible = false
+		if is_instance_valid(wave_mi):
+			wave_mi.visible = false)
+
+	_schedule_node_free(root, master_dur, ignore_ts)
+	return root

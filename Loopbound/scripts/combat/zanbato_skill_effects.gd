@@ -8,6 +8,7 @@ extends Node3D
 ## - 360° 断浪横扫特效（大弧面刀罡环 + 飞白破风弯刃 + 贴地气刃风环 + 卷尘火星）
 
 const VFX := preload("res://scripts/vfx/vfx_factory.gd")
+const ZANBATO_ELEM_VFX := preload("res://scripts/vfx/zanbato_element_vfx.gd")
 const WIND_BLADE_SHADER := preload("res://assets/vfx/spin_slash/wind_blade.gdshader")
 const GROUND_RING_SHADER := preload("res://assets/vfx/spin_slash/ground_ring.gdshader")
 const GROUND_CRATER_SHADER := preload("res://assets/vfx/common/ground_crater_slam.gdshader")
@@ -197,6 +198,18 @@ func clear_active_vfx() -> void:
 
 func set_blade_trail(enabled: bool, life := 0.28, core_hdr := 3.9, edge_col: Color = Color(-1, -1, -1),
 		deflect_gold := false) -> void:
+	if not deflect_gold and (VFX.normalize_element_type(element_type) == &"ice" or VFX.normalize_element_type(element_type) == &"ink"):
+		trail_active = false
+		_has_prev_outer = false
+		trail_samples.clear()
+		flame_outer_samples.clear()
+		if ribbon.get_surface_count() > 0:
+			ribbon.clear_surfaces()
+		if flame_outer_ribbon.get_surface_count() > 0:
+			flame_outer_ribbon.clear_surfaces()
+		if is_instance_valid(flame_outer_visual):
+			flame_outer_visual.visible = false
+		return
 	trail_active = enabled
 	trail_life = life
 	_trail_deflect_gold = deflect_gold
@@ -339,6 +352,12 @@ func impact(position: Vector3, direction: Vector3, sweep: Vector3, burst_scale :
 		return
 	var axis := sweep.normalized() if sweep.length_squared() > 0.001 else Vector3.RIGHT
 	var fwd := direction.normalized() if direction.length_squared() > 0.001 else Vector3.FORWARD
+	if not deflect_gold and VFX.normalize_element_type(element_type) == &"ice":
+		VFX.spawn_ice_crystal_hit_impact(host, position, fwd, burst_scale)
+		return
+	if not deflect_gold and VFX.normalize_element_type(element_type) == &"ink":
+		VFX.spawn_ink_hit_impact(host, position, fwd, burst_scale)
+		return
 	var params := {
 		"weapon_style": &"zanbato",
 		"element_type": element_type,
@@ -490,7 +509,10 @@ func spawn_step_dust(origin: Vector3, forward: Vector3, drag_sparks := false) ->
 	var fwd := Vector3(forward.x, 0.0, forward.z).normalized()
 	if fwd.is_zero_approx():
 		fwd = Vector3.FORWARD
-	VFX.spawn_ground_dust_burst(host, origin + Vector3.UP * 0.12, fwd, 10, 0.50, 2.4, 0.92, true)
+	if VFX.normalize_element_type(element_type) == &"ink":
+		VFX.spawn_ink_mist_burst(host, origin, 2, 1.10, 0.42, 0.75)
+	else:
+		VFX.spawn_ground_dust_burst(host, origin + Vector3.UP * 0.12, fwd, 10, 0.50, 2.4, 0.92, true)
 	if drag_sparks:
 		spawn_drag_spark_tick(origin, fwd)
 
@@ -503,6 +525,13 @@ func spawn_drag_spark_tick(origin: Vector3, forward: Vector3) -> void:
 	var fwd := Vector3(forward.x, 0.0, forward.z).normalized()
 	if fwd.is_zero_approx():
 		fwd = Vector3.FORWARD
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	if norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink":
+		var tip_world := Vector3.INF
+		if is_instance_valid(weapon):
+			tip_world = weapon.get_global_transform_interpolated() * Vector3(0.0, float(weapon.blade_length), 0.0)
+		ZANBATO_ELEM_VFX.spawn_charge_drag_tick(host, origin, fwd, norm_elem, tip_world)
+		return
 	var right := fwd.cross(Vector3.UP).normalized()
 
 	# 脚下气浪环与扬尘严格居中在角色正脚下微偏后，不再偏右
@@ -537,6 +566,12 @@ func spawn_leap_charge_glint(origin: Vector3, forward: Vector3) -> void:
 		fwd = Vector3.FORWARD
 	# 跃起蓄力高举重刀处闪出明显暖金色/白金十字星芒提示
 	var glint_pt := origin + Vector3.UP * 2.15 + fwd * 0.15
+	if VFX.normalize_element_type(element_type) == &"ice":
+		VFX.spawn_ice_crystal_hit_impact(host, glint_pt, Vector3.UP, 1.15)
+		return
+	if VFX.normalize_element_type(element_type) == &"ink":
+		VFX.spawn_ink_hit_impact(host, glint_pt, Vector3.UP, 1.05)
+		return
 	VFX.spawn_star_glint(host, glint_pt, 1.48, 0.30, {
 		"weapon_style": &"zanbato",
 		"element_type": element_type,
@@ -572,6 +607,16 @@ func spawn_charge_gather(origin: Vector3, radius := 3.6, duration := 0.38) -> vo
 	})
 	VFX.spawn_ground_dust_burst(host, origin + Vector3.UP * 0.14, Vector3.FORWARD, 14, 0.85, 2.2, 1.05, true)
 
+func spawn_whirl_charge_gather(origin: Vector3, forward: Vector3, duration := 0.40) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var host := _get_world_host()
+	if host == null:
+		return
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	if norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink":
+		ZANBATO_ELEM_VFX.spawn_whirl_charge_gather(host, origin, forward, norm_elem, duration)
+
 # ==============================================================================
 # Q 霸王突冲：厚重双层冷钢暗金斜撩刀弧 + 水平空气压缩环 + 碎石火星
 # ==============================================================================
@@ -584,6 +629,10 @@ func spawn_charge_crescent_arc(origin: Vector3, forward: Vector3) -> void:
 	var fwd := Vector3(forward.x, 0.0, forward.z).normalized()
 	if fwd.is_zero_approx():
 		fwd = Vector3.FORWARD
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	if norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink":
+		ZANBATO_ELEM_VFX.spawn_charge_cleave_finish(host, origin, fwd, norm_elem)
+		return
 	var yaw := atan2(-fwd.x, -fwd.z)
 	var slash_origin := origin + Vector3.UP * 1.02 + fwd * 0.55
 
@@ -716,6 +765,73 @@ func spawn_earth_slam_vfx(origin: Vector3, forward: Vector3, aoe_radius := 3.8) 
 		})
 		return
 
+	# 玄墨唯一 360° 立体泼墨砸地：1:1 咬死原 AOE 半径 + 下劈满幅厚重水墨巨弧 + 地面层 0.08s 泼开锁定 scale=1.0（1.8s~2.0s 枯笔渗干）+ 4 道不对称 3D 泼墨浪卷 + 18 滴重黑墨滴 + 9 块沾墨暗岩碎石 + 5 团贴地淡灰墨烟
+	if element_type == &"ink":
+		var v_ink_basis := yaw_basis * Basis(Vector3.FORWARD, deg_to_rad(90.0))
+		VFX.spawn_cinematic_ink_slash_wave(host, slam_pt + Vector3.UP * 1.25, v_ink_basis, {
+			"arc_deg": 176.0,
+			"hit_radius": 2.85,
+			"inner_radius": 0.60,
+			"stereo_thickness": 0.54,
+			"duration": 0.70,
+			"sweep_duration": 0.13,
+			"brush_hold": 0.09,
+			"ground_y": origin.y,
+			"flow_tile_u": 1.38,
+			"white_edge_boost": 0.30,
+			"droplet_amount": 0,
+			"mist_amount": 0,
+			"light_energy": 0.90,
+			"container_life": 2.25,
+		})
+		VFX.spawn_cinematic_ink_slam(host, slam_pt, fwd, {
+			"aoe_radius": aoe_radius,
+			"splash_duration": 1.92,
+			"master_duration": 2.25,
+			"droplet_amount": 18,
+			"debris_count": 9,
+			"mist_amount": 5,
+			"light_energy": 1.05,
+			"light_range": 3.4,
+		})
+		return
+
+	# 纯冰唯一 360° 冰封重砸：1:1 咬死原 AOE 半径 + 下劈冰晶巨弧 + 3D 错落冰墙簇 + 径向霜花冰裂 + 碎冰块/暗碎石/厚实低沉寒雾
+	if element_type == &"ice":
+		var v_ice_basis := yaw_basis * Basis(Vector3.FORWARD, deg_to_rad(90.0))
+		VFX.spawn_cinematic_ice_slash_wave(host, slam_pt + Vector3.UP * 1.25, v_ice_basis, {
+			"arc_deg": 176.0,
+			"hit_radius": 2.85,
+			"inner_radius": 0.65,
+			"stereo_thickness": 0.48,
+			"duration": 0.72,
+			"sweep_duration": 0.14,
+			"freeze_hold": 0.16,
+			"spawn_arc_spikes": false,
+			"ground_y": origin.y,
+			"core_hdr": 1.15,
+			"lead_edge_boost": 0.24,
+			"mist_amount": 16,
+			"shard_amount": 26,
+			"flake_amount": 16,
+			"light_energy": 2.4,
+			"container_life": 2.2,
+		})
+		VFX.spawn_cinematic_ice_slam(host, slam_pt, fwd, {
+			"aoe_radius": aoe_radius,
+			"freeze_hold": 0.95,
+			"shatter_duration": 0.85,
+			"cracks_duration": 2.10,
+			"master_duration": 2.45,
+			"wall_spike_count": 16,
+			"shard_amount": 44,
+			"debris_count": 30,
+			"mist_amount": 34,
+			"light_energy": 4.6,
+			"light_range": 9.4,
+		})
+		return
+
 	# 1. 竖直劈落厚重双层冷钢暗金刀罡（slash_ribbon）
 	var v_basis := yaw_basis * Basis(Vector3.FORWARD, deg_to_rad(90.0))
 	VFX.spawn_arc_slash(host, slam_pt + Vector3.UP * 1.25, v_basis, {
@@ -829,7 +945,7 @@ func spawn_earth_slam_vfx(origin: Vector3, forward: Vector3, aoe_radius := 3.8) 
 # ==============================================================================
 # R 断浪横扫：330°~360° 超厚重双层环形气浪刀带 + 强空气扭曲波纹 + 全周向气尘外推
 # ==============================================================================
-func spawn_whirl_cleave_vfx(origin: Vector3, forward: Vector3) -> void:
+func spawn_whirl_cleave_vfx(origin: Vector3, forward: Vector3, sweep_radius := 4.6) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var host := _get_world_host()
@@ -838,6 +954,10 @@ func spawn_whirl_cleave_vfx(origin: Vector3, forward: Vector3) -> void:
 	var fwd := Vector3(forward.x, 0.0, forward.z).normalized()
 	if fwd.is_zero_approx():
 		fwd = Vector3.FORWARD
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	if norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink":
+		ZANBATO_ELEM_VFX.spawn_whirl_cleave_element(host, origin, fwd, norm_elem, sweep_radius)
+		return
 	var yaw := atan2(-fwd.x, -fwd.z)
 	var center := origin + Vector3.UP * 0.98
 
@@ -948,6 +1068,10 @@ func spawn_sky_breaker_takeoff(origin: Vector3, forward: Vector3) -> void:
 	var host := _get_world_host()
 	if host == null:
 		return
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	if norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink":
+		ZANBATO_ELEM_VFX.spawn_sky_breaker_takeoff_element(host, origin, forward, norm_elem)
+		return
 	VFX.spawn_shockwave_ring(host, origin + Vector3.UP * 0.10, Vector3.UP, 5.0, 0.36, {
 		"weapon_style": &"zanbato",
 		"element_type": element_type,
@@ -967,6 +1091,10 @@ func spawn_sky_breaker_charge(origin: Vector3) -> void:
 		return
 	var host := _get_world_host()
 	if host == null:
+		return
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	if norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink":
+		ZANBATO_ELEM_VFX.spawn_sky_breaker_charge_element(host, origin, norm_elem)
 		return
 	# 凌空高举蓄势：明显暖白金十字星芒 + 双层聚气压缩环
 	VFX.spawn_star_glint(host, origin + Vector3.UP * 2.25, 1.65, 0.42, {
@@ -998,6 +1126,10 @@ func spawn_sky_breaker_wave(origin: Vector3, forward: Vector3, is_detonation := 
 	var fwd := Vector3(forward.x, 0.0, forward.z).normalized()
 	if fwd.is_zero_approx():
 		fwd = Vector3.FORWARD
+	var norm_elem: StringName = VFX.normalize_element_type(element_type)
+	if norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink":
+		ZANBATO_ELEM_VFX.spawn_sky_breaker_cleave_element(host, origin, fwd, norm_elem)
+		return
 	var yaw := atan2(-fwd.x, -fwd.z)
 	var yaw_basis := Basis(Vector3.UP, yaw)
 	var det_center := origin + fwd * (4.4 if is_detonation else 2.2)
@@ -1143,9 +1275,9 @@ func spawn_sky_breaker_wave(origin: Vector3, forward: Vector3, is_detonation := 
 		VFX.spawn_element_accent_particles(host, det_center + Vector3.UP * 0.5, fwd, element_type, 2.0)
 
 func _spawn_ground_wind_ring(host: Node, at: Vector3, size_m: float, duration: float, intensity := 0.95, finisher := 0.5) -> void:
-	# 白光替换制：火/雷附魔技能跳过原无属性白色地面扩散风环
+	# 白光替换制：火/雷/冰附魔技能跳过原无属性白色地面扩散风环
 	var norm_elem: StringName = VFX.normalize_element_type(element_type)
-	if norm_elem == &"fire" or norm_elem == &"lightning":
+	if norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink":
 		return
 	var ring: MeshInstance3D = MeshInstance3D.new()
 	var plane := PlaneMesh.new()

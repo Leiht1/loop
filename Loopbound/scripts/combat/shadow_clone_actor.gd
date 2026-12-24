@@ -142,6 +142,12 @@ static func get_element_ghost_palette(element_type: StringName) -> Dictionary:
 				"rim": Color(0.88, 0.96, 1.0),
 				"intensity": 1.95,
 			}
+		&"ink":
+			return {
+				"body": Color(0.016, 0.020, 0.028),
+				"rim": Color(0.93, 0.95, 0.97),
+				"intensity": 1.95,
+			}
 		&"wind":
 			return {
 				"body": Color(0.016, 0.024, 0.032),

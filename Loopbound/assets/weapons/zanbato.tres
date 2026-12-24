@@ -89,8 +89,8 @@ skill_bindings = {
 "RMB": "res://scripts/combat/zanbato_deflect.gd"
 }
 skill_slot_elements = {
-"1": &"none",
-"2": &"lightning",
-"3": &"none",
-"4": &"none"
+"1": &"ink",
+"2": &"ink",
+"3": &"ink",
+"4": &"ink"
 }

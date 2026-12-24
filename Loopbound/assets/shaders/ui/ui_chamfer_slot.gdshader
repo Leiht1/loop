@@ -118,6 +118,23 @@ void fragment() {
 		float sweep = 0.5 + 0.5 * sin(norm_ang * 6.2831853 - TIME * 1.8);
 		flow_wave = 0.45 + 0.55 * pow(sweep, 2.0);
 		inner_aura = smoothstep(-10.0, 0.0, d) * 0.16 * glow_strength;
+	} else if (element_type == 4) {
+		// 玄冰浅冰青/霜碧（#8CEEE8 / #F2FFFF），慢速晶格折射微闪，彻底区隔电光蓝与紫色
+		accent_edge = vec3(0.5490, 0.9333, 0.9098);
+		accent_core = vec3(0.9490, 1.0000, 1.0000);
+		float facet = pow(noise1d(norm_ang * 20.0 + TIME * 1.4), 2.2);
+		float shimmer = 0.55 + 0.45 * sin(TIME * 2.1 + norm_ang * 12.56637);
+		flow_wave = clamp(0.40 + (0.42 * shimmer + 0.55 * facet), 0.0, 1.25);
+		inner_aura = smoothstep(-10.0, 0.0, d) * (0.20 + facet * 0.24) * glow_strength;
+	} else if (element_type == 5) {
+		// 玄墨水墨（高对比黑白宣灰 #14171D / #EDF1F5），干笔宣白流丝与浓墨内缘
+		accent_edge = vec3(0.7608, 0.7922, 0.8353);
+		accent_core = vec3(0.9686, 0.9765, 0.9882);
+		float s1 = noise1d(norm_ang * 18.0 + TIME * 1.3);
+		float s2 = noise1d(norm_ang * 32.0 - TIME * 1.9);
+		float stroke = 0.54 + 0.46 * sin(TIME * 2.2 + norm_ang * 12.56637);
+		flow_wave = clamp(0.38 + (s1 * 0.58 + s2 * 0.42) * stroke, 0.0, 1.25);
+		inner_aura = smoothstep(-11.0, 0.0, d) * (0.16 + s2 * 0.22) * glow_strength;
 	} else {
 		// 无属性冷钢银微弱金属高光
 		accent_edge = border_color.rgb;

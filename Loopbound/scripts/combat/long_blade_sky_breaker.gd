@@ -369,12 +369,16 @@ func step(delta: float) -> void:
 		effects.spawn_sky_breaker_charge(body.global_position)
 
 	if effects != null and effects.has_method("set_blade_trail"):
-		effects.set_blade_trail(elapsed >= TRAIL_START and elapsed <= TRAIL_END, 0.36, 4.8, Color(0.78, 0.70, 0.52))
+		if element_type == &"fire" or element_type == &"lightning" or element_type == &"ice" or element_type == &"ink":
+			effects.set_blade_trail(false)
+		else:
+			effects.set_blade_trail(elapsed >= TRAIL_START and elapsed <= TRAIL_END, 0.36, 4.8, Color(0.78, 0.70, 0.52))
 
 	if not land_fx_fired and elapsed >= LAND_TIME:
 		land_fx_fired = true
-		if effects != null and effects.has_method("spawn_step_dust"):
-			effects.spawn_step_dust(body.global_position, direction, false)
+		if element_type != &"fire" and element_type != &"lightning" and element_type != &"ice" and element_type != &"ink":
+			if effects != null and effects.has_method("spawn_step_dust"):
+				effects.spawn_step_dust(body.global_position, direction, false)
 
 	# 单段重击：凌空劈落与落地瞬间同步触发（4.7x 单段高伤重击 + 单次重斩音效）
 	if not detonate_fired and elapsed >= DETONATE_TIME:

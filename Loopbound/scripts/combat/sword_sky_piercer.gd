@@ -292,7 +292,7 @@ func _play_charge_start_vfx() -> void:
 		return
 	var tip_pos := _get_sword_tip_position()
 	var norm_elem: StringName = VFX.normalize_element_type(element_type)
-	if norm_elem == &"fire" or norm_elem == &"lightning":
+	if norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink":
 		ELEM_VFX.spawn_element_charge_cue(host, tip_pos, norm_elem, 1.10)
 		if is_instance_valid(body.camera_rig) and body.camera_rig.has_method("impulse_fov"):
 			body.camera_rig.impulse_fov(-2.6, 0.32, 0.24)
@@ -332,7 +332,7 @@ func _play_sword_array_form_vfx() -> void:
 	if right.is_zero_approx():
 		right = Vector3.RIGHT
 	var norm_elem: StringName = VFX.normalize_element_type(element_type)
-	if norm_elem == &"fire" or norm_elem == &"lightning":
+	if norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink":
 		for idx in [0, 1, 2, 3, 6, 7]:
 			var off_e: Vector3 = BARRAGE_OFFSETS[idx]
 			var pt_e := body.global_position + right * off_e.x + Vector3.UP * off_e.y + direction * off_e.z
@@ -422,6 +422,51 @@ func _fire_barrage_sword(index: int) -> void:
 				"light_flash_duration": 0.064,
 				"ground_y": body.global_position.y,
 			})
+		elif norm_elem == &"ice":
+			# 齐射剑影全部换为 tex_sword_pierce_ice_spear_gray.png 固态棱面冰矛
+			VFX.spawn_cinematic_ice_pierce(host, start_pos, ray_dir, {
+				"is_finisher": false,
+				"length": ray_len * 0.94,
+				"width": 1.06,
+				"advance": ray_len * 0.14,
+				"duration": 0.56,
+				"freeze_hold": 0.14,
+				"core_hdr": 1.14,
+				"with_ring": (index % 3 == 0),
+				"cone_ring_size": 0.92,
+				"cone_depth": 0.42,
+				"with_burst": true,
+				"burst_width": 1.08,
+				"burst_length": 1.42,
+				"shard_amount": 2,
+				"flake_amount": 0,
+				"shatter_shard_amount": 0,
+				"mist_amount": 2,
+				"light_energy": 1.8,
+				"light_range": 4.0,
+				"container_life": 2.2,
+			})
+		elif norm_elem == &"ink":
+			# 齐射剑影全换为 tex_sword_pierce_ink_gray.png 狼毫墨枪（逐道沿 ray_dir 指向汇合点，矛尖 +U 绝不滚动）
+			VFX.spawn_cinematic_ink_pierce(host, start_pos, ray_dir, {
+				"is_finisher": false,
+				"length": ray_len * 0.94,
+				"width": 1.04,
+				"advance": ray_len * 0.14,
+				"duration": 0.54,
+				"brush_hold": 0.09,
+				"with_ring": (index % 3 == 0),
+				"cone_ring_size": 0.88,
+				"cone_depth": 0.38,
+				"with_burst": true,
+				"burst_width": 1.02,
+				"burst_length": 1.34,
+				"droplet_amount": 0,
+				"mist_amount": 0,
+				"light_energy": 0.56,
+				"light_range": 2.2,
+				"container_life": 2.20,
+			})
 		else:
 			VFX.spawn_star_glint(host, start_pos, 0.44, 0.11, {
 				"element_type": element_type,
@@ -476,7 +521,7 @@ func _play_dash_ready_cue() -> void:
 	if host == null:
 		return
 	var norm_elem: StringName = VFX.normalize_element_type(element_type)
-	if norm_elem == &"fire" or norm_elem == &"lightning":
+	if norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink":
 		ELEM_VFX.spawn_element_charge_cue(host, _get_sword_tip_position(), norm_elem, 1.18)
 		return
 	VFX.spawn_star_glint(host, _get_sword_tip_position(), 1.40, 0.14, {
@@ -490,7 +535,7 @@ func _on_dash_start() -> void:
 	CombatSFX.play(self, &"attack_heavy_swing", 1.16, -2.0, 0.02)
 	_dash_start_pos = body.global_position
 	var norm_elem: StringName = VFX.normalize_element_type(element_type)
-	var is_elem_mode: bool = (norm_elem == &"fire" or norm_elem == &"lightning")
+	var is_elem_mode: bool = (norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink")
 	if is_instance_valid(effects):
 		if is_elem_mode:
 			effects.set_blade_trail(false)
@@ -508,6 +553,12 @@ func _on_dash_start() -> void:
 	elif norm_elem == &"lightning":
 		# 雷瞬步：不留火痕、去暗烟；在突进起止点之间拉出 2 道细锐瞬断折线电弧桥 + 高速金属焊花
 		ELEM_VFX.spawn_lightning_arc_bridge(host, _dash_start_pos + Vector3.UP * 1.05, _dash_start_pos + direction * DASH_DISTANCE + Vector3.UP * 1.05, 2, 0.34, 1.05)
+	elif norm_elem == &"ice":
+		# 冰瞬步：沿突进路径地面短暂凝结几簇纤细斜向 3D 小冰刺与轻寒雾（非圆环）
+		ELEM_VFX.spawn_ice_linear_spike_trail(host, _dash_start_pos, _dash_start_pos + direction * DASH_DISTANCE, _dash_start_pos.y, 4, 0.14)
+	elif norm_elem == &"ink":
+		# 玄墨瞬步：纯空中穿刺齐射为主，无地面大潭与圆墙
+		pass
 	else:
 		VFX.spawn_shockwave_ring(host, body.global_position + Vector3.UP * 1.0 + direction * 0.4, direction, 2.5, 0.24, {
 			"element_type": element_type,
@@ -528,8 +579,8 @@ func _spawn_dash_afterimage(idx: int) -> void:
 		return
 	var life := 0.24 - float(idx) * 0.022
 	var norm_elem: StringName = VFX.normalize_element_type(element_type)
-	var g_body := Color(0.14, 0.05, 0.02) if norm_elem == &"fire" else (Color(0.04, 0.12, 0.22) if norm_elem == &"lightning" else Color(0.06, 0.10, 0.16))
-	var g_rim := Color(1.0, 0.56, 0.16) if norm_elem == &"fire" else (Color(0.62, 0.90, 1.0) if norm_elem == &"lightning" else Color(0.90, 0.97, 1.0))
+	var g_body := Color(0.14, 0.05, 0.02) if norm_elem == &"fire" else (Color(0.04, 0.12, 0.22) if norm_elem == &"lightning" else (Color(0.08, 0.22, 0.26) if norm_elem == &"ice" else (Color(0.02, 0.024, 0.032) if norm_elem == &"ink" else Color(0.06, 0.10, 0.16))))
+	var g_rim := Color(1.0, 0.56, 0.16) if norm_elem == &"fire" else (Color(0.62, 0.90, 1.0) if norm_elem == &"lightning" else (Color(0.71, 0.97, 0.95) if norm_elem == &"ice" else (Color(0.93, 0.95, 0.97) if norm_elem == &"ink" else Color(0.90, 0.97, 1.0))))
 	CombatVFX.spawn_afterimage(
 		body.visual,
 		host,
@@ -631,6 +682,101 @@ func _play_finisher_slash_vfx() -> void:
 				"light_flash_duration": 0.066,
 			})
 			ELEM_VFX.spawn_pierce_air_starburst(host, center, direction, &"lightning", 1.32)
+			if is_instance_valid(body.camera_rig):
+				if body.camera_rig.has_method("impulse_shake"):
+					body.camera_rig.impulse_shake(0.76, 0.26, direction * 0.19, 1.08)
+				if body.camera_rig.has_method("impulse_fov"):
+					body.camera_rig.impulse_fov(-5.4, 0.03, 0.28)
+			return
+
+		if norm_elem == &"ink":
+			# 玄墨终结横斩 + 空中交汇处黑白 burst 爆闪 + 凌空放射飞溅的 12~16 滴拉长黑墨针与淡墨烟（纯空中爆点，无地面大潭）
+			VFX.spawn_cinematic_ink_slash_wave(host, body.global_position + Vector3.UP * 1.04 + direction * 0.25, slash_basis, {
+				"arc_deg": 192.0,
+				"hit_radius": FINISHER_RADIUS,
+				"inner_radius": FINISHER_RADIUS * 0.42,
+				"sweep_dir_sign": -1.0,
+				"stereo_thickness": 0.34,
+				"duration": 0.66,
+				"sweep_duration": 0.14,
+				"brush_hold": 0.09,
+				"ground_y": body.global_position.y,
+				"flow_tile_u": 1.32,
+				"white_edge_boost": 0.30,
+				"droplet_amount": 0,
+				"mist_amount": 0,
+				"light_energy": 0.85,
+				"container_life": 2.25,
+			})
+			VFX.spawn_cinematic_ink_slash_wave(host, body.global_position + Vector3.UP * 1.10 + direction * 0.35, sub_basis, {
+				"arc_deg": 152.0,
+				"hit_radius": FINISHER_RADIUS * 0.84,
+				"inner_radius": FINISHER_RADIUS * 0.44,
+				"sweep_dir_sign": 1.0,
+				"stereo_thickness": 0.28,
+				"duration": 0.58,
+				"sweep_duration": 0.13,
+				"brush_hold": 0.08,
+				"ground_y": body.global_position.y,
+				"flow_tile_u": 1.26,
+				"white_edge_boost": 0.28,
+				"droplet_amount": 0,
+				"mist_amount": 0,
+				"light_energy": 0.60,
+				"container_life": 2.25,
+			})
+			ELEM_VFX.spawn_pierce_air_starburst(host, center, direction, &"ink", 1.32)
+			if is_instance_valid(body.camera_rig):
+				if body.camera_rig.has_method("impulse_shake"):
+					body.camera_rig.impulse_shake(0.76, 0.26, direction * 0.19, 1.08)
+				if body.camera_rig.has_method("impulse_fov"):
+					body.camera_rig.impulse_fov(-5.4, 0.03, 0.28)
+			return
+
+		if norm_elem == &"ice":
+			# 冰终结横斩 + 穿刺交汇命中点纯空中冷白 burst 星芒与向四周短促炸开的凌空 3D 尖锐冰针/碎冰块（严禁圆环墙与大裂地）
+			VFX.spawn_cinematic_ice_slash_wave(host, body.global_position + Vector3.UP * 1.04 + direction * 0.25, slash_basis, {
+				"arc_deg": 192.0,
+				"hit_radius": FINISHER_RADIUS,
+				"inner_radius": FINISHER_RADIUS * 0.42,
+				"sweep_dir_sign": -1.0,
+				"stereo_thickness": 0.36,
+				"duration": 0.72,
+				"sweep_duration": 0.15,
+				"freeze_hold": 0.16,
+				"spawn_arc_spikes": false,
+				"ground_y": body.global_position.y,
+				"core_hdr": 1.15,
+				"lead_edge_boost": 0.24,
+				"mist_amount": 14,
+				"shard_amount": 8,
+				"flake_amount": 3,
+				"bounce_shard_amount": 4,
+				"shatter_shard_amount": 4,
+				"light_energy": 3.0,
+				"container_life": 2.2,
+			})
+			VFX.spawn_cinematic_ice_slash_wave(host, body.global_position + Vector3.UP * 1.10 + direction * 0.35, sub_basis, {
+				"arc_deg": 152.0,
+				"hit_radius": FINISHER_RADIUS * 0.84,
+				"inner_radius": FINISHER_RADIUS * 0.44,
+				"sweep_dir_sign": 1.0,
+				"stereo_thickness": 0.30,
+				"duration": 0.62,
+				"sweep_duration": 0.14,
+				"freeze_hold": 0.14,
+				"spawn_arc_spikes": false,
+				"ground_y": body.global_position.y,
+				"core_hdr": 1.13,
+				"mist_amount": 8,
+				"shard_amount": 0,
+				"flake_amount": 0,
+				"bounce_shard_amount": 0,
+				"shatter_shard_amount": 0,
+				"light_energy": 2.0,
+				"container_life": 2.2,
+			})
+			ELEM_VFX.spawn_pierce_air_starburst(host, center, direction, &"ice", 1.32)
 			if is_instance_valid(body.camera_rig):
 				if body.camera_rig.has_method("impulse_shake"):
 					body.camera_rig.impulse_shake(0.76, 0.26, direction * 0.19, 1.08)

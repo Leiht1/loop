@@ -554,6 +554,10 @@ func _refresh_single_slot(slot: String, play_pulse: bool) -> void:
 			icon_rect.modulate = Color(1.05, 0.88, 0.68, 1.0)
 		elif elem == &"lightning":
 			icon_rect.modulate = Color(0.86, 0.96, 1.05, 1.0)
+		elif elem == &"ice":
+			icon_rect.modulate = Color(0.68, 1.02, 0.98, 1.0)
+		elif elem == &"ink":
+			icon_rect.modulate = Color(0.84, 0.87, 0.92, 1.0)
 		else:
 			icon_rect.modulate = Color(0.95, 0.97, 1.0, 0.96)
 
@@ -629,6 +633,12 @@ func _process(delta: float) -> void:
 			elif elem == &"lightning":
 				var crackle: float = 0.86 + 0.14 * sin(_fx_time * 13.5 + float(i) * 2.1)
 				fx_rect.modulate = Color(0.95, 0.99, 1.0, crackle)
+			elif elem == &"ice":
+				var glint: float = 0.88 + 0.12 * sin(_fx_time * 2.2 + float(i) * 1.1)
+				fx_rect.modulate = Color(0.88, 1.0, 0.98, glint)
+			elif elem == &"ink":
+				var wash: float = 0.86 + 0.14 * sin(_fx_time * 2.4 + float(i) * 1.2)
+				fx_rect.modulate = Color(0.92, 0.95, 0.98, wash)
 
 	if not is_instance_valid(_combat):
 		return

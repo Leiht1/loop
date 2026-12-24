@@ -150,7 +150,7 @@ func clear_active_vfx() -> void:
 	active_nodes.clear()
 
 func set_blade_trail(enabled: bool, life := 0.18) -> void:
-	if element_type == &"fire" or element_type == &"lightning":
+	if element_type == &"fire" or element_type == &"lightning" or element_type == &"ice" or element_type == &"ink":
 		trail_active = false
 		has_prev_sample = false
 		trail_dissolve = 0.0
@@ -274,6 +274,12 @@ func spawn_dash_sparks(origin: Vector3, forward: Vector3) -> void:
 	if element_type == &"lightning":
 		VFX.spawn_element_accent_particles(host, origin + Vector3.UP * 0.22, (-fwd * 0.75 + Vector3.UP * 0.45).normalized(), &"lightning", 0.86, false)
 		return
+	if element_type == &"ice":
+		VFX.spawn_ice_crystal_hit_impact(host, origin + Vector3.UP * 0.22, (-fwd * 0.75 + Vector3.UP * 0.45).normalized(), 0.82)
+		return
+	if element_type == &"ink":
+		VFX.spawn_ink_hit_impact(host, origin + Vector3.UP * 0.22, (-fwd * 0.75 + Vector3.UP * 0.45).normalized(), 0.78)
+		return
 	_spawn_silver_sparks(host, origin + Vector3.UP * 0.22, (-fwd * 0.75 + Vector3.UP * 0.45).normalized(),
 		16, 0.34, 2.4, 6.2, 42.0, 0.14)
 	_spawn_ground_dust(host, origin + Vector3.UP * 0.10, 8, 0.36, 0.35, 2.0, 0.72)
@@ -387,6 +393,84 @@ func spawn_rapid_needle(origin: Vector3, thrust_dir: Vector3, lateral_offset: Ve
 			"light_range": 4.2,
 			"light_flash_duration": 0.068,
 			"ground_y": origin.y,
+		})
+		return
+
+	if element_type == &"ink":
+		# 前 8 刺狼毫穿刺墨枪：静态采样 tex_sword_pierce_ink_gray.png（矛尖 +U 对准目标绝不滚动），垂直破空极细断续墨丝环（alpha 0.45~0.55，无脚底环）
+		var k_ref_fwd: Vector3 = Vector3(center_dir.x, 0.0, center_dir.z)
+		var k_flat_thrust: Vector3 = Vector3(dir.x, 0.0, dir.z)
+		if k_ref_fwd.length_squared() > 0.0001:
+			k_ref_fwd = k_ref_fwd.normalized()
+		else:
+			k_ref_fwd = k_flat_thrust.normalized() if k_flat_thrust.length_squared() > 0.0001 else Vector3.FORWARD
+		k_flat_thrust = k_flat_thrust.normalized() if k_flat_thrust.length_squared() > 0.0001 else k_ref_fwd
+		var k_yaw_off: float = angle_difference(atan2(-k_ref_fwd.x, -k_ref_fwd.z), atan2(-k_flat_thrust.x, -k_flat_thrust.z))
+		var k_sword_center: Vector3 = _get_sword_center_dir(k_ref_fwd)
+		var ink_dir: Vector3 = (k_sword_center.rotated(Vector3.UP, k_yaw_off) + Vector3.UP * dir.y).normalized()
+		var ink_start: Vector3 = _get_sword_anchor(origin, k_sword_center, 0.78)
+		VFX.spawn_cinematic_ink_pierce(host, ink_start, ink_dir, {
+			"is_finisher": false,
+			"length": length_m,
+			"width": 1.10,
+			"advance": 0.34,
+			"duration": 0.54,
+			"brush_hold": 0.09,
+			"with_ring": true,
+			"cone_ring_size": clampf(width_m * 4.5, 0.82, 1.44),
+			"cone_depth": 0.38,
+			"ring_offset": length_m * 0.18,
+			"burst_offset": 0.14,
+			"burst_width": 1.16,
+			"burst_length": 1.50,
+			"burst_duration": 0.25,
+			"burst_intensity": 1.06,
+			"droplet_amount": 2,
+			"mist_amount": 0,
+			"light_energy": 0.62,
+			"light_range": 2.2,
+			"ground_y": origin.y,
+			"container_life": 2.20,
+		})
+		return
+
+	if element_type == &"ice":
+		# 前 8 刺固态棱面冰矛：静态采样 tex_sword_pierce_ice_spear_gray.png（不滚动主图），保留 2~3 道交错多刺节奏与肩宽极细断续碎霜垂直环
+		var i_ref_fwd: Vector3 = Vector3(center_dir.x, 0.0, center_dir.z)
+		var i_flat_thrust: Vector3 = Vector3(dir.x, 0.0, dir.z)
+		if i_ref_fwd.length_squared() > 0.0001:
+			i_ref_fwd = i_ref_fwd.normalized()
+		else:
+			i_ref_fwd = i_flat_thrust.normalized() if i_flat_thrust.length_squared() > 0.0001 else Vector3.FORWARD
+		i_flat_thrust = i_flat_thrust.normalized() if i_flat_thrust.length_squared() > 0.0001 else i_ref_fwd
+		var i_yaw_off: float = angle_difference(atan2(-i_ref_fwd.x, -i_ref_fwd.z), atan2(-i_flat_thrust.x, -i_flat_thrust.z))
+		var i_sword_center: Vector3 = _get_sword_center_dir(i_ref_fwd)
+		var ice_dir: Vector3 = (i_sword_center.rotated(Vector3.UP, i_yaw_off) + Vector3.UP * dir.y).normalized()
+		var ice_start: Vector3 = _get_sword_anchor(origin, i_sword_center, 0.78)
+		VFX.spawn_cinematic_ice_pierce(host, ice_start, ice_dir, {
+			"is_finisher": false,
+			"length": length_m,
+			"width": 1.14,
+			"advance": 0.34,
+			"duration": 0.48,
+			"freeze_hold": 0.13,
+			"core_hdr": 1.14,
+			"with_ring": true,
+			"cone_ring_size": clampf(width_m * 4.6, 0.85, 1.55),
+			"cone_depth": 0.44,
+			"ring_offset": length_m * 0.18,
+			"burst_offset": 0.14,
+			"burst_width": 1.22,
+			"burst_length": 1.60,
+			"burst_duration": 0.24,
+			"burst_intensity": 1.10,
+			"shard_amount": 3,
+			"flake_amount": 0,
+			"shatter_shard_amount": 0,
+			"mist_amount": 3,
+			"light_energy": 1.9,
+			"light_range": 3.8,
+			"container_life": 2.2,
 		})
 		return
 
@@ -607,6 +691,134 @@ func spawn_finisher_thrust(origin: Vector3, forward: Vector3) -> void:
 		stw.tween_callback(shock_crater.queue_free)
 		return
 
+	if element_type == &"ink":
+		# 第 9 刺终结加粗狼毫墨枪 + 双伴生细墨枪 + 垂直破空极细断续墨丝环 + 黑白星芒 + 10 滴细锐墨刺点 + 凌空飞白收势（无脚底环）
+		var k_sword_center: Vector3 = _get_sword_center_dir(fwd)
+		var k_sword_right: Vector3 = k_sword_center.cross(Vector3.UP).normalized()
+		var ink_finisher_start: Vector3 = _get_sword_anchor(origin, k_sword_center, 0.78)
+
+		VFX.spawn_cinematic_ink_pierce(host, ink_finisher_start, k_sword_center, {
+			"is_finisher": true,
+			"length": 5.4,
+			"width": 2.10,
+			"advance": 0.52,
+			"duration": 0.70,
+			"brush_hold": 0.11,
+			"with_ring": true,
+			"cone_ring_size": 1.85,
+			"cone_depth": 0.54,
+			"ring_offset": 0.78,
+			"burst_offset": 0.18,
+			"burst_width": 2.38,
+			"burst_length": 3.00,
+			"burst_duration": 0.34,
+			"burst_intensity": 1.10,
+			"droplet_amount": 10,
+			"droplet_lifetime": 1.25,
+			"mist_amount": 3,
+			"light_energy": 0.95,
+			"light_range": 3.0,
+			"ground_y": origin.y,
+			"container_life": 2.25,
+		})
+		VFX.spawn_cinematic_ink_pierce(host, ink_finisher_start + k_sword_right * 0.16 + Vector3.UP * 0.06, (k_sword_center + k_sword_right * 0.08).normalized(), {
+			"is_finisher": false,
+			"is_companion": true,
+			"length": 4.4,
+			"width": 0.76,
+			"advance": 0.42,
+			"duration": 0.56,
+			"brush_hold": 0.09,
+			"container_life": 2.20,
+		})
+		VFX.spawn_cinematic_ink_pierce(host, ink_finisher_start - k_sword_right * 0.16 - Vector3.UP * 0.06, (k_sword_center - k_sword_right * 0.08).normalized(), {
+			"is_finisher": false,
+			"is_companion": true,
+			"length": 4.4,
+			"width": 0.76,
+			"advance": 0.42,
+			"duration": 0.56,
+			"brush_hold": 0.09,
+			"container_life": 2.20,
+		})
+
+		# 垂直破空极细断续墨丝环（无脚底水平环）
+		var k_burst_pt: Vector3 = ink_finisher_start + k_sword_center * 1.45
+		VFX.spawn_cinematic_ink_pierce_ring(host, k_burst_pt, k_sword_center, 2.25, 0.32, {
+			"cone_depth": 0.48,
+			"advance_dist": 0.62,
+		})
+		return
+
+	if element_type == &"ice":
+		# 第 9 刺终结重刺固态冰矛：加粗主冰矛 + 左右双伴生细冰矛 + 垂直断续碎霜环 + 命中点小型 3D 冰刺簇爆开崩碎（无地面圆圈）
+		var i_sword_center: Vector3 = _get_sword_center_dir(fwd)
+		var i_sword_right: Vector3 = i_sword_center.cross(Vector3.UP).normalized()
+		var ice_finisher_start: Vector3 = _get_sword_anchor(origin, i_sword_center, 0.78)
+
+		VFX.spawn_cinematic_ice_pierce(host, ice_finisher_start, i_sword_center, {
+			"is_finisher": true,
+			"length": 5.4,
+			"width": 2.15,
+			"advance": 0.52,
+			"duration": 0.68,
+			"freeze_hold": 0.16,
+			"core_hdr": 1.15,
+			"with_ring": true,
+			"cone_ring_size": 2.00,
+			"cone_depth": 0.62,
+			"ring_offset": 0.78,
+			"burst_offset": 0.18,
+			"burst_width": 2.50,
+			"burst_length": 3.20,
+			"burst_duration": 0.34,
+			"burst_intensity": 1.18,
+			"shard_amount": 10,
+			"flake_amount": 3,
+			"shatter_shard_amount": 5,
+			"mist_amount": 8,
+			"light_energy": 3.4,
+			"light_range": 6.2,
+			"container_life": 2.2,
+		})
+		VFX.spawn_cinematic_ice_pierce(host, ice_finisher_start + i_sword_right * 0.16 + Vector3.UP * 0.06, (i_sword_center + i_sword_right * 0.08).normalized(), {
+			"is_finisher": false,
+			"is_companion": true,
+			"length": 4.4,
+			"width": 0.78,
+			"advance": 0.42,
+			"duration": 0.52,
+			"freeze_hold": 0.14,
+			"core_hdr": 1.13,
+			"container_life": 2.2,
+		})
+		VFX.spawn_cinematic_ice_pierce(host, ice_finisher_start - i_sword_right * 0.16 - Vector3.UP * 0.06, (i_sword_center - i_sword_right * 0.08).normalized(), {
+			"is_finisher": false,
+			"is_companion": true,
+			"length": 4.4,
+			"width": 0.78,
+			"advance": 0.42,
+			"duration": 0.52,
+			"freeze_hold": 0.14,
+			"core_hdr": 1.13,
+			"container_life": 2.2,
+		})
+
+		# 垂直破空断续碎霜细弧（无脚底水平圆环）
+		var i_burst_pt: Vector3 = ice_finisher_start + i_sword_center * 1.45
+		VFX.spawn_cinematic_ice_pierce_ring(host, i_burst_pt, i_sword_center, 2.55, 0.32, {
+			"cone_depth": 0.54,
+			"advance_dist": 0.68,
+			"core_hdr": 1.13,
+		})
+
+		# 命中点小型 3D 冰刺簇爆开后崩碎（无地面圆盘/圆圈）
+		var impact_ground_pt: Vector3 = origin + i_sword_center * 2.15
+		VFX.spawn_ice_spike_cluster(host, impact_ground_pt, i_sword_center, Vector3(0.88, 1.18, 0.88), 0.06, 0.16, 0.30, 0.0, true)
+		VFX.spawn_ice_spike_cluster(host, impact_ground_pt + i_sword_right * 0.42 + i_sword_center * 0.25, (i_sword_center + i_sword_right * 0.35).normalized(), Vector3(0.62, 0.86, 0.62), 0.06, 0.15, 0.28, 0.02, true)
+		VFX.spawn_ice_spike_cluster(host, impact_ground_pt - i_sword_right * 0.42 + i_sword_center * 0.25, (i_sword_center - i_sword_right * 0.35).normalized(), Vector3(0.62, 0.86, 0.62), 0.06, 0.15, 0.28, 0.02, true)
+		return
+
 	if element_type == &"none":
 		# 无属性终结重刺同样锚定在持剑剑身/剑尖位置
 		start_main = _get_sword_anchor(origin, fwd, 0.75)
@@ -698,6 +910,12 @@ func impact(position: Vector3, direction: Vector3, sweep: Vector3) -> void:
 		return
 	var fwd := direction.normalized() if direction.length_squared() > 0.001 else Vector3.FORWARD
 	var axis := sweep.normalized() if sweep.length_squared() > 0.001 else fwd
+	if element_type == &"ice":
+		VFX.spawn_ice_crystal_hit_impact(host, position, fwd, 0.92)
+		return
+	if element_type == &"ink":
+		VFX.spawn_ink_hit_impact(host, position, fwd, 0.88)
+		return
 	VFX.spawn_hit_spark_burst(host, position, fwd, axis, 0.88, {
 		"element_type": element_type,
 		"slash_count": 3,

@@ -17,6 +17,7 @@ const AFTERIMAGE_INTERVAL := 0.042
 const STEEL_TINT := Color(0.90, 0.94, 0.98)
 const FIRE_HIT_TINT := Color(1.0, 0.54, 0.16)
 const LIGHTNING_HIT_TINT := Color(0.42, 0.82, 1.0)
+const ICE_HIT_TINT := Color(0.55, 0.93, 0.91)
 
 @export_range(3.0, 7.0, 0.1) var distance := 5.2
 @export_range(1.5, 3.0, 0.05) var damage_multiplier := 2.2
@@ -52,7 +53,7 @@ func install(owner_combat: Node, clips: AnimationPlayer) -> void:
 
 func try_cast(facing: Vector3) -> bool:
 	var norm_elem: StringName = VFX.normalize_element_type(element_type)
-	var cast_tint: Color = FIRE_HIT_TINT if norm_elem == &"fire" else (LIGHTNING_HIT_TINT if norm_elem == &"lightning" else STEEL_TINT)
+	var cast_tint: Color = FIRE_HIT_TINT if norm_elem == &"fire" else (LIGHTNING_HIT_TINT if norm_elem == &"lightning" else (ICE_HIT_TINT if norm_elem == &"ice" else (Color(0.86, 0.90, 0.96) if norm_elem == &"ink" else STEEL_TINT)))
 	if not begin_cast(facing, cooldown, HIT_WINDOW, damage_multiplier, stagger, knockback, IMPACT_HOLD, cast_tint):
 		return false
 	impact_hold_remaining = 0.0
@@ -61,11 +62,11 @@ func try_cast(facing: Vector3) -> bool:
 	slash_cue_fired = false
 	cast_start_pos = body.global_position
 	sweep_hit_targets.clear()
-	if (norm_elem == &"fire" or norm_elem == &"lightning") and effects != null and effects.has_method("set_blade_trail"):
+	if (norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink") and effects != null and effects.has_method("set_blade_trail"):
 		effects.set_blade_trail(false)
 	CombatSFX.play(self, &"dodge_qinggong", 0.92, -4.5, 0.03)
 	if DisplayServer.get_name() != "headless":
-		if (norm_elem == &"fire" or norm_elem == &"lightning") and body != null and body.get_parent() != null:
+		if (norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink") and body != null and body.get_parent() != null:
 			var hilt_pos: Vector3 = weapon.to_global(Vector3(0.0, 0.14, 0.0)) if is_instance_valid(weapon) else (body.global_position + Vector3.UP * 0.92 + direction * 0.18)
 			LB_ELEM_VFX.spawn_iai_charge_cue(body.get_parent(), hilt_pos, direction, norm_elem)
 		if is_instance_valid(body.camera_rig) and body.camera_rig.has_method("impulse_fov"):
@@ -98,11 +99,11 @@ func _scan_iai_horizontal_cleave() -> void:
 		if stagger > 0.0 and t_node.has_method("apply_stagger"):
 			t_node.apply_stagger(stagger)
 		var norm_elem: StringName = VFX.normalize_element_type(element_type)
-		var react_tint: Color = FIRE_HIT_TINT if norm_elem == &"fire" else (LIGHTNING_HIT_TINT if norm_elem == &"lightning" else STEEL_TINT)
+		var react_tint: Color = FIRE_HIT_TINT if norm_elem == &"fire" else (LIGHTNING_HIT_TINT if norm_elem == &"lightning" else (ICE_HIT_TINT if norm_elem == &"ice" else (Color(0.86, 0.90, 0.96) if norm_elem == &"ink" else STEEL_TINT)))
 		if t_node.has_method("apply_hit_reaction"):
 			t_node.apply_hit_reaction(direction, knockback, IMPACT_HOLD, react_tint)
 		var hit_point := t_node.global_position + Vector3.UP * 1.05
-		if (norm_elem == &"fire" or norm_elem == &"lightning") and body != null and body.get_parent() != null:
+		if (norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink") and body != null and body.get_parent() != null:
 			LB_ELEM_VFX.spawn_iai_hit_impact(body.get_parent(), hit_point, direction, direction.cross(Vector3.UP), norm_elem)
 		elif effects != null and effects.has_method("spawn_iai_impact"):
 			effects.spawn_iai_impact(hit_point, direction, direction.cross(Vector3.UP))
@@ -174,6 +175,16 @@ func step(delta: float) -> void:
 			var anchor_cb := func() -> Vector3:
 				return body.global_position if is_instance_valid(body) else fallback_p
 			LB_ELEM_VFX.spawn_iai_lightning_dash_slash(body.get_parent(), cast_start_pos, body.global_position, direction, body.global_position.y, anchor_cb)
+		elif norm_elem == &"ice" and body != null and body.get_parent() != null:
+			var fallback_p := body.global_position
+			var anchor_cb := func() -> Vector3:
+				return body.global_position if is_instance_valid(body) else fallback_p
+			LB_ELEM_VFX.spawn_iai_ice_dash_slash(body.get_parent(), cast_start_pos, body.global_position, direction, body.global_position.y, anchor_cb)
+		elif norm_elem == &"ink" and body != null and body.get_parent() != null:
+			var fallback_p := body.global_position
+			var anchor_cb := func() -> Vector3:
+				return body.global_position if is_instance_valid(body) else fallback_p
+			LB_ELEM_VFX.spawn_iai_ink_dash_slash(body.get_parent(), cast_start_pos, body.global_position, direction, body.global_position.y, anchor_cb)
 		else:
 			effects.spawn_iai_wind_arc(body.global_position, direction)
 		CombatSFX.play(self, &"attack_heavy_swing", 0.86, -1.5, 0.02)
