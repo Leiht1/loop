@@ -918,7 +918,7 @@ class ColossalCrescentWave extends Node3D:
 		_light = OmniLight3D.new()
 		_light.shadow_enabled = false
 		_light.light_color = (pal["core_color"] as Color).lerp(pal["edge_color"] as Color, 0.25)
-		_light.light_energy = 2.8
+		_light.light_energy = 0.0 if _element_type == &"none" else 2.8
 		_light.omni_range = 10.5
 		_light.position = Vector3(0.0, 0.15, -1.35)
 		add_child(_light)

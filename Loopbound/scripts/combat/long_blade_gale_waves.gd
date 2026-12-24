@@ -695,7 +695,7 @@ func _attach_wave_visual(wave: Dictionary) -> void:
 		core_mesh.scale = Vector3(1.02, 1.0, 1.03)
 		root.add_child(core_mesh)
 
-	if is_heavy:
+	if is_heavy and element_type != &"none":
 		var glow := OmniLight3D.new()
 		glow.light_color = SILVER_CORE
 		glow.light_energy = 2.4

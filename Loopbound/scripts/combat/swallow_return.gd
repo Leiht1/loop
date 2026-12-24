@@ -518,15 +518,20 @@ func _plant_sword_mark(pos: Vector3, dir: Vector3, mark_cast_id: int) -> void:
 
 		# 2. 交点中心的锐利十字星芒光针（增强中心聚能焦点）
 		var pal := VFX.get_element_palette(element_type)
+		var is_none_elem: bool = (element_type == &"none")
 		var flare_mat := StandardMaterial3D.new()
 		flare_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		flare_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		flare_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		flare_mat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX if is_none_elem else BaseMaterial3D.BLEND_MODE_ADD
 		flare_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		flare_mat.albedo_color = Color(pal["core_color"].r, pal["core_color"].g, pal["core_color"].b, 0.95)
-		flare_mat.emission_enabled = true
-		flare_mat.emission = pal["core_color"]
-		flare_mat.emission_energy_multiplier = 4.6
+		if is_none_elem:
+			flare_mat.albedo_color = Color(0.863, 0.902, 0.941, 0.36)
+			flare_mat.emission_enabled = false
+		else:
+			flare_mat.albedo_color = Color(pal["core_color"].r, pal["core_color"].g, pal["core_color"].b, 0.95)
+			flare_mat.emission_enabled = true
+			flare_mat.emission = pal["core_color"]
+			flare_mat.emission_energy_multiplier = 4.6
 
 		var flares: Array[MeshInstance3D] = []
 		var flare_mesh := _get_flare_mesh()
@@ -570,7 +575,7 @@ func _plant_sword_mark(pos: Vector3, dir: Vector3, mark_cast_id: int) -> void:
 
 		var glow := OmniLight3D.new()
 		glow.light_color = pal["core_color"]
-		glow.light_energy = 2.6
+		glow.light_energy = 0.0 if is_none_elem else 2.6
 		glow.omni_range = 4.4
 		root.add_child(glow)
 
@@ -1289,6 +1294,7 @@ func _spawn_final_shatter_vfx(pos: Vector3, dir: Vector3) -> void:
 
 	# D. 64 片锐利银白光刃碎片漫天炸裂并飘落（还原视频 00:04 ~ 00:05）
 	var shards := CPUParticles3D.new()
+	shards.emitting = false
 	shards.amount = 64
 	shards.lifetime = 0.92
 	shards.one_shot = true
@@ -1333,8 +1339,12 @@ func _spawn_final_shatter_vfx(pos: Vector3, dir: Vector3) -> void:
 		Color(0.70, 0.86, 1.0, 0.0),
 	])
 	shards.color_ramp = shard_grad
+	if host is Node3D:
+		shards.position = (host as Node3D).to_local(pos)
 	host.add_child(shards)
 	shards.global_position = pos
+	shards.reset_physics_interpolation()
+	shards.restart()
 	shards.emitting = true
 	var s_timer := host.get_tree().create_timer(shards.lifetime + 0.16)
 	s_timer.timeout.connect(func() -> void:
@@ -1343,6 +1353,7 @@ func _spawn_final_shatter_vfx(pos: Vector3, dir: Vector3) -> void:
 
 	# E. 36 道高速径向银白针芒裂光
 	var needles := GPUParticles3D.new()
+	needles.emitting = false
 	needles.amount = 36
 	needles.lifetime = 0.34
 	needles.one_shot = true
@@ -1373,8 +1384,12 @@ func _spawn_final_shatter_vfx(pos: Vector3, dir: Vector3) -> void:
 	needle_mesh.material = n_mat
 	needles.draw_pass_1 = needle_mesh
 	needles.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Y_TO_VELOCITY
+	if host is Node3D:
+		needles.position = (host as Node3D).to_local(pos)
 	host.add_child(needles)
 	needles.global_position = pos
+	needles.reset_physics_interpolation()
+	needles.restart()
 	needles.emitting = true
 	var n_timer := host.get_tree().create_timer(needles.lifetime + 0.14)
 	n_timer.timeout.connect(func() -> void:

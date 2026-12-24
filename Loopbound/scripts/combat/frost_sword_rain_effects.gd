@@ -896,6 +896,7 @@ func spawn_3d_ice_debris(at: Vector3, amount: int, spread_radius: float, max_spe
 	if host == null:
 		return
 	var particles := GPUParticles3D.new()
+	particles.emitting = false
 	particles.amount = amount
 	particles.lifetime = 1.05
 	particles.one_shot = true
@@ -925,8 +926,12 @@ func spawn_3d_ice_debris(at: Vector3, amount: int, spread_radius: float, max_spe
 	var chunk := ice_chunk_mesh.duplicate() as ArrayMesh
 	chunk.surface_set_material(0, shard_mat)
 	particles.draw_pass_1 = chunk
+	if host is Node3D:
+		particles.position = (host as Node3D).to_local(at)
 	host.add_child(particles)
 	particles.global_position = at
+	particles.reset_physics_interpolation()
+	particles.restart()
 	particles.emitting = true
 	var timer := host.get_tree().create_timer(1.35)
 	timer.timeout.connect(func() -> void:
@@ -939,6 +944,7 @@ func spawn_glitter_shatter(at: Vector3, amount: int, spread_radius: float) -> vo
 	if host == null:
 		return
 	var particles := GPUParticles3D.new()
+	particles.emitting = false
 	particles.amount = amount
 	particles.lifetime = 1.25
 	particles.one_shot = true
@@ -968,8 +974,12 @@ func spawn_glitter_shatter(at: Vector3, amount: int, spread_radius: float) -> vo
 	mat.set_shader_parameter("emission_strength", 2.15)
 	flake.material = mat
 	particles.draw_pass_1 = flake
+	if host is Node3D:
+		particles.position = (host as Node3D).to_local(at)
 	host.add_child(particles)
 	particles.global_position = at
+	particles.reset_physics_interpolation()
+	particles.restart()
 	particles.emitting = true
 	var timer := host.get_tree().create_timer(1.5)
 	timer.timeout.connect(func() -> void:

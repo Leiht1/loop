@@ -279,6 +279,7 @@ func spawn_step_dust(origin: Vector3, forward: Vector3, heavy := false) -> void:
 	if host == null:
 		return
 	var dust := CPUParticles3D.new()
+	dust.emitting = false
 	dust.amount = 14 if heavy else 8
 	dust.lifetime = 0.42 if heavy else 0.30
 	dust.one_shot = true
@@ -305,8 +306,13 @@ func spawn_step_dust(origin: Vector3, forward: Vector3, heavy := false) -> void:
 	dust.damping_max = 5.5
 	dust.scale_amount_min = 0.45
 	dust.scale_amount_max = 0.92 if heavy else 0.68
+	var dust_pos := origin + Vector3.UP * 0.10
+	if host is Node3D:
+		dust.position = (host as Node3D).to_local(dust_pos)
 	host.add_child(dust)
-	dust.global_position = origin + Vector3.UP * 0.10
+	dust.global_position = dust_pos
+	dust.reset_physics_interpolation()
+	dust.restart()
 	dust.emitting = true
 	_track_transient(dust, dust.lifetime + 0.12)
 

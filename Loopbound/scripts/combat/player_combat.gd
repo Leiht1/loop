@@ -29,6 +29,57 @@ const OVERLOAD_RESONANCE_STAGGER: float = 1.05
 const OVERLOAD_RESONANCE_KNOCKBACK: float = 6.8
 const OVERLOAD_RESONANCE_POSTURE_DAMAGE: float = 55.0
 
+# 冰系 3 组共鸣数值参数（炽霜爆 / 寒雷碎甲 / 寒江雪）
+const FIRE_ICE_RESONANCE_RADIUS: float = 3.6
+const FIRE_ICE_RESONANCE_DAMAGE: float = 340.0
+const FIRE_ICE_RESONANCE_HITSTOP: float = 0.088
+const FIRE_ICE_RESONANCE_STAGGER: float = 0.82
+const FIRE_ICE_RESONANCE_KNOCKBACK: float = 5.2
+const FIRE_ICE_RESONANCE_POSTURE_DAMAGE: float = 50.0
+
+const LIGHTNING_ICE_RESONANCE_RADIUS: float = 3.8
+const LIGHTNING_ICE_RESONANCE_DAMAGE: float = 210.0
+const LIGHTNING_ICE_RESONANCE_HITSTOP: float = 0.072
+const LIGHTNING_ICE_RESONANCE_STAGGER: float = 0.65
+const LIGHTNING_ICE_RESONANCE_KNOCKBACK: float = 3.2
+const LIGHTNING_ICE_RESONANCE_POSTURE_DAMAGE: float = 45.0
+const LIGHTNING_ICE_ARMOR_SHATTER_DURATION: float = 5.5
+const LIGHTNING_ICE_ARMOR_SHATTER_MULT: float = 1.25
+
+const INK_ICE_RESONANCE_RADIUS: float = 3.5
+const INK_ICE_RESONANCE_STAGE1_DAMAGE: float = 75.0
+const INK_ICE_RESONANCE_STAGE2_DAMAGE: float = 220.0
+const INK_ICE_RESONANCE_HITSTOP: float = 0.065
+const INK_ICE_RESONANCE_FREEZE_SEC: float = 0.35
+const INK_ICE_RESONANCE_SLOW_DURATION: float = 3.2
+const INK_ICE_RESONANCE_SLOW_SCALE: float = 0.45
+const INK_ICE_RESONANCE_SHATTER_DELAY: float = 0.35
+const INK_ICE_RESONANCE_STAGGER: float = 0.78
+const INK_ICE_RESONANCE_KNOCKBACK: float = 4.2
+const INK_ICE_RESONANCE_POSTURE_DAMAGE: float = 45.0
+
+# 玄墨收官 2 组共鸣数值参数（火+玄墨「焚墨爆」 / 雷+玄墨「墨雷劫」）
+const FIRE_INK_RESONANCE_RADIUS: float = 4.0
+const FIRE_INK_RESONANCE_DAMAGE: float = 320.0
+const FIRE_INK_RESONANCE_DOT_DURATION: float = 4.0
+const FIRE_INK_RESONANCE_DOT_DPS: float = 30.0
+const FIRE_INK_RESONANCE_HITSTOP: float = 0.088
+const FIRE_INK_RESONANCE_STAGGER: float = 0.85
+const FIRE_INK_RESONANCE_KNOCKBACK: float = 5.4
+const FIRE_INK_RESONANCE_POSTURE_DAMAGE: float = 50.0
+
+const LIGHTNING_INK_RESONANCE_RADIUS: float = 3.8
+const LIGHTNING_INK_RESONANCE_DAMAGE: float = 295.0
+const LIGHTNING_INK_RESONANCE_CHAIN_RADIUS: float = 5.5
+const LIGHTNING_INK_RESONANCE_CHAIN_MAX_TARGETS: int = 2
+const LIGHTNING_INK_RESONANCE_CHAIN_DAMAGE: float = 145.0
+const LIGHTNING_INK_RESONANCE_SOLO_SECOND_DELAY: float = 0.22
+const LIGHTNING_INK_RESONANCE_SOLO_SECOND_DAMAGE: float = 135.0
+const LIGHTNING_INK_RESONANCE_HITSTOP: float = 0.082
+const LIGHTNING_INK_RESONANCE_STAGGER: float = 0.50
+const LIGHTNING_INK_RESONANCE_KNOCKBACK: float = 3.6
+const LIGHTNING_INK_RESONANCE_POSTURE_DAMAGE: float = 52.0
+
 signal weapon_equipped(weapon_data: WeaponData)
 signal hit_landed(target: Node, damage: float, element_type: StringName, is_skill: bool, skill_id: StringName)
 signal deflect_started()
@@ -384,11 +435,26 @@ func notify_hit_landed(target: Node, damage: float, element_type: StringName = &
 		is_skill: bool = false, skill_id: StringName = &"", source_cast_id: int = 0) -> void:
 	var norm_elem: StringName = VFXFactory.normalize_element_type(element_type)
 	hit_landed.emit(target, damage, norm_elem, is_skill, skill_id)
-	if is_skill and (norm_elem == &"fire" or norm_elem == &"lightning") and is_instance_valid(target) and target.has_method("apply_element_hit"):
+	var is_res_elem: bool = norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink"
+	if is_skill and is_res_elem and is_instance_valid(target) and target.has_method("apply_element_hit"):
 		var result: Dictionary = target.apply_element_hit(norm_elem, source_cast_id) as Dictionary
 		if bool(result.get("triggered_resonance", false)) and target is Node3D:
 			var combo_key: StringName = StringName(String(result.get("combo_key", &"fire_lightning")))
-			_trigger_overload_resonance(target as Node3D, combo_key)
+			match combo_key:
+				&"fire_lightning":
+					_trigger_overload_resonance(target as Node3D, combo_key)
+				&"fire_ice":
+					_trigger_fire_ice_resonance(target as Node3D)
+				&"lightning_ice":
+					_trigger_lightning_ice_resonance(target as Node3D)
+				&"ink_ice":
+					_trigger_ink_ice_resonance(target as Node3D)
+				&"fire_ink":
+					_trigger_fire_ink_resonance(target as Node3D)
+				&"lightning_ink":
+					_trigger_lightning_ink_resonance(target as Node3D)
+				_:
+					_trigger_overload_resonance(target as Node3D, combo_key)
 
 func notify_cast_ended(source_cast_id: int) -> void:
 	if source_cast_id <= 0:
@@ -589,6 +655,339 @@ func _trigger_overload_resonance(center_target: Node3D, resonance_type: StringNa
 	)
 
 	elemental_resonance_triggered.emit(resonance_type, center_target, burst_pos)
+
+func _resolve_resonance_host() -> Node:
+	var host: Node = controller.get_parent() if is_instance_valid(controller) else null
+	if not is_instance_valid(host) and get_tree() != null:
+		host = get_tree().current_scene
+	return host
+
+func _apply_resonance_target_posture(t_node: Node3D, posture_dmg: float) -> void:
+	if t_node.has_method("apply_posture_damage"):
+		t_node.apply_posture_damage(posture_dmg)
+	elif "posture" in t_node:
+		var cur_posture: float = float(t_node.get("posture"))
+		t_node.set("posture", maxf(0.0, cur_posture - posture_dmg))
+
+## 1. 冰 + 火：「炽霜爆」（高额瞬时爆发伤害 + 短促受击硬直/微击退 + 高压蒸汽冲击）
+func _trigger_fire_ice_resonance(center_target: Node3D) -> void:
+	if not is_instance_valid(center_target):
+		return
+	var center_pos: Vector3 = center_target.global_position
+	var burst_pos: Vector3 = center_pos + Vector3.UP * 1.02
+	var player_pos: Vector3 = controller.global_position if is_instance_valid(controller) else center_pos
+	resonance_hitstop_remaining = maxf(resonance_hitstop_remaining, FIRE_ICE_RESONANCE_HITSTOP)
+
+	if DisplayServer.get_name() != "headless":
+		var host: Node = _resolve_resonance_host()
+		VFXFactory.spawn_resonance_burst(&"fire_ice", burst_pos, host, center_target)
+		CombatSFX.play_resonance_beat(self, &"fire_ice", 1)
+
+	var seq_tw: Tween = create_tween()
+	seq_tw.set_ignore_time_scale(true)
+	seq_tw.tween_interval(0.05)
+	seq_tw.tween_callback(func() -> void:
+		if not is_instance_valid(self):
+			return
+		CombatSFX.play_resonance_beat(self, &"fire_ice", 2)
+		var live_center: Vector3 = center_target.global_position if is_instance_valid(center_target) else center_pos
+		var targets: Array[Node3D] = _collect_resonance_targets(live_center, FIRE_ICE_RESONANCE_RADIUS, center_target if is_instance_valid(center_target) else null)
+		var origin_from: Vector3 = controller.global_position if is_instance_valid(controller) else player_pos
+		var thermal_tint: Color = Color(1.0, 0.88, 0.64)
+		for t_node: Node3D in targets:
+			if not is_instance_valid(t_node):
+				continue
+			t_node.receive_hit(FIRE_ICE_RESONANCE_DAMAGE)
+			var push: Vector3 = t_node.global_position - live_center
+			push.y = 0.0
+			if push.length_squared() < 0.04:
+				push = t_node.global_position - origin_from
+				push.y = 0.0
+			var push_dir: Vector3 = push.normalized() if push.length_squared() > 0.001 else Vector3.FORWARD
+			if t_node.has_method("apply_heavy_blast_knockback"):
+				t_node.apply_heavy_blast_knockback(push_dir, FIRE_ICE_RESONANCE_KNOCKBACK, FIRE_ICE_RESONANCE_STAGGER, 0.055, thermal_tint, 18.0)
+			else:
+				if t_node.has_method("apply_stagger"):
+					t_node.apply_stagger(FIRE_ICE_RESONANCE_STAGGER)
+				if t_node.has_method("apply_hit_reaction"):
+					t_node.apply_hit_reaction(push_dir, FIRE_ICE_RESONANCE_KNOCKBACK, 0.055, thermal_tint)
+			_apply_resonance_target_posture(t_node, FIRE_ICE_RESONANCE_POSTURE_DAMAGE)
+		if DisplayServer.get_name() != "headless":
+			_apply_resonance_camera_blast_pulse()
+	)
+	elemental_resonance_triggered.emit(&"fire_ice", center_target, burst_pos)
+
+## 2. 冰 + 雷：「寒雷碎甲」（中等范围震荡伤害 + 5.5s 碎甲易伤 +25% + 超导折线雷弧）
+func _trigger_lightning_ice_resonance(center_target: Node3D) -> void:
+	if not is_instance_valid(center_target):
+		return
+	var center_pos: Vector3 = center_target.global_position
+	var burst_pos: Vector3 = center_pos + Vector3.UP * 1.05
+	var player_pos: Vector3 = controller.global_position if is_instance_valid(controller) else center_pos
+	resonance_hitstop_remaining = maxf(resonance_hitstop_remaining, LIGHTNING_ICE_RESONANCE_HITSTOP)
+
+	if DisplayServer.get_name() != "headless":
+		var host: Node = _resolve_resonance_host()
+		VFXFactory.spawn_resonance_burst(&"lightning_ice", burst_pos, host, center_target)
+		CombatSFX.play_resonance_beat(self, &"lightning_ice", 1)
+
+	var seq_tw: Tween = create_tween()
+	seq_tw.set_ignore_time_scale(true)
+	seq_tw.tween_interval(0.05)
+	seq_tw.tween_callback(func() -> void:
+		if not is_instance_valid(self):
+			return
+		CombatSFX.play_resonance_beat(self, &"lightning_ice", 2)
+		var live_center: Vector3 = center_target.global_position if is_instance_valid(center_target) else center_pos
+		var targets: Array[Node3D] = _collect_resonance_targets(live_center, LIGHTNING_ICE_RESONANCE_RADIUS, center_target if is_instance_valid(center_target) else null)
+		var origin_from: Vector3 = controller.global_position if is_instance_valid(controller) else player_pos
+		var ice_elec_tint: Color = Color(0.75, 0.92, 1.0)
+		for t_node: Node3D in targets:
+			if not is_instance_valid(t_node):
+				continue
+			t_node.receive_hit(LIGHTNING_ICE_RESONANCE_DAMAGE)
+			if t_node.has_method("apply_armor_shatter"):
+				t_node.apply_armor_shatter(LIGHTNING_ICE_ARMOR_SHATTER_DURATION, LIGHTNING_ICE_ARMOR_SHATTER_MULT)
+			var push: Vector3 = t_node.global_position - live_center
+			push.y = 0.0
+			if push.length_squared() < 0.04:
+				push = t_node.global_position - origin_from
+				push.y = 0.0
+			var push_dir: Vector3 = push.normalized() if push.length_squared() > 0.001 else Vector3.FORWARD
+			if t_node.has_method("apply_stagger"):
+				t_node.apply_stagger(LIGHTNING_ICE_RESONANCE_STAGGER)
+			if t_node.has_method("apply_hit_reaction"):
+				t_node.apply_hit_reaction(push_dir, LIGHTNING_ICE_RESONANCE_KNOCKBACK, 0.055, ice_elec_tint)
+			_apply_resonance_target_posture(t_node, LIGHTNING_ICE_RESONANCE_POSTURE_DAMAGE)
+		if DisplayServer.get_name() != "headless" and is_instance_valid(controller) and is_instance_valid(controller.camera_rig):
+			if controller.camera_rig.has_method("impulse_shake"):
+				controller.camera_rig.impulse_shake(0.76, 0.28, Vector3(0.0, -0.10, 0.0), 0.68)
+			_apply_resonance_camera_blast_pulse()
+	)
+	elemental_resonance_triggered.emit(&"lightning_ice", center_target, burst_pos)
+
+## 3. 冰 + 玄墨：「寒江雪」（立即 0.35s 凝滞 + 3.2s 强力迟缓 + 0.32s 后凝墨碎晶二段爆伤）
+func _trigger_ink_ice_resonance(center_target: Node3D) -> void:
+	if not is_instance_valid(center_target):
+		return
+	var center_pos: Vector3 = center_target.global_position
+	var burst_pos: Vector3 = center_pos + Vector3.UP * 1.02
+	var player_pos: Vector3 = controller.global_position if is_instance_valid(controller) else center_pos
+	resonance_hitstop_remaining = maxf(resonance_hitstop_remaining, INK_ICE_RESONANCE_HITSTOP)
+
+	if DisplayServer.get_name() != "headless":
+		var host: Node = _resolve_resonance_host()
+		VFXFactory.spawn_resonance_burst(&"ink_ice", burst_pos, host, center_target)
+		CombatSFX.play_resonance_beat(self, &"ink_ice", 1)
+
+	# 第一段（0.0s）：立即施加 0.35s 冻滞 + 3.2s 强力迟缓，并附带轻触凝墨冰封伤害
+	var stage1_targets: Array[Node3D] = _collect_resonance_targets(center_pos, INK_ICE_RESONANCE_RADIUS, center_target)
+	for t_node: Node3D in stage1_targets:
+		if not is_instance_valid(t_node):
+			continue
+		t_node.receive_hit(INK_ICE_RESONANCE_STAGE1_DAMAGE)
+		if t_node.has_method("apply_ink_frost_bind"):
+			t_node.apply_ink_frost_bind(INK_ICE_RESONANCE_FREEZE_SEC, INK_ICE_RESONANCE_SLOW_DURATION, INK_ICE_RESONANCE_SLOW_SCALE)
+
+	# 第二段（0.32s）：墨晶尖刺崩碎瞬间兑现二段爆伤 + 硬直击退
+	var seq_tw: Tween = create_tween()
+	seq_tw.set_ignore_time_scale(true)
+	seq_tw.tween_interval(INK_ICE_RESONANCE_SHATTER_DELAY)
+	seq_tw.tween_callback(func() -> void:
+		if not is_instance_valid(self):
+			return
+		CombatSFX.play_resonance_beat(self, &"ink_ice", 2)
+		var live_center: Vector3 = center_target.global_position if is_instance_valid(center_target) else center_pos
+		var stage2_targets: Array[Node3D] = []
+		var seen: Dictionary = {}
+		for old_t: Node3D in stage1_targets:
+			if is_instance_valid(old_t) and old_t.has_method("receive_hit"):
+				seen[old_t.get_instance_id()] = true
+				stage2_targets.append(old_t)
+		for ref_t: Node3D in _collect_resonance_targets(live_center, INK_ICE_RESONANCE_RADIUS, center_target if is_instance_valid(center_target) else null):
+			if is_instance_valid(ref_t) and not seen.has(ref_t.get_instance_id()):
+				seen[ref_t.get_instance_id()] = true
+				stage2_targets.append(ref_t)
+		var origin_from: Vector3 = controller.global_position if is_instance_valid(controller) else player_pos
+		var ink_frost_tint: Color = Color(0.86, 0.93, 0.98)
+		for t_node: Node3D in stage2_targets:
+			if not is_instance_valid(t_node):
+				continue
+			t_node.receive_hit(INK_ICE_RESONANCE_STAGE2_DAMAGE)
+			var push: Vector3 = t_node.global_position - live_center
+			push.y = 0.0
+			if push.length_squared() < 0.04:
+				push = t_node.global_position - origin_from
+				push.y = 0.0
+			var push_dir: Vector3 = push.normalized() if push.length_squared() > 0.001 else Vector3.FORWARD
+			if t_node.has_method("apply_heavy_blast_knockback"):
+				t_node.apply_heavy_blast_knockback(push_dir, INK_ICE_RESONANCE_KNOCKBACK, INK_ICE_RESONANCE_STAGGER, 0.055, ink_frost_tint, 15.0)
+			else:
+				if t_node.has_method("apply_stagger"):
+					t_node.apply_stagger(INK_ICE_RESONANCE_STAGGER)
+				if t_node.has_method("apply_hit_reaction"):
+					t_node.apply_hit_reaction(push_dir, INK_ICE_RESONANCE_KNOCKBACK, 0.055, ink_frost_tint)
+			_apply_resonance_target_posture(t_node, INK_ICE_RESONANCE_POSTURE_DAMAGE)
+		if DisplayServer.get_name() != "headless" and is_instance_valid(controller) and is_instance_valid(controller.camera_rig):
+			_apply_resonance_camera_blast_pulse()
+	)
+	elemental_resonance_triggered.emit(&"ink_ice", center_target, burst_pos)
+
+## 4. 火 + 玄墨：「焚墨爆」（高额瞬时范围爆伤 + 4.0s「焚烬灼烧」持续掉血）
+func _trigger_fire_ink_resonance(center_target: Node3D) -> void:
+	if not is_instance_valid(center_target):
+		return
+	var center_pos: Vector3 = center_target.global_position
+	var burst_pos: Vector3 = center_pos + Vector3.UP * 1.02
+	var player_pos: Vector3 = controller.global_position if is_instance_valid(controller) else center_pos
+	resonance_hitstop_remaining = maxf(resonance_hitstop_remaining, FIRE_INK_RESONANCE_HITSTOP)
+
+	if DisplayServer.get_name() != "headless":
+		var host: Node = _resolve_resonance_host()
+		VFXFactory.spawn_resonance_burst(&"fire_ink", burst_pos, host, center_target)
+		CombatSFX.play_resonance_beat(self, &"fire_ink", 1)
+
+	var seq_tw: Tween = create_tween()
+	seq_tw.set_ignore_time_scale(true)
+	seq_tw.tween_interval(0.05)
+	seq_tw.tween_callback(func() -> void:
+		if not is_instance_valid(self):
+			return
+		CombatSFX.play_resonance_beat(self, &"fire_ink", 2)
+		var live_center: Vector3 = center_target.global_position if is_instance_valid(center_target) else center_pos
+		var targets: Array[Node3D] = _collect_resonance_targets(live_center, FIRE_INK_RESONANCE_RADIUS, center_target if is_instance_valid(center_target) else null)
+		var origin_from: Vector3 = controller.global_position if is_instance_valid(controller) else player_pos
+		var burn_ink_tint: Color = Color(1.0, 0.45, 0.12)
+		for t_node: Node3D in targets:
+			if not is_instance_valid(t_node):
+				continue
+			t_node.receive_hit(FIRE_INK_RESONANCE_DAMAGE)
+			if t_node.has_method("apply_burn_ink_dot"):
+				t_node.apply_burn_ink_dot(FIRE_INK_RESONANCE_DOT_DURATION, FIRE_INK_RESONANCE_DOT_DPS)
+			var push: Vector3 = t_node.global_position - live_center
+			push.y = 0.0
+			if push.length_squared() < 0.04:
+				push = t_node.global_position - origin_from
+				push.y = 0.0
+			var push_dir: Vector3 = push.normalized() if push.length_squared() > 0.001 else Vector3.FORWARD
+			if t_node.has_method("apply_heavy_blast_knockback"):
+				t_node.apply_heavy_blast_knockback(push_dir, FIRE_INK_RESONANCE_KNOCKBACK, FIRE_INK_RESONANCE_STAGGER, 0.055, burn_ink_tint, 18.0)
+			else:
+				if t_node.has_method("apply_stagger"):
+					t_node.apply_stagger(FIRE_INK_RESONANCE_STAGGER)
+				if t_node.has_method("apply_hit_reaction"):
+					t_node.apply_hit_reaction(push_dir, FIRE_INK_RESONANCE_KNOCKBACK, 0.055, burn_ink_tint)
+			_apply_resonance_target_posture(t_node, FIRE_INK_RESONANCE_POSTURE_DAMAGE)
+		if DisplayServer.get_name() != "headless":
+			_apply_resonance_camera_blast_pulse()
+	)
+	elemental_resonance_triggered.emit(&"fire_ink", center_target, burst_pos)
+
+## 5. 雷 + 玄墨：「墨雷劫」（高额瞬时雷墨爆伤 + 0.5s 短促震慑打断 + 至多 2 名邻近目标链式墨雷弧 / 单敌 0.22s 二段余雷）
+func _trigger_lightning_ink_resonance(center_target: Node3D) -> void:
+	if not is_instance_valid(center_target):
+		return
+	var center_pos: Vector3 = center_target.global_position
+	var burst_pos: Vector3 = center_pos + Vector3.UP * 1.05
+	var player_pos: Vector3 = controller.global_position if is_instance_valid(controller) else center_pos
+	resonance_hitstop_remaining = maxf(resonance_hitstop_remaining, LIGHTNING_INK_RESONANCE_HITSTOP)
+
+	# 检索 5.5m 范围内除主目标外至多 2 名存活邻近敌人（按距离升序）
+	var chain_candidates: Array[Node3D] = []
+	var nearby_all: Array[Node3D] = _collect_resonance_targets(center_pos, LIGHTNING_INK_RESONANCE_CHAIN_RADIUS, center_target)
+	for cand: Node3D in nearby_all:
+		if not is_instance_valid(cand) or cand == center_target:
+			continue
+		if "health" in cand and float(cand.get("health")) <= 0.0:
+			continue
+		chain_candidates.append(cand)
+	chain_candidates.sort_custom(func(a: Node3D, b: Node3D) -> bool:
+		return a.global_position.distance_squared_to(center_pos) < b.global_position.distance_squared_to(center_pos)
+	)
+	var chain_targets: Array[Node3D] = []
+	for ci: int in range(mini(chain_candidates.size(), LIGHTNING_INK_RESONANCE_CHAIN_MAX_TARGETS)):
+		chain_targets.append(chain_candidates[ci])
+
+	if DisplayServer.get_name() != "headless":
+		var host: Node = _resolve_resonance_host()
+		VFXFactory.spawn_resonance_burst(&"lightning_ink", burst_pos, host, center_target)
+		CombatSFX.play_resonance_beat(self, &"lightning_ink", 1)
+
+	var seq_tw: Tween = create_tween()
+	seq_tw.set_ignore_time_scale(true)
+	seq_tw.tween_interval(0.06)
+	seq_tw.tween_callback(func() -> void:
+		if not is_instance_valid(self):
+			return
+		CombatSFX.play_resonance_beat(self, &"lightning_ink", 2)
+		var live_center: Vector3 = center_target.global_position if is_instance_valid(center_target) else center_pos
+		var targets: Array[Node3D] = _collect_resonance_targets(live_center, LIGHTNING_INK_RESONANCE_RADIUS, center_target if is_instance_valid(center_target) else null)
+		var origin_from: Vector3 = controller.global_position if is_instance_valid(controller) else player_pos
+		var ink_elec_tint: Color = Color(0.76, 0.92, 1.0)
+		for t_node: Node3D in targets:
+			if not is_instance_valid(t_node):
+				continue
+			t_node.receive_hit(LIGHTNING_INK_RESONANCE_DAMAGE)
+			if t_node.has_method("apply_lightning_stun_pulse"):
+				t_node.apply_lightning_stun_pulse(LIGHTNING_INK_RESONANCE_STAGGER, 0.16, 0.24, ink_elec_tint)
+			elif t_node.has_method("apply_stagger"):
+				t_node.apply_stagger(LIGHTNING_INK_RESONANCE_STAGGER)
+			var push: Vector3 = t_node.global_position - live_center
+			push.y = 0.0
+			if push.length_squared() < 0.04:
+				push = t_node.global_position - origin_from
+				push.y = 0.0
+			var push_dir: Vector3 = push.normalized() if push.length_squared() > 0.001 else Vector3.FORWARD
+			if t_node.has_method("apply_hit_reaction"):
+				t_node.apply_hit_reaction(push_dir, LIGHTNING_INK_RESONANCE_KNOCKBACK, 0.05, ink_elec_tint)
+			_apply_resonance_target_posture(t_node, LIGHTNING_INK_RESONANCE_POSTURE_DAMAGE)
+
+		# 若存在邻近目标：立刻传导至多 2 道链式黑白墨雷弧并造成次级伤害
+		if not chain_targets.is_empty():
+			var host_c: Node = _resolve_resonance_host()
+			var chain_from: Vector3 = live_center + Vector3.UP * 1.15
+			for ct: Node3D in chain_targets:
+				if not is_instance_valid(ct):
+					continue
+				if "health" in ct and float(ct.get("health")) <= 0.0:
+					continue
+				if DisplayServer.get_name() != "headless" and is_instance_valid(host_c):
+					VFXFactory.spawn_resonance_lightning_ink_chain_arc(host_c, chain_from, ct.global_position + Vector3.UP * 1.15)
+				ct.receive_hit(LIGHTNING_INK_RESONANCE_CHAIN_DAMAGE)
+				if ct.has_method("apply_lightning_stun_pulse"):
+					ct.apply_lightning_stun_pulse(0.38, 0.12, 0.18, ink_elec_tint)
+				elif ct.has_method("apply_stagger"):
+					ct.apply_stagger(0.38)
+				_apply_resonance_target_posture(ct, LIGHTNING_INK_RESONANCE_POSTURE_DAMAGE * 0.55)
+
+		if DisplayServer.get_name() != "headless" and is_instance_valid(controller) and is_instance_valid(controller.camera_rig):
+			if controller.camera_rig.has_method("impulse_shake"):
+				controller.camera_rig.impulse_shake(0.78, 0.28, Vector3(0.0, -0.11, 0.0), 0.70)
+			_apply_resonance_camera_blast_pulse()
+	)
+
+	# 若场上仅 1 名敌人（无邻近传导目标）：0.22s 后于同一目标身上补劈一道精悍的二段余雷
+	if chain_targets.is_empty():
+		var solo_tw: Tween = create_tween()
+		solo_tw.set_ignore_time_scale(true)
+		solo_tw.tween_interval(LIGHTNING_INK_RESONANCE_SOLO_SECOND_DELAY)
+		solo_tw.tween_callback(func() -> void:
+			if not is_instance_valid(self) or not is_instance_valid(center_target):
+				return
+			if "health" in center_target and float(center_target.get("health")) <= 0.0:
+				return
+			var strike_pos: Vector3 = center_target.global_position + Vector3.UP * 1.05
+			if DisplayServer.get_name() != "headless":
+				var host_s: Node = _resolve_resonance_host()
+				VFXFactory.spawn_resonance_lightning_ink_second_strike(host_s, strike_pos, center_target)
+				CombatSFX.play_resonance_beat(self, &"lightning_ink", 3)
+			center_target.receive_hit(LIGHTNING_INK_RESONANCE_SOLO_SECOND_DAMAGE)
+			if center_target.has_method("apply_lightning_stun_pulse"):
+				center_target.apply_lightning_stun_pulse(0.36, 0.10, 0.16, Color(0.82, 0.95, 1.0))
+			_apply_resonance_target_posture(center_target, LIGHTNING_INK_RESONANCE_POSTURE_DAMAGE * 0.5)
+		)
+
+	elemental_resonance_triggered.emit(&"lightning_ink", center_target, burst_pos)
 
 func record_executed_skill(skill: Node, cast_position: Vector3, cast_direction: Vector3) -> void:
 	if skill == null:
@@ -2584,14 +2983,14 @@ func _physics_process(delta: float) -> void:
 				heavy_cue_fired = true
 				CombatVFX.spawn_afterimage(controller.visual, controller.get_parent(),
 					Color(0.06, 0.10, 0.14), Color(0.86, 0.96, 1.0), 0.19, 2.1)
-				CombatVFX.spawn_shock_ring(controller.get_parent(), controller.global_position + Vector3.UP * 0.96,
-					Vector3.UP, Color(0.76, 0.90, 1.0), Color(0.95, 0.98, 1.0), 3.1, 0.22)
+				VFXFactory.spawn_shockwave_ring(controller.get_parent(), controller.global_position + Vector3.UP * 0.96,
+					Vector3.UP, 2.45, 0.20, {"weapon_style": &"long_blade", "element_type": &"none", "is_light_attack": true})
 			elif stage == 2 and not heavy_cue_fired and stage_elapsed >= 0.24:
 				heavy_cue_fired = true
 				CombatVFX.spawn_afterimage(controller.visual, controller.get_parent(),
 					Color(0.06, 0.12, 0.18), Color(0.78, 0.94, 1.0), 0.23, 2.5)
-				CombatVFX.spawn_shock_ring(controller.get_parent(), controller.global_position + Vector3.UP * 0.96,
-					Vector3.UP, Color(0.74, 0.90, 1.0), Color(0.96, 0.99, 1.0), 3.8, 0.26)
+				VFXFactory.spawn_shockwave_ring(controller.get_parent(), controller.global_position + Vector3.UP * 0.96,
+					Vector3.UP, 2.95, 0.22, {"weapon_style": &"long_blade", "element_type": &"none", "is_light_attack": true})
 			elif stage == 3:
 				if not finisher_slam_fired and stage_elapsed >= 0.22:
 					finisher_slam_fired = true
@@ -2622,15 +3021,15 @@ func _physics_process(delta: float) -> void:
 					CombatSFX.play(self, &"attack_light_swing", 0.86, -3.5, 0.03)
 					CombatVFX.spawn_afterimage(controller.visual, controller.get_parent(),
 						Color(0.06, 0.14, 0.26), Color(0.52, 0.88, 1.0), 0.28, 2.8)
-					CombatVFX.spawn_shock_ring(controller.get_parent(), controller.global_position + Vector3.UP * 0.95,
-						Vector3.UP, Color(0.42, 0.84, 1.0), Color(0.92, 0.98, 1.0), 2.5, 0.24)
+					VFXFactory.spawn_shockwave_ring(controller.get_parent(), controller.global_position + Vector3.UP * 0.95,
+						Vector3.UP, 1.95, 0.18, {"weapon_style": &"straight_sword", "element_type": &"none", "is_light_attack": true})
 				if not finisher_spin2_fired and stage_elapsed >= 0.58:
 					finisher_spin2_fired = true
 					CombatSFX.play(self, &"attack_heavy_swing", 1.04, -2.5, 0.03)
 					CombatVFX.spawn_afterimage(controller.visual, controller.get_parent(),
 						Color(0.14, 0.12, 0.08), Color(1.0, 0.84, 0.42), 0.30, 3.3)
-					CombatVFX.spawn_shock_ring(controller.get_parent(), controller.global_position + Vector3.UP * 0.95,
-						Vector3.UP, Color(0.50, 0.86, 1.0), Color(1.0, 0.86, 0.44), 3.1, 0.26)
+					VFXFactory.spawn_shockwave_ring(controller.get_parent(), controller.global_position + Vector3.UP * 0.95,
+						Vector3.UP, 2.40, 0.20, {"weapon_style": &"straight_sword", "element_type": &"none", "is_light_attack": true})
 				if not finisher_slam_fired and stage_elapsed >= 0.88:
 					finisher_slam_fired = true
 					CombatSFX.play(self, &"attack_heavy_swing", 0.82, -1.5, 0.02)
@@ -2638,8 +3037,8 @@ func _physics_process(delta: float) -> void:
 					fwd.y = 0.0
 					fwd = fwd.normalized() if fwd.length_squared() > 0.001 else Vector3.FORWARD
 					var slam_pt: Vector3 = controller.global_position + fwd * 1.15 + Vector3.UP * 0.08
-					CombatVFX.spawn_shock_ring(controller.get_parent(), slam_pt, Vector3.UP,
-						Color(0.48, 0.86, 1.0), Color(1.0, 0.86, 0.44), 3.9, 0.36)
+					VFXFactory.spawn_shockwave_ring(controller.get_parent(), slam_pt, Vector3.UP,
+						2.95, 0.22, {"weapon_style": &"straight_sword", "element_type": &"none", "is_light_attack": true, "is_ground_slam": true})
 					if is_instance_valid(controller.camera_rig) and controller.camera_rig.has_method("impulse_shake"):
 						controller.camera_rig.impulse_shake(0.26, 0.15, Vector3(0.0, -0.05, 0.0), 0.38)
 	var remaining: float = _get_swing_end(stage) - weapon.elapsed
@@ -2680,8 +3079,8 @@ func _spawn_zanbato_finisher_slam_vfx(host: Node, origin: Vector3, fwd: Vector3)
 	var crater_mat := ShaderMaterial.new()
 	crater_mat.shader = GROUND_CRATER_SLAM_SHADER
 	crater_mat.set_shader_parameter("progress", 0.0)
-	crater_mat.set_shader_parameter("ember_color", Color(1.0, 0.86, 0.56))
-	crater_mat.set_shader_parameter("core_color", Color(1.0, 0.98, 0.92))
+	crater_mat.set_shader_parameter("ember_color", Color(0.32, 0.35, 0.39))
+	crater_mat.set_shader_parameter("core_color", Color(0.48, 0.52, 0.57))
 	crater.material_override = crater_mat
 	host.add_child(crater)
 	crater.global_transform = Transform3D(yaw_basis, slam_pt + Vector3.UP * 0.032)
@@ -2690,9 +3089,9 @@ func _spawn_zanbato_finisher_slam_vfx(host: Node, origin: Vector3, fwd: Vector3)
 	c_tw.tween_method(func(v: float): crater_mat.set_shader_parameter("progress", v), 0.0, 1.0, 1.15)
 	c_tw.tween_callback(crater.queue_free)
 
-	# 2. 地面冷钢冲击气浪环（克制的 5.2m 地面扩散波，比直剑 3.9m 更有重武器分量，不越界成技能特效）
-	CombatVFX.spawn_shock_ring(host, slam_pt + Vector3.UP * 0.06, Vector3.UP,
-		Color(0.76, 0.82, 0.90), Color(1.0, 0.96, 0.88), 5.2, 0.34)
+	# 2. 地面贴地暗灰破风气浪环（收缩至 3.95m / 0.24s，无白光泛光）
+	VFXFactory.spawn_shockwave_ring(host, slam_pt + Vector3.UP * 0.06, Vector3.UP,
+		3.95, 0.24, {"weapon_style": &"zanbato", "element_type": &"none", "is_light_attack": true, "is_ground_slam": true})
 
 	# 3. 贴地环形扬尘气浪（复用软深度混合体积烟尘着色器，呈现真实重劈震地扬尘）
 	var dust := CPUParticles3D.new()
@@ -2850,9 +3249,6 @@ func _spawn_zanbato_finisher_slam_vfx(host: Node, origin: Vector3, fwd: Vector3)
 		if is_instance_valid(sparks):
 			sparks.queue_free())
 
-	# 6. 克制的落地瞬间暖钢反光点源（复用无阴影池化点光）
-	VFXFactory.trigger_pooled_flash_light(host, slam_pt + Vector3.UP * 0.35, Color(1.0, 0.93, 0.78), 2.6, 4.2, 0.15, false)
-
 func _get_crescent_wave_mesh() -> Mesh:
 	if _cached_crescent_mesh != null:
 		return _cached_crescent_mesh
@@ -2885,20 +3281,22 @@ func _spawn_long_blade_crescent_finisher_vfx(host: Node, origin: Vector3, fwd: V
 	var slash_origin: Vector3 = origin + Vector3.UP * 1.06 + fwd * 0.18
 	var cmesh := _get_crescent_wave_mesh()
 	if cmesh != null:
-		var wmat := ShaderMaterial.new()
-		wmat.shader = CRESCENT_WAVE_SHADER
-		wmat.set_shader_parameter("progress", 0.0)
-		wmat.set_shader_parameter("intensity", 2.45)
-		wmat.render_priority = 2
+		var wmat := VFXFactory.create_air_slash_material({
+			"weapon_style": &"long_blade",
+			"element_type": &"none",
+			"is_light_attack": true,
+			"outer_edge_at_v0": 1.0,
+			"render_priority": 2,
+		})
 		var wnode := MeshInstance3D.new()
 		wnode.mesh = cmesh
 		wnode.material_override = wmat
 		wnode.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		host.add_child(wnode)
-		# 克制的斜劈微倾角 (-12°)，保证两翼离地完整展现半月弧形并精准朝向正前方
+		# 克制的斜劈微倾角 (-12°)，保留原半月弧形并收紧至贴合真实刀长（~0.78x），残影 0.22s
 		var base_rot := Basis(Vector3.UP, yaw) * Basis(Vector3.FORWARD, deg_to_rad(-12.0))
-		var start_scl := Vector3(0.84, 1.0, 0.84)
-		var end_scl := Vector3(1.16, 1.0, 1.16)
+		var start_scl := Vector3(0.68, 1.0, 0.68)
+		var end_scl := Vector3(0.92, 1.0, 0.92)
 		wnode.global_transform = Transform3D(base_rot.scaled_local(start_scl), slash_origin)
 		wnode.reset_physics_interpolation()
 		var w_tw := wnode.create_tween()
@@ -2906,14 +3304,14 @@ func _spawn_long_blade_crescent_finisher_vfx(host: Node, origin: Vector3, fwd: V
 			if not is_instance_valid(wnode):
 				return
 			var ease_p := 1.0 - pow(1.0 - p, 2.2)
-			var pos: Vector3 = slash_origin + fwd * (0.65 * ease_p)
+			var pos: Vector3 = slash_origin + fwd * (0.52 * ease_p)
 			var scl: Vector3 = start_scl.lerp(end_scl, ease_p)
 			wnode.global_transform = Transform3D(base_rot.scaled_local(scl), pos)
 			wmat.set_shader_parameter("progress", p)
-		w_tw.tween_method(update_wave, 0.0, 1.0, 0.28)
+			wmat.set_shader_parameter("dissolve_progress", p)
+		w_tw.tween_method(update_wave, 0.0, 1.0, 0.22)
 		w_tw.tween_callback(wnode.queue_free)
 
 	var arc_pt: Vector3 = origin + fwd * 1.15 + Vector3.UP * 0.94
-	CombatVFX.spawn_shock_ring(host, arc_pt, Vector3.UP,
-		Color(0.84, 0.94, 1.0), Color(1.0, 0.95, 0.78), 3.6, 0.24)
-	VFXFactory.trigger_pooled_flash_light(host, arc_pt + Vector3.UP * 0.15, Color(0.96, 0.97, 1.0), 1.9, 4.0, 0.13, false)
+	VFXFactory.spawn_shockwave_ring(host, arc_pt, Vector3.UP,
+		2.85, 0.20, {"weapon_style": &"long_blade", "element_type": &"none", "is_light_attack": true})

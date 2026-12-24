@@ -92,21 +92,67 @@ static func play_resonance_beat(context: Node, resonance_type: StringName, beat_
 		return
 	if context == null or not is_instance_valid(context) or not context.is_inside_tree():
 		return
-	if resonance_type != &"fire_lightning":
-		return
-	match beat_index:
-		1:
-			# 第 1 拍（0.08s）：天雷劈落脆响与雷霆轰鸣
-			play(context, &"ult_dragon_roar_thunder", 1.24, -1.2, 0.025)
-		2:
-			# 第 2 拍（0.24s）：爆心烈焰引燃 + 沉重爆破肉感
-			play(context, &"ult_moon_shatter", 0.90, -0.2, 0.02)
-			play(context, &"attack_hit_heavy", 0.72, 0.2, 0.02)
-		3:
-			# 第 3 拍（0.30s）：贴地双色冲击环震荡外推
-			play(context, &"ult_frost_shatter", 0.76, -2.2, 0.02)
-		_:
-			pass
+	if resonance_type == &"fire_lightning":
+		match beat_index:
+			1:
+				# 第 1 拍（0.08s）：天雷劈落脆响与雷霆轰鸣
+				play(context, &"ult_dragon_roar_thunder", 1.24, -1.2, 0.025)
+			2:
+				# 第 2 拍（0.24s）：爆心烈焰引燃 + 沉重爆破肉感
+				play(context, &"ult_moon_shatter", 0.90, -0.2, 0.02)
+				play(context, &"attack_hit_heavy", 0.72, 0.2, 0.02)
+			3:
+				# 第 3 拍（0.30s）：贴地双色冲击环震荡外推
+				play(context, &"ult_frost_shatter", 0.76, -2.2, 0.02)
+			_:
+				pass
+	elif resonance_type == &"fire_ice":
+		match beat_index:
+			1:
+				play(context, &"ult_frost_shatter", 1.16, -1.4, 0.02)
+			2:
+				play(context, &"ult_moon_shatter", 0.86, 0.0, 0.02)
+				play(context, &"attack_hit_heavy", 0.78, -0.4, 0.02)
+			_:
+				pass
+	elif resonance_type == &"lightning_ice":
+		match beat_index:
+			1:
+				play(context, &"ult_dragon_roar_thunder", 1.38, -1.8, 0.02)
+			2:
+				play(context, &"ult_frost_shatter", 1.18, -0.6, 0.02)
+				play(context, &"attack_hit_heavy", 0.92, -1.4, 0.02)
+			_:
+				pass
+	elif resonance_type == &"ink_ice":
+		match beat_index:
+			1:
+				play(context, &"ult_frost_shatter", 0.88, -2.0, 0.02)
+			2:
+				play(context, &"ult_frost_shatter", 1.22, -0.4, 0.02)
+				play(context, &"ult_moon_shatter", 0.96, -1.2, 0.02)
+			_:
+				pass
+	elif resonance_type == &"fire_ink":
+		match beat_index:
+			1:
+				play(context, &"ult_moon_shatter", 0.94, -1.2, 0.02)
+			2:
+				play(context, &"ult_moon_shatter", 0.80, -0.2, 0.02)
+				play(context, &"attack_hit_heavy", 0.76, 0.0, 0.02)
+			_:
+				pass
+	elif resonance_type == &"lightning_ink":
+		match beat_index:
+			1:
+				play(context, &"ult_dragon_roar_thunder", 1.30, -1.4, 0.02)
+			2:
+				play(context, &"attack_hit_heavy", 0.86, -0.6, 0.02)
+				play(context, &"ult_frost_shatter", 0.84, -2.0, 0.02)
+			3:
+				play(context, &"ult_dragon_roar_thunder", 1.46, -2.4, 0.02)
+			_:
+				pass
 
 static func _ensure_pool(host: Node) -> Node:
 	var existing := host.get_node_or_null(POOL_NODE_NAME)

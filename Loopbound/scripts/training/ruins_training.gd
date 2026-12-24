@@ -57,8 +57,24 @@ func build_player() -> void:
 		combat.deflect_succeeded.connect(func(_attacker: Node, _pt: Vector3, _is_proj: bool) -> void:
 			show_feedback("精准弹反！"))
 	if combat.has_signal("elemental_resonance_triggered"):
-		combat.elemental_resonance_triggered.connect(func(_res_type: StringName, _tgt: Node3D, _pos: Vector3) -> void:
-			show_feedback("爆雷共鸣！"))
+		combat.elemental_resonance_triggered.connect(_on_elemental_resonance_triggered)
+
+func _on_elemental_resonance_triggered(resonance_type: StringName, _target: Node3D, _pos: Vector3) -> void:
+	match resonance_type:
+		&"fire_ink":
+			show_feedback("焚墨共鸣!")
+		&"lightning_ink":
+			show_feedback("墨雷共鸣!")
+		&"fire_ice":
+			show_feedback("炽霜共鸣!")
+		&"lightning_ice":
+			show_feedback("寒雷共鸣!")
+		&"ink_ice":
+			show_feedback("寒江共鸣!")
+		&"fire_lightning":
+			show_feedback("爆雷共鸣!")
+		_:
+			pass
 
 func _get_alive_guard_count() -> int:
 	var count: int = 0

@@ -26,6 +26,8 @@ const MAIN_FONT_PATH: String = "res://assets/fonts/SourceHanSerifCN-SemiBold.otf
 const CALLIGRAPHY_FONT_PATH: String = "res://assets/fonts/MaShanZheng-Regular.ttf"
 const MARK_FIRE_CHAR_COLOR: Color = Color(1.0, 0.93, 0.74, 1.0)
 const MARK_LIGHTNING_CHAR_COLOR: Color = Color(0.929, 0.976, 1.0, 1.0)
+const MARK_ICE_CHAR_COLOR: Color = Color(0.969, 0.988, 1.0, 1.0)
+const MARK_INK_CHAR_COLOR: Color = Color(0.925, 0.918, 0.894, 1.0)
 const MARK_MERGE_SPLIT_OFFSET: float = 0.32
 const MARK_MERGE_IMPACT_TIME: float = 0.08
 const MARK_IMMUNITY_REVEAL_DELAY: float = 0.30
@@ -60,6 +62,18 @@ var active_element_mark: StringName = &""
 var mark_source_cast_id: int = 0
 var resonance_immunity_timer: float = 0.0
 var _mark_pulse_time: float = 0.0
+## 冰系共鸣衍生状态（无飘字，全靠敌身克制状态微粒与动作/受击反馈传达）
+var armor_shatter_timer: float = 0.0
+var armor_shatter_damage_mult: float = 1.25
+var _armor_shatter_vfx: Node3D = null
+var frost_slow_timer: float = 0.0
+var frost_slow_scale: float = 0.45
+var _ink_frost_slow_vfx: Node3D = null
+## 火+玄墨「焚烬灼烧」持续掉血状态（4.0s 期间目标周身飘起暗黑焦灰片与微小亮橙火星，无飘字）
+var burn_ink_timer: float = 0.0
+var burn_ink_tick_accum: float = 0.0
+var burn_ink_dps: float = 30.0
+var _burn_ink_vfx: Node3D = null
 var _hp_trail_ratio: float = 1.0
 var _hp_trail_hold_timer: float = 0.0
 var _hp_last_drawn_ratio: float = -1.0
@@ -82,6 +96,8 @@ var _resonance_merge_tween: Tween = null
 static var _hp_frame_img_cache: Image = null
 static var _seal_tex_fire: Texture2D = null
 static var _seal_tex_lightning: Texture2D = null
+static var _seal_tex_ice: Texture2D = null
+static var _seal_tex_ink: Texture2D = null
 static var _seal_tex_immune: Texture2D = null
 static var _main_font_cache: Font = null
 static var _calligraphy_font_cache: Font = null
@@ -276,11 +292,50 @@ static func _build_seal_medallion_texture(source_tex: Texture2D, center_tint: Co
 				img.set_pixel(x, y, px)
 	return ImageTexture.create_from_image(img)
 
+static func _build_recolored_seal_texture(source_tex: Texture2D, rim_tint: Color, center_tint: Color) -> Texture2D:
+	if source_tex == null:
+		return null
+	var src_img: Image = source_tex.get_image()
+	if src_img == null or src_img.is_empty():
+		return source_tex
+	var img: Image = src_img.duplicate() as Image
+	if img.get_format() != Image.FORMAT_RGBA8:
+		img.convert(Image.FORMAT_RGBA8)
+	var w: int = img.get_width()
+	var h: int = img.get_height()
+	var cx: float = float(w - 1) * 0.5
+	var cy: float = float(h - 1) * 0.5
+	var inv_r: float = 1.0 / maxf(minf(cx, cy), 1.0)
+	for y: int in range(h):
+		for x: int in range(w):
+			var px: Color = img.get_pixel(x, y)
+			if px.a < 0.02:
+				continue
+			var lum: float = clampf(px.r * 0.299 + px.g * 0.587 + px.b * 0.114, 0.0, 1.0)
+			var dx: float = (float(x) - cx) * inv_r
+			var dy: float = (float(y) - cy) * inv_r
+			var dist: float = sqrt(dx * dx + dy * dy)
+			var center_mask: float = 1.0 - smoothstep(0.42, 0.64, dist)
+			var tinted: Color = Color(
+				clampf(rim_tint.r * (0.35 + 0.85 * lum), 0.0, 1.0),
+				clampf(rim_tint.g * (0.35 + 0.85 * lum), 0.0, 1.0),
+				clampf(rim_tint.b * (0.35 + 0.85 * lum), 0.0, 1.0),
+				px.a
+			)
+			if center_mask > 0.001:
+				tinted = tinted.lerp(Color(center_tint.r, center_tint.g, center_tint.b, px.a), center_mask * 0.90)
+			img.set_pixel(x, y, tinted)
+	return ImageTexture.create_from_image(img)
+
 static func _ensure_overhead_art_assets() -> void:
 	if _seal_tex_fire == null:
 		_seal_tex_fire = _build_seal_medallion_texture(UIStyle.get_ui_texture("seal_fire.png"), Color(0.18, 0.08, 0.04, 1.0), false)
 	if _seal_tex_lightning == null:
 		_seal_tex_lightning = _build_seal_medallion_texture(UIStyle.get_ui_texture("seal_lightning.png"), Color(0.04, 0.10, 0.18, 1.0), true)
+	if _seal_tex_ice == null:
+		_seal_tex_ice = _build_recolored_seal_texture(UIStyle.get_ui_texture("seal_immune.png"), Color(0.749, 0.910, 0.961, 1.0), Color(0.14, 0.24, 0.31, 1.0))
+	if _seal_tex_ink == null:
+		_seal_tex_ink = _build_recolored_seal_texture(UIStyle.get_ui_texture("seal_immune.png"), Color(0.76, 0.78, 0.80, 1.0), Color(0.045, 0.052, 0.066, 1.0))
 	if _seal_tex_immune == null:
 		_seal_tex_immune = _build_seal_medallion_texture(UIStyle.get_ui_texture("seal_immune.png"), Color(0.11, 0.12, 0.14, 1.0), false)
 	if _hp_frame_img_cache == null:
@@ -424,6 +479,28 @@ func _refresh_element_mark_visual(pop_in: bool = false) -> void:
 			_mark_char_label.modulate = MARK_LIGHTNING_CHAR_COLOR
 		if pop_in:
 			_play_mark_pop()
+	elif active_element_mark == &"ice":
+		_mark_anchor.visible = true
+		_mark_seal_sprite.texture = _seal_tex_ice
+		if is_instance_valid(_mark_char_label):
+			_mark_char_label.visible = true
+			_mark_char_label.text = "冰"
+			_mark_char_label.font_size = 76
+			_mark_char_label.position = Vector3(0.0, 0.01, 0.0)
+			_mark_char_label.modulate = MARK_ICE_CHAR_COLOR
+		if pop_in:
+			_play_mark_pop()
+	elif active_element_mark == &"ink":
+		_mark_anchor.visible = true
+		_mark_seal_sprite.texture = _seal_tex_ink
+		if is_instance_valid(_mark_char_label):
+			_mark_char_label.visible = true
+			_mark_char_label.text = "墨"
+			_mark_char_label.font_size = 76
+			_mark_char_label.position = Vector3(0.0, 0.01, 0.0)
+			_mark_char_label.modulate = MARK_INK_CHAR_COLOR
+		if pop_in:
+			_play_mark_pop()
 	else:
 		_mark_anchor.visible = false
 		_mark_anchor.scale = Vector3.ONE
@@ -454,7 +531,27 @@ func _create_temp_seal_unit(element_type: StringName) -> Dictionary:
 	var seal_font: Font = _get_overhead_font(CALLIGRAPHY_FONT_PATH, true)
 	var holder: Node3D = Node3D.new()
 	var sprite: Sprite3D = Sprite3D.new()
-	sprite.texture = _seal_tex_fire if element_type == &"fire" else _seal_tex_lightning
+	var seal_tex: Texture2D = _seal_tex_lightning
+	var seal_char: String = "雷"
+	var char_col: Color = MARK_LIGHTNING_CHAR_COLOR
+	match element_type:
+		&"fire":
+			seal_tex = _seal_tex_fire
+			seal_char = "火"
+			char_col = MARK_FIRE_CHAR_COLOR
+		&"lightning":
+			seal_tex = _seal_tex_lightning
+			seal_char = "雷"
+			char_col = MARK_LIGHTNING_CHAR_COLOR
+		&"ice":
+			seal_tex = _seal_tex_ice
+			seal_char = "冰"
+			char_col = MARK_ICE_CHAR_COLOR
+		&"ink":
+			seal_tex = _seal_tex_ink
+			seal_char = "墨"
+			char_col = MARK_INK_CHAR_COLOR
+	sprite.texture = seal_tex
 	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	sprite.shaded = false
 	sprite.pixel_size = 0.0024
@@ -462,7 +559,7 @@ func _create_temp_seal_unit(element_type: StringName) -> Dictionary:
 	holder.add_child(sprite)
 
 	var lbl: Label3D = Label3D.new()
-	lbl.text = "火" if element_type == &"fire" else "雷"
+	lbl.text = seal_char
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.shaded = false
 	lbl.no_depth_test = true
@@ -472,7 +569,7 @@ func _create_temp_seal_unit(element_type: StringName) -> Dictionary:
 	lbl.font_size = 76
 	lbl.outline_size = 16
 	lbl.outline_modulate = Color(0.032, 0.038, 0.050, 0.98)
-	lbl.modulate = MARK_FIRE_CHAR_COLOR if element_type == &"fire" else MARK_LIGHTNING_CHAR_COLOR
+	lbl.modulate = char_col
 	lbl.position = Vector3(0.0, 0.01, 0.0)
 	lbl.render_priority = 18
 	holder.add_child(lbl)
@@ -662,15 +759,33 @@ func _play_dual_mark_merge_sequence(mark_a: StringName, mark_b: StringName) -> v
 				_mark_pop_tween.tween_property(_mark_char_label, "modulate:a", 0.94, 0.14).set_ease(Tween.EASE_OUT)
 	)
 
+static func _is_resonance_element(element_type: StringName) -> bool:
+	return element_type == &"fire" or element_type == &"lightning" or element_type == &"ice" or element_type == &"ink"
+
+static func _resolve_resonance_combo(mark_a: StringName, mark_b: StringName) -> StringName:
+	if (mark_a == &"fire" and mark_b == &"lightning") or (mark_a == &"lightning" and mark_b == &"fire"):
+		return &"fire_lightning"
+	if (mark_a == &"fire" and mark_b == &"ice") or (mark_a == &"ice" and mark_b == &"fire"):
+		return &"fire_ice"
+	if (mark_a == &"lightning" and mark_b == &"ice") or (mark_a == &"ice" and mark_b == &"lightning"):
+		return &"lightning_ice"
+	if (mark_a == &"ink" and mark_b == &"ice") or (mark_a == &"ice" and mark_b == &"ink"):
+		return &"ink_ice"
+	if (mark_a == &"fire" and mark_b == &"ink") or (mark_a == &"ink" and mark_b == &"fire"):
+		return &"fire_ink"
+	if (mark_a == &"lightning" and mark_b == &"ink") or (mark_a == &"ink" and mark_b == &"lightning"):
+		return &"lightning_ink"
+	return &""
+
 ## 元素命中结算：
 ## - 共鸣免疫期内（2.5s）无法挂新标记也无法触发共鸣
 ## - 无标记时挂载新属性并绑定 source_cast_id
 ## - 同属性再次命中仅维持原印记、不触发共鸣
-## - 火 + 雷双向组合命中启动头顶双印合体三拍演出、挂上 2.5s 共鸣免疫 CD，并返回 triggered_resonance = true
+## - 已注册双向组合（火+雷、冰+火、冰+雷、冰+玄墨）命中启动头顶双印合体演出、挂上 2.5s 共鸣免疫 CD，并返回 triggered_resonance = true
 func apply_element_hit(element_type: StringName, source_cast_id: int) -> Dictionary:
 	if state == State.DEAD or finished_round:
 		return {"triggered_resonance": false, "combo_key": &""}
-	if element_type != &"fire" and element_type != &"lightning":
+	if not _is_resonance_element(element_type):
 		return {"triggered_resonance": false, "combo_key": &""}
 	if resonance_immunity_timer > 0.0:
 		return {"triggered_resonance": false, "combo_key": &""}
@@ -682,14 +797,105 @@ func apply_element_hit(element_type: StringName, source_cast_id: int) -> Diction
 		return {"triggered_resonance": false, "combo_key": &""}
 	if active_element_mark == element_type:
 		return {"triggered_resonance": false, "combo_key": &""}
-	if (active_element_mark == &"fire" and element_type == &"lightning") or (active_element_mark == &"lightning" and element_type == &"fire"):
+	var combo_key: StringName = _resolve_resonance_combo(active_element_mark, element_type)
+	if combo_key != &"":
 		var prev_mark: StringName = active_element_mark
 		active_element_mark = &""
 		mark_source_cast_id = 0
 		resonance_immunity_timer = RESONANCE_IMMUNITY_DURATION
 		_play_dual_mark_merge_sequence(prev_mark, element_type)
-		return {"triggered_resonance": true, "combo_key": &"fire_lightning"}
+		return {"triggered_resonance": true, "combo_key": combo_key}
 	return {"triggered_resonance": false, "combo_key": &""}
+
+## 寒雷碎甲状态：施加持续碎甲易伤，敌身挂极克制冷白/电蓝细碎冰电微粒环绕（无飘字）
+func apply_armor_shatter(duration: float = 5.5, mult: float = 1.25) -> void:
+	if state == State.DEAD or finished_round:
+		return
+	armor_shatter_timer = maxf(armor_shatter_timer, duration)
+	armor_shatter_damage_mult = maxf(1.0, mult)
+	if DisplayServer.get_name() != "headless" and not is_instance_valid(_armor_shatter_vfx):
+		_armor_shatter_vfx = VFXFactoryScript.create_armor_shatter_status_vfx()
+		add_child(_armor_shatter_vfx)
+
+## 寒江雪状态：立刻施加短促凝墨冻滞 + 持续强力迟缓，敌身挂极克制淡墨冷霜微粒（无飘字）
+func apply_ink_frost_bind(freeze_sec: float = 0.35, slow_duration: float = 3.2, slow_scale: float = 0.45) -> void:
+	if state == State.DEAD or finished_round:
+		return
+	tell.hide()
+	strike_pending = false
+	hitstop_timer = maxf(hitstop_timer, freeze_sec)
+	frost_slow_timer = maxf(frost_slow_timer, slow_duration)
+	frost_slow_scale = clampf(slow_scale, 0.25, 0.85)
+	flash_duration = maxf(0.18, freeze_sec * 0.55)
+	flash_timer = maxf(flash_timer, flash_duration)
+	flash_material.set_shader_parameter("flash_color", Color(0.82, 0.91, 0.96))
+	flash_material.set_shader_parameter("strength", 0.95)
+	for mesh: Node in meshes:
+		if mesh is GeometryInstance3D:
+			(mesh as GeometryInstance3D).material_overlay = flash_material
+	if DisplayServer.get_name() != "headless" and not is_instance_valid(_ink_frost_slow_vfx):
+		_ink_frost_slow_vfx = VFXFactoryScript.create_ink_frost_slow_status_vfx()
+		add_child(_ink_frost_slow_vfx)
+
+## 焚墨爆「焚烬灼烧」状态：4.0s 持续掉血，周身飘起极克制的暗黑焦灰片 + 微小亮橙火星（无飘字）
+func apply_burn_ink_dot(duration: float = 4.0, dps: float = 30.0) -> void:
+	if state == State.DEAD or finished_round:
+		return
+	burn_ink_timer = maxf(burn_ink_timer, duration)
+	burn_ink_dps = maxf(burn_ink_dps, dps)
+	if DisplayServer.get_name() != "headless" and not is_instance_valid(_burn_ink_vfx):
+		_burn_ink_vfx = VFXFactoryScript.create_burn_ink_status_vfx()
+		add_child(_burn_ink_vfx)
+
+func _apply_burn_dot_tick(tick_damage: float) -> void:
+	if state == State.DEAD or finished_round or tick_damage <= 0.0:
+		return
+	var final_damage: float = tick_damage * (armor_shatter_damage_mult if armor_shatter_timer > 0.0 else 1.0)
+	health = maxf(0.0, health - final_damage)
+	_hp_trail_hold_timer = maxf(_hp_trail_hold_timer, 0.16)
+	if flash_timer <= 0.0:
+		flash_duration = 0.08
+		flash_timer = flash_duration
+		flash_material.set_shader_parameter("flash_color", Color(1.0, 0.42, 0.10))
+		flash_material.set_shader_parameter("strength", 0.42)
+		for mesh: Node in meshes:
+			if mesh is GeometryInstance3D:
+				(mesh as GeometryInstance3D).material_overlay = flash_material
+	if health == 0.0:
+		state = State.DEAD
+		collision_layer = 0
+		velocity = Vector3.ZERO
+		_elec_stun_shake_timer = 0.0
+		if is_instance_valid(_recoil_tilt_tween):
+			_recoil_tilt_tween.kill()
+			_recoil_tilt_tween = null
+		rig.rotation.x = _rig_base_rot_x
+		active_element_mark = &""
+		mark_source_cast_id = 0
+		resonance_immunity_timer = 0.0
+		_clear_resonance_status_effects()
+		_refresh_element_mark_visual(false)
+		play(DEATH)
+		defeated.emit()
+	_refresh_overhead_hp_bar()
+	health_changed.emit()
+
+func _clear_resonance_status_effects() -> void:
+	armor_shatter_timer = 0.0
+	frost_slow_timer = 0.0
+	burn_ink_timer = 0.0
+	burn_ink_tick_accum = 0.0
+	if is_instance_valid(_armor_shatter_vfx):
+		_armor_shatter_vfx.queue_free()
+	_armor_shatter_vfx = null
+	if is_instance_valid(_ink_frost_slow_vfx):
+		_ink_frost_slow_vfx.queue_free()
+	_ink_frost_slow_vfx = null
+	if is_instance_valid(_burn_ink_vfx):
+		_burn_ink_vfx.queue_free()
+	_burn_ink_vfx = null
+	if is_instance_valid(clips) and hitstop_timer <= 0.0:
+		clips.speed_scale = 1.0
 
 func clear_element_mark_by_source(source_cast_id: int) -> void:
 	if source_cast_id <= 0 or active_element_mark == &"":
@@ -723,6 +929,37 @@ func _physics_process(delta: float) -> void:
 		if not is_instance_valid(_mark_pop_tween) or not _mark_pop_tween.is_running():
 			var pulse_s: float = 1.0 + 0.05 * sin(_mark_pulse_time * 7.5)
 			_mark_anchor.scale = Vector3.ONE * pulse_s
+	if armor_shatter_timer > 0.0:
+		armor_shatter_timer = maxf(0.0, armor_shatter_timer - delta)
+		if armor_shatter_timer <= 0.0 and is_instance_valid(_armor_shatter_vfx):
+			_armor_shatter_vfx.queue_free()
+			_armor_shatter_vfx = null
+	if frost_slow_timer > 0.0:
+		frost_slow_timer = maxf(0.0, frost_slow_timer - delta)
+		if frost_slow_timer <= 0.0:
+			if is_instance_valid(_ink_frost_slow_vfx):
+				_ink_frost_slow_vfx.queue_free()
+				_ink_frost_slow_vfx = null
+			if hitstop_timer <= 0.0 and is_instance_valid(clips):
+				clips.speed_scale = 1.0
+	if burn_ink_timer > 0.0:
+		if state == State.DEAD or finished_round:
+			burn_ink_timer = 0.0
+			burn_ink_tick_accum = 0.0
+			if is_instance_valid(_burn_ink_vfx):
+				_burn_ink_vfx.queue_free()
+				_burn_ink_vfx = null
+		else:
+			burn_ink_timer = maxf(0.0, burn_ink_timer - delta)
+			burn_ink_tick_accum += delta
+			while burn_ink_tick_accum >= 0.5 and state != State.DEAD:
+				burn_ink_tick_accum -= 0.5
+				_apply_burn_dot_tick(burn_ink_dps * 0.5)
+			if burn_ink_timer <= 0.0:
+				burn_ink_tick_accum = 0.0
+				if is_instance_valid(_burn_ink_vfx):
+					_burn_ink_vfx.queue_free()
+					_burn_ink_vfx = null
 	if flash_timer > 0.0:
 		flash_timer = maxf(0.0, flash_timer - delta)
 		flash_material.set_shader_parameter("strength", clampf(flash_timer / maxf(flash_duration, 0.01), 0.0, 1.0))
@@ -749,8 +986,10 @@ func _physics_process(delta: float) -> void:
 		hitstop_timer = maxf(0.0, hitstop_timer - delta)
 		clips.speed_scale = 0.0
 		if hitstop_timer <= 0.0:
-			clips.speed_scale = 1.0
+			clips.speed_scale = frost_slow_scale if frost_slow_timer > 0.0 else 1.0
 		return
+	elif frost_slow_timer > 0.0 and is_instance_valid(clips):
+		clips.speed_scale = frost_slow_scale
 	if state == State.DEAD:
 		return
 	velocity.x = knockback_velocity.x
@@ -808,7 +1047,8 @@ func track_target(delta: float) -> void:
 		if state != State.CHASE:
 			state = State.CHASE
 			play(RUN)
-		velocity = offset.normalized() * speed + Vector3.UP * velocity.y
+		var eff_speed: float = speed * (frost_slow_scale if frost_slow_timer > 0.0 else 1.0)
+		velocity = offset.normalized() * eff_speed + Vector3.UP * velocity.y
 	elif state == State.CHASE:
 		state = State.IDLE
 		play(IDLE)
@@ -857,7 +1097,8 @@ func apply_launch(upward_speed: float) -> void:
 func receive_hit(amount: float) -> void:
 	if state == State.DEAD or finished_round:
 		return
-	health = maxf(0.0, health - amount)
+	var final_damage: float = amount * (armor_shatter_damage_mult if armor_shatter_timer > 0.0 else 1.0)
+	health = maxf(0.0, health - final_damage)
 	_hp_trail_hold_timer = HP_TRAIL_HOLD_SEC
 	flash_duration = 0.12
 	flash_timer = flash_duration
@@ -879,6 +1120,7 @@ func receive_hit(amount: float) -> void:
 		active_element_mark = &""
 		mark_source_cast_id = 0
 		resonance_immunity_timer = 0.0
+		_clear_resonance_status_effects()
 		_refresh_element_mark_visual(false)
 		play(DEATH)
 		defeated.emit()

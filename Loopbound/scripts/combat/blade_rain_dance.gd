@@ -1258,6 +1258,7 @@ func _spawn_finisher_rupture_vfx(origin_pos: Vector3, dir_vec: Vector3) -> void:
 	})
 
 	var shards := CPUParticles3D.new()
+	shards.emitting = false
 	shards.amount = 40
 	shards.lifetime = 0.68
 	shards.one_shot = true
@@ -1302,8 +1303,13 @@ func _spawn_finisher_rupture_vfx(origin_pos: Vector3, dir_vec: Vector3) -> void:
 		Color(0.70, 0.86, 1.0, 0.0),
 	])
 	shards.color_ramp = s_grad
+	var shards_xform := Transform3D(Basis(Vector3.UP, atan2(-dir_vec.x, -dir_vec.z)), burst_center)
+	if host is Node3D:
+		shards.transform = (host as Node3D).global_transform.affine_inverse() * shards_xform
 	host.add_child(shards)
-	shards.global_transform = Transform3D(Basis(Vector3.UP, atan2(-dir_vec.x, -dir_vec.z)), burst_center)
+	shards.global_transform = shards_xform
+	shards.reset_physics_interpolation()
+	shards.restart()
 	shards.emitting = true
 	var st := host.get_tree().create_timer(shards.lifetime + 0.14)
 	st.timeout.connect(func() -> void:

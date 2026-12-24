@@ -865,8 +865,8 @@ func spawn_earth_slam_vfx(origin: Vector3, forward: Vector3, aoe_radius := 3.8) 
 	var crater_mat := ShaderMaterial.new()
 	crater_mat.shader = GROUND_CRATER_SHADER
 	crater_mat.set_shader_parameter("progress", 0.0)
-	crater_mat.set_shader_parameter("ember_color", WARM_STEEL)
-	crater_mat.set_shader_parameter("core_color", SILVER_CORE)
+	crater_mat.set_shader_parameter("ember_color", Color(0.30, 0.33, 0.37) if element_type == &"none" else WARM_STEEL)
+	crater_mat.set_shader_parameter("core_color", Color(0.46, 0.50, 0.55) if element_type == &"none" else SILVER_CORE)
 	crater.material_override = crater_mat
 	host.add_child(crater)
 	crater.global_transform = Transform3D(yaw_basis, slam_pt + Vector3.UP * 0.035)
@@ -884,7 +884,7 @@ func spawn_earth_slam_vfx(origin: Vector3, forward: Vector3, aoe_radius := 3.8) 
 	var scar_mat := ShaderMaterial.new()
 	scar_mat.shader = GROUND_SCAR_SHADER
 	scar_mat.set_shader_parameter("progress", 0.0)
-	scar_mat.set_shader_parameter("glow_color", Color(0.95, 0.88, 0.72, 1.0))
+	scar_mat.set_shader_parameter("glow_color", Color(0.42, 0.46, 0.52, 0.72) if element_type == &"none" else Color(0.95, 0.88, 0.72, 1.0))
 	scar.material_override = scar_mat
 	host.add_child(scar)
 	scar.global_transform = Transform3D(yaw_basis, slam_pt + fwd * 1.45 + Vector3.UP * 0.042)
@@ -893,10 +893,12 @@ func spawn_earth_slam_vfx(origin: Vector3, forward: Vector3, aoe_radius := 3.8) 
 	s_tw.tween_method(func(v: float): scar_mat.set_shader_parameter("progress", v), 0.0, 1.0, 1.15)
 	s_tw.tween_callback(scar.queue_free)
 
-	# 4. 多层扩散 shockwave_ring 地面冲击波（重压外环 + 暖金压缩中环 + 贴地疾波内环）
+	# 4. 多层扩散 shockwave_ring 地面冲击波（无属性走贴地暗灰尘波 + 轻微空气折射，绝不泛白光）
+	var is_none_slam: bool = (element_type == &"none")
 	VFX.spawn_shockwave_ring(host, slam_pt + Vector3.UP * 0.08, Vector3.UP, 7.8, 0.44, {
 		"weapon_style": &"zanbato",
 		"element_type": element_type,
+		"is_ground_slam": is_none_slam,
 		"ring_thickness": 0.125,
 		"radial_streaks": 18.0,
 		"core_hdr": 4.8,
@@ -905,7 +907,8 @@ func spawn_earth_slam_vfx(origin: Vector3, forward: Vector3, aoe_radius := 3.8) 
 	VFX.spawn_shockwave_ring(host, slam_pt + Vector3.UP * 0.14, Vector3.UP, 5.2, 0.34, {
 		"weapon_style": &"zanbato",
 		"element_type": element_type,
-		"edge_color": VFX.ZANBATO_GOLD_EDGE_COLOR if element_type == &"none" else VFX.get_element_palette(element_type)["edge_color"],
+		"is_ground_slam": is_none_slam,
+		"edge_color": VFX.ZANBATO_GOLD_EDGE_COLOR if is_none_slam else VFX.get_element_palette(element_type)["edge_color"],
 		"ring_thickness": 0.11,
 		"radial_streaks": 14.0,
 		"core_hdr": 5.2,
@@ -914,6 +917,7 @@ func spawn_earth_slam_vfx(origin: Vector3, forward: Vector3, aoe_radius := 3.8) 
 	VFX.spawn_shockwave_ring(host, slam_pt + Vector3.UP * 0.22, Vector3.UP, 3.2, 0.24, {
 		"weapon_style": &"zanbato",
 		"element_type": element_type,
+		"is_ground_slam": is_none_slam,
 		"ring_thickness": 0.095,
 		"core_hdr": 4.4,
 		"ink_edge_strength": 0.62,
@@ -924,12 +928,12 @@ func spawn_earth_slam_vfx(origin: Vector3, forward: Vector3, aoe_radius := 3.8) 
 	VFX.spawn_hit_spark_burst(host, slam_pt + Vector3.UP * 0.35, Vector3.UP, fwd, 1.68, {
 		"weapon_style": &"zanbato",
 		"element_type": element_type,
-		"edge_color": VFX.ZANBATO_GOLD_EDGE_COLOR if element_type == &"none" else VFX.get_element_palette(element_type)["edge_color"],
+		"edge_color": VFX.ZANBATO_GOLD_EDGE_COLOR if is_none_slam else VFX.get_element_palette(element_type)["edge_color"],
 		"slash_count": 3,
 		"duration": 0.26,
 		"spark_amount": 30,
 		"core_hdr": 6.4,
-		"light_energy": 4.4,
+		"light_energy": 0.0 if is_none_slam else 4.4,
 	})
 	VFX.spawn_ground_dust_burst(host, slam_pt + Vector3.UP * 0.18, fwd, 28, 1.15, 4.8, 1.65, true)
 	VFX.spawn_rock_debris(host, slam_pt + Vector3.UP * 0.14, Vector3.UP, 28, 1.35, 78.0)

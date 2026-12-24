@@ -10,6 +10,7 @@ const SPARK_TEX := preload("res://assets/vfx/dash_slash/spark_01.png")
 const WARMUP_SHADERS := [
 	preload("res://assets/shaders/slash_ribbon.gdshader"),
 	preload("res://assets/shaders/slash_ribbon_core.gdshader"),
+	preload("res://assets/shaders/vfx_air_slash.gdshader"),
 	preload("res://assets/shaders/shockwave_ring.gdshader"),
 	preload("res://assets/shaders/hit_starburst.gdshader"),
 	preload("res://assets/shaders/vfx_nb_luma.gdshader"),

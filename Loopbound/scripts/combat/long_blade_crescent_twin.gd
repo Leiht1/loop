@@ -710,12 +710,13 @@ func _spawn_slash2_x_vfx(radius: float) -> void:
 	if element_type != &"fire":
 		VFX.spawn_element_accent_particles(host, burst_pt, direction, element_type, 1.35)
 
-	var flash := OmniLight3D.new()
-	flash.light_color = SILVER_CORE
-	flash.light_energy = 2.4
-	flash.omni_range = 4.6
-	host.add_child(flash)
-	flash.global_position = burst_pt + Vector3.UP * 0.15
-	var l_tw := flash.create_tween()
-	l_tw.tween_property(flash, "light_energy", 0.0, 0.16).set_ease(Tween.EASE_OUT)
-	l_tw.tween_callback(flash.queue_free)
+	if element_type != &"none":
+		var flash := OmniLight3D.new()
+		flash.light_color = SILVER_CORE
+		flash.light_energy = 2.4
+		flash.omni_range = 4.6
+		host.add_child(flash)
+		flash.global_position = burst_pt + Vector3.UP * 0.15
+		var l_tw := flash.create_tween()
+		l_tw.tween_property(flash, "light_energy", 0.0, 0.16).set_ease(Tween.EASE_OUT)
+		l_tw.tween_callback(flash.queue_free)
