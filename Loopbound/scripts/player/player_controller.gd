@@ -1,5 +1,8 @@
 extends CharacterBody3D
 
+signal player_damaged(amount: float, current_hp: float, max_hp: float)
+signal player_died()
+
 @export var walk_speed := 3.1
 @export var run_speed := 6.0
 @export var acceleration := 20.0
@@ -13,6 +16,7 @@ var dodge_distance := 1.6
 var dodge_entry_velocity := Vector3.ZERO
 const VFX := preload("res://scripts/vfx/vfx_factory.gd")
 const ENHANCED_DODGE_RIM_SHADER: Shader = preload("res://assets/vfx/common/enhanced_dodge_rim.gdshader")
+const PARRY_ARMOR_RIM_SHADER: Shader = preload("res://assets/vfx/common/parry_armor_rim.gdshader")
 const DODGE_DURATION := 0.64
 const ENHANCED_DODGE_DURATION: float = 0.16
 const ENHANCED_DODGE_DISTANCE_SCALE: float = 0.5
@@ -51,6 +55,16 @@ var _enhanced_rim_mat: ShaderMaterial = null
 var _enhanced_rim_timer: float = 0.0
 var _enhanced_rim_duration: float = 0.18
 var _enhanced_rim_meshes: Array[MeshInstance3D] = []
+var _parry_rim_mat: ShaderMaterial = null
+var _parry_rim_meshes: Array[MeshInstance3D] = []
+var _parry_rim_intensity: float = 0.0
+var _parry_rim_target: float = 0.0
+var _parry_rim_fade_speed: float = 16.0
+var _parry_rim_last_usec: int = 0
+var enable_player_health: bool = false
+var max_hp: float = 100.0
+var current_hp: float = 100.0
+var is_dead: bool = false
 
 func combat_locked() -> bool:
 	var combat := get_node_or_null("Combat")
@@ -60,12 +74,21 @@ func combat_locked() -> bool:
 ## 供敌方近战 Hitbox 与远程飞行道具命中玩家瞬间调用；返回 true 表示已被弹反或无敌帧阻断，本次伤害失效。
 func receive_incoming_hit(attacker: Node = null, impact_point: Vector3 = Vector3(INF, INF, INF),
 		attack_dir: Vector3 = Vector3.ZERO, damage: float = 0.0, is_projectile: bool = false) -> bool:
+	if is_dead:
+		return true
 	var combat := get_node_or_null("Combat")
 	if combat != null and combat.has_method("try_intercept_incoming_hit"):
 		if bool(combat.try_intercept_incoming_hit(attacker, impact_point, attack_dir, damage, is_projectile)):
 			return true
 	if dodging:
 		return true
+	if enable_player_health and damage > 0.0:
+		current_hp = maxf(0.0, current_hp - damage)
+		player_damaged.emit(damage, current_hp, max_hp)
+		if current_hp <= 0.0:
+			is_dead = true
+			ui_input_blocked = true
+			player_died.emit()
 	return false
 
 func get_model_socket() -> Node3D:
@@ -89,6 +112,12 @@ func on_move_cancel_from_combat(direction: Vector3) -> void:
 		var target_speed := movement_speed() * direction.length()
 		var local_motion := direction.rotated(Vector3.UP, -visual.rotation.y) * target_speed
 		animation_driver.prime_locomotion_blend(locomotion_blend(local_motion), target_speed)
+
+func _process(_delta: float) -> void:
+	_update_parry_armor_rim_real_time()
+
+func _exit_tree() -> void:
+	clear_parry_armor_rim_immediate()
 
 func _physics_process(delta: float) -> void:
 	_update_enhanced_dodge_rim_sheen(delta)
@@ -256,6 +285,79 @@ func trigger_enhanced_dodge_rim_sheen(duration: float = 0.18) -> void:
 			continue
 		mi.material_overlay = _enhanced_rim_mat
 		_enhanced_rim_meshes.append(mi)
+
+## 弹反霸体无敌专属白金边缘光（仅边缘 Fresnel，内部 alpha=0，真实时间驱动）
+func set_parry_armor_rim(enabled: bool, fade_duration: float = 0.06) -> void:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(visual):
+		_parry_rim_intensity = 0.0
+		_parry_rim_target = 0.0
+		return
+	if _parry_rim_mat == null:
+		_parry_rim_mat = ShaderMaterial.new()
+		_parry_rim_mat.shader = PARRY_ARMOR_RIM_SHADER
+		_parry_rim_mat.set_shader_parameter("rim_core_color", VFX.DEFLECT_GOLD_CORE_COLOR)
+		_parry_rim_mat.set_shader_parameter("rim_edge_color", Color(0.98, 0.82, 0.44))
+		_parry_rim_mat.set_shader_parameter("rim_power", 3.8)
+		_parry_rim_mat.set_shader_parameter("edge_min", 0.20)
+		_parry_rim_mat.set_shader_parameter("edge_max", 0.78)
+		_parry_rim_mat.set_shader_parameter("rim_hdr", 2.35)
+		_parry_rim_mat.set_shader_parameter("opacity_scale", 0.88)
+	_parry_rim_last_usec = Time.get_ticks_usec()
+	if enabled:
+		_parry_rim_target = 1.0
+		_parry_rim_fade_speed = 1.0 / maxf(fade_duration, 0.01)
+		_parry_rim_meshes.clear()
+		var body_nodes: Array[Node] = visual.find_children("*", "MeshInstance3D", true, false)
+		for n: Node in body_nodes:
+			var mi: MeshInstance3D = n as MeshInstance3D
+			if mi == null or mi.mesh is ImmediateMesh:
+				continue
+			# 排除武器挂点上的特效/武器网格，仅覆盖主角身体与服饰 MeshInstance3D
+			if mi.get_parent() != null and (mi.get_parent().name == "RightHandWeaponSocket" or mi.name.contains("VFX") or mi.name.contains("Trail")):
+				continue
+			if _is_under_weapon_socket(mi):
+				continue
+			mi.material_overlay = _parry_rim_mat
+			_parry_rim_meshes.append(mi)
+		_parry_rim_mat.set_shader_parameter("intensity", _parry_rim_intensity)
+	else:
+		_parry_rim_target = 0.0
+		if fade_duration <= 0.005:
+			clear_parry_armor_rim_immediate()
+		else:
+			_parry_rim_fade_speed = 1.0 / maxf(fade_duration, 0.01)
+
+func clear_parry_armor_rim_immediate() -> void:
+	_parry_rim_intensity = 0.0
+	_parry_rim_target = 0.0
+	if _parry_rim_mat != null:
+		_parry_rim_mat.set_shader_parameter("intensity", 0.0)
+	for mi: MeshInstance3D in _parry_rim_meshes:
+		if is_instance_valid(mi) and mi.material_overlay == _parry_rim_mat:
+			mi.material_overlay = null
+	_parry_rim_meshes.clear()
+
+func _is_under_weapon_socket(node: Node) -> bool:
+	var cur: Node = node.get_parent()
+	while cur != null and cur != visual:
+		if cur.name == "RightHandWeaponSocket":
+			return true
+		cur = cur.get_parent()
+	return false
+
+func _update_parry_armor_rim_real_time() -> void:
+	if _parry_rim_meshes.is_empty() and is_equal_approx(_parry_rim_intensity, _parry_rim_target):
+		return
+	var now_usec: int = Time.get_ticks_usec()
+	var real_dt: float = 0.016
+	if _parry_rim_last_usec > 0:
+		real_dt = clampf(float(now_usec - _parry_rim_last_usec) * 0.000001, 0.0, 0.08)
+	_parry_rim_last_usec = now_usec
+	_parry_rim_intensity = move_toward(_parry_rim_intensity, _parry_rim_target, _parry_rim_fade_speed * real_dt)
+	if _parry_rim_mat != null:
+		_parry_rim_mat.set_shader_parameter("intensity", _parry_rim_intensity)
+	if _parry_rim_target <= 0.0 and _parry_rim_intensity <= 0.001:
+		clear_parry_armor_rim_immediate()
 
 func _update_enhanced_dodge_rim_sheen(delta: float) -> void:
 	if _enhanced_rim_timer <= 0.0:

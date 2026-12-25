@@ -7,38 +7,42 @@
 
 [sub_resource type="Resource" id="Resource_lb_stage0"]
 script = ExtResource("2_cancel_profile")
-dodge_cancel_at = 0.18
+dodge_cancel_at = 0.14
+deflect_cancel_at = 0.0
 skill_cancel_at = 0.2
-combo_cancel_at = 0.34
-move_cancel_at = 0.38
-allow_hit_confirm_cancel = false
+combo_cancel_at = 0.32
+move_cancel_at = 0.36
+allow_hit_confirm_cancel = true
 hyper_armor_window = Vector2(0, 0)
 
 [sub_resource type="Resource" id="Resource_lb_stage1"]
 script = ExtResource("2_cancel_profile")
-dodge_cancel_at = 0.2
+dodge_cancel_at = 0.16
+deflect_cancel_at = 0.0
 skill_cancel_at = 0.22
-combo_cancel_at = 0.36
-move_cancel_at = 0.4
-allow_hit_confirm_cancel = false
+combo_cancel_at = 0.34
+move_cancel_at = 0.38
+allow_hit_confirm_cancel = true
 hyper_armor_window = Vector2(0, 0)
 
 [sub_resource type="Resource" id="Resource_lb_stage2"]
 script = ExtResource("2_cancel_profile")
-dodge_cancel_at = 0.32
-skill_cancel_at = 0.34
-combo_cancel_at = 0.52
-move_cancel_at = 0.56
-allow_hit_confirm_cancel = false
+dodge_cancel_at = 0.26
+deflect_cancel_at = 0.0
+skill_cancel_at = 0.32
+combo_cancel_at = 0.48
+move_cancel_at = 0.52
+allow_hit_confirm_cancel = true
 hyper_armor_window = Vector2(0, 0)
 
 [sub_resource type="Resource" id="Resource_lb_stage3"]
 script = ExtResource("2_cancel_profile")
-dodge_cancel_at = 0.38
-skill_cancel_at = 0.4
+dodge_cancel_at = 0.32
+deflect_cancel_at = 0.0
+skill_cancel_at = 0.38
 combo_cancel_at = inf
-move_cancel_at = 0.58
-allow_hit_confirm_cancel = false
+move_cancel_at = 0.56
+allow_hit_confirm_cancel = true
 hyper_armor_window = Vector2(0, 0)
 
 [resource]
@@ -62,10 +66,10 @@ combo_cancel_profiles = Array[ExtResource("2_cancel_profile")]([SubResource("Res
 combo_swing_ends = PackedFloat32Array(0.52, 1.06, 1.78, 2.78)
 combo_hit_windows = Array[Vector2]([Vector2(0.12, 0.36), Vector2(0.64, 0.9), Vector2(1.26, 1.6), Vector2(1.98, 2.34)])
 combo_damage_multipliers = PackedFloat32Array(1.0, 1.15, 1.35, 1.7)
-combo_stagger = PackedFloat32Array(0.18, 0.22, 0.32, 0.46)
-combo_knockback = PackedFloat32Array(0.95, 1.25, 1.85, 2.85)
-combo_hitstop = PackedFloat32Array(0.04, 0.045, 0.055, 0.07)
-combo_player_hitstop = PackedFloat32Array(0.04, 0.045, 0.055, 0.07)
+combo_stagger = PackedFloat32Array(0.18, 0.23, 0.34, 0.56)
+combo_knockback = PackedFloat32Array(0.95, 1.25, 1.9, 3.2)
+combo_hitstop = PackedFloat32Array(0.038, 0.044, 0.058, 0.095)
+combo_player_hitstop = PackedFloat32Array(0.034, 0.04, 0.052, 0.08)
 combo_lunge_windows = Array[Vector2]([Vector2(0.04, 0.36), Vector2(0.04, 0.38), Vector2(0.08, 0.52), Vector2(0.05, 0.5)])
 combo_lunge_speeds = PackedFloat32Array(2.6, 3.4, 3.3, 4.8)
 combo_tints = PackedColorArray(0.92, 0.96, 1, 1, 0.92, 0.96, 1, 1, 0.88, 0.95, 1, 1, 0.96, 0.99, 1, 1)

@@ -1,0 +1,134 @@
+[
+  {
+    "file": "env_north_portal_gate.glb",
+    "path": "D:\\codex项目\\3D\\Loopbound\\assets\\environments\\courtyard\\meshes\\env_north_portal_gate.glb",
+    "tris": 43820,
+    "size_m": [
+      9.05,
+      2.7,
+      7.67
+    ],
+    "size_kb": 19291
+  },
+  {
+    "file": "env_stone_stairs.glb",
+    "path": "D:\\codex项目\\3D\\Loopbound\\assets\\environments\\courtyard\\meshes\\env_stone_stairs.glb",
+    "tris": 10104,
+    "size_m": [
+      4.95,
+      3.65,
+      1.9
+    ],
+    "size_kb": 13413
+  },
+  {
+    "file": "env_west_eave_shelter.glb",
+    "path": "D:\\codex项目\\3D\\Loopbound\\assets\\environments\\courtyard\\meshes\\env_west_eave_shelter.glb",
+    "tris": 16620,
+    "size_m": [
+      5.67,
+      2.83,
+      4.02
+    ],
+    "size_kb": 18556
+  },
+  {
+    "file": "prop_weapon_rack.glb",
+    "path": "D:\\codex项目\\3D\\Loopbound\\assets\\environments\\courtyard\\meshes\\prop_weapon_rack.glb",
+    "tris": 4860,
+    "size_m": [
+      1.68,
+      0.58,
+      1.58
+    ],
+    "size_kb": 10730
+  },
+  {
+    "file": "prop_iron_brazier.glb",
+    "path": "D:\\codex项目\\3D\\Loopbound\\assets\\environments\\courtyard\\meshes\\prop_iron_brazier.glb",
+    "tris": 16672,
+    "size_m": [
+      0.89,
+      0.86,
+      0.86
+    ],
+    "size_kb": 6742
+  },
+  {
+    "file": "prop_sword_stele.glb",
+    "path": "D:\\codex项目\\3D\\Loopbound\\assets\\environments\\courtyard\\meshes\\prop_sword_stele.glb",
+    "tris": 5730,
+    "size_m": [
+      1.77,
+      1.03,
+      3.06
+    ],
+    "size_kb": 9156
+  },
+  {
+    "file": "prop_stone_lantern.glb",
+    "path": "D:\\codex项目\\3D\\Loopbound\\assets\\environments\\courtyard\\meshes\\prop_stone_lantern.glb",
+    "tris": 4860,
+    "size_m": [
+      1.13,
+      1.02,
+      2.19
+    ],
+    "size_kb": 9313
+  },
+  {
+    "file": "env_training_archway.glb",
+    "path": "D:\\codex项目\\3D\\Loopbound\\assets\\environments\\courtyard\\meshes\\env_training_archway.glb",
+    "tris": 17964,
+    "size_m": [
+      5.26,
+      2.63,
+      4.8
+    ],
+    "size_kb": 31185
+  },
+  {
+    "file": "prop_hanging_lantern.glb",
+    "path": "D:\\codex项目\\3D\\Loopbound\\assets\\environments\\courtyard\\meshes\\prop_hanging_lantern.glb",
+    "tris": 2836,
+    "size_m": [
+      0.29,
+      0.32,
+      0.68
+    ],
+    "size_kb": 10592
+  },
+  {
+    "file": "env_courtyard_flagstone_tile.glb",
+    "path": "D:\\codex项目\\3D\\Loopbound\\assets\\environments\\courtyard\\meshes\\env_courtyard_flagstone_tile.glb",
+    "tris": 6708,
+    "size_m": [
+      3.99,
+      4.0,
+      0.16
+    ],
+    "size_kb": 13181
+  },
+  {
+    "file": "env_courtyard_wall.glb",
+    "path": "D:\\codex项目\\3D\\Loopbound\\assets\\environments\\courtyard\\meshes\\env_courtyard_wall.glb",
+    "tris": 8876,
+    "size_m": [
+      4.36,
+      1.12,
+      2.61
+    ],
+    "size_kb": 25193
+  },
+  {
+    "file": "env_cliff_rock_kit.glb",
+    "path": "D:\\codex项目\\3D\\Loopbound\\assets\\environments\\courtyard\\meshes\\env_cliff_rock_kit.glb",
+    "tris": 1392,
+    "size_m": [
+      16.83,
+      4.93,
+      8.74
+    ],
+    "size_kb": 9117
+  }
+]

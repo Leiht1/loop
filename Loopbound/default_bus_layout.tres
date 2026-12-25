@@ -1,17 +1,15 @@
-[gd_resource type="AudioBusLayout" load_steps=3 format=3]
+[gd_resource type="AudioBusLayout" format=3 uid="uid://ccpkifmde3d18"]
 
 [sub_resource type="AudioEffectLimiter" id="AudioEffectLimiter_sfx"]
 resource_name = "Limiter"
 ceiling_db = -1.5
 threshold_db = -4.0
-soft_clip_db = 2.0
 soft_clip_ratio = 8.0
 
 [sub_resource type="AudioEffectLimiter" id="AudioEffectLimiter_res"]
 resource_name = "Limiter"
 ceiling_db = -1.5
 threshold_db = -4.0
-soft_clip_db = 2.0
 soft_clip_ratio = 8.0
 
 [resource]

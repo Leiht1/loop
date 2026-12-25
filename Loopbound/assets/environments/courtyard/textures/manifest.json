@@ -1,0 +1,93 @@
+{
+  "03_ancient_brick": {
+    "asset_id": "castle_brick_01",
+    "source": "https://polyhaven.com/a/castle_brick_01",
+    "license": "CC0",
+    "files": {
+      "albedo": "castle_brick_01_albedo_2k.jpg",
+      "normal_gl": "castle_brick_01_normal_gl_2k.jpg",
+      "roughness": "castle_brick_01_roughness_2k.jpg",
+      "ao": "castle_brick_01_ao_2k.jpg",
+      "arm": "castle_brick_01_arm_2k.jpg",
+      "displacement": "castle_brick_01_displacement_2k.jpg"
+    }
+  },
+  "04_weathered_plaster": {
+    "asset_id": "concrete_wall_008",
+    "source": "https://polyhaven.com/a/concrete_wall_008",
+    "license": "CC0",
+    "files": {
+      "albedo": "concrete_wall_008_albedo_2k.jpg",
+      "normal_gl": "concrete_wall_008_normal_gl_2k.jpg",
+      "roughness": "concrete_wall_008_roughness_2k.jpg",
+      "ao": "concrete_wall_008_ao_2k.jpg",
+      "arm": "concrete_wall_008_arm_2k.jpg",
+      "displacement": "concrete_wall_008_displacement_2k.jpg"
+    }
+  },
+  "01_flagstone": {
+    "asset_id": "slate_floor_02",
+    "source": "https://polyhaven.com/a/slate_floor_02",
+    "license": "CC0",
+    "files": {
+      "albedo": "slate_floor_02_albedo_2k.jpg",
+      "normal_gl": "slate_floor_02_normal_gl_2k.jpg",
+      "roughness": "slate_floor_02_roughness_2k.jpg",
+      "ao": "slate_floor_02_ao_2k.jpg",
+      "arm": "slate_floor_02_arm_2k.jpg",
+      "displacement": "slate_floor_02_displacement_2k.jpg"
+    }
+  },
+  "02_granite_moss": {
+    "asset_id": "lichen_rock",
+    "source": "https://polyhaven.com/a/lichen_rock",
+    "license": "CC0",
+    "files": {
+      "albedo": "lichen_rock_albedo_2k.jpg",
+      "normal_gl": "lichen_rock_normal_gl_2k.jpg",
+      "roughness": "lichen_rock_roughness_2k.jpg",
+      "ao": "lichen_rock_ao_2k.jpg",
+      "arm": "lichen_rock_arm_2k.jpg",
+      "displacement": "lichen_rock_displacement_2k.jpg"
+    }
+  },
+  "06_roof_tiles": {
+    "asset_id": "grey_roof_tiles",
+    "source": "https://polyhaven.com/a/grey_roof_tiles",
+    "license": "CC0",
+    "files": {
+      "albedo": "grey_roof_tiles_albedo_2k.jpg",
+      "normal_gl": "grey_roof_tiles_normal_gl_2k.jpg",
+      "roughness": "grey_roof_tiles_roughness_2k.jpg",
+      "ao": "grey_roof_tiles_ao_2k.jpg",
+      "arm": "grey_roof_tiles_arm_2k.jpg",
+      "displacement": "grey_roof_tiles_displacement_2k.jpg"
+    }
+  },
+  "05_dark_wood": {
+    "asset_id": "dark_wood",
+    "source": "https://polyhaven.com/a/dark_wood",
+    "license": "CC0",
+    "files": {
+      "albedo": "dark_wood_albedo_2k.jpg",
+      "normal_gl": "dark_wood_normal_gl_2k.jpg",
+      "roughness": "dark_wood_roughness_2k.jpg",
+      "ao": "dark_wood_ao_2k.jpg",
+      "arm": "dark_wood_arm_2k.jpg",
+      "displacement": "dark_wood_displacement_2k.jpg"
+    }
+  },
+  "07_rusted_iron": {
+    "asset_id": "rusty_metal_03",
+    "source": "https://polyhaven.com/a/rusty_metal_03",
+    "license": "CC0",
+    "files": {
+      "albedo": "rusty_metal_03_albedo_2k.jpg",
+      "normal_gl": "rusty_metal_03_normal_gl_2k.jpg",
+      "roughness": "rusty_metal_03_roughness_2k.jpg",
+      "ao": "rusty_metal_03_ao_2k.jpg",
+      "arm": "rusty_metal_03_arm_2k.jpg",
+      "displacement": "rusty_metal_03_displacement_2k.jpg"
+    }
+  }
+}

@@ -30,6 +30,9 @@ const STREAM_PATHS := {
 	&"sfx_hit_heavy": "res://assets/audio/sfx/combat/sfx_hit_heavy.wav",
 	&"sfx_deflect_gold": "res://assets/audio/sfx/combat/sfx_deflect_gold.wav",
 	&"sfx_dodge_clone": "res://assets/audio/sfx/combat/sfx_dodge_clone.wav",
+	&"sfx_enchant_open": "res://assets/audio/sfx/combat/sfx_enchant_open.wav",
+	&"sfx_enchant_hover": "res://assets/audio/sfx/combat/sfx_enchant_hover.wav",
+	&"sfx_enchant_select": "res://assets/audio/sfx/combat/sfx_enchant_select.wav",
 	&"sfx_enchant_apply": "res://assets/audio/sfx/combat/sfx_enchant_apply.wav",
 
 	# 四属性叠加皮肤 (elements/)
@@ -106,6 +109,12 @@ static var _sync_cache: Dictionary = {}
 static var _last_play_msec: Dictionary = {}
 static var _rng := RandomNumberGenerator.new()
 static var _rng_ready := false
+static var _parry_lpf_bus_idx: int = -1
+static var _parry_lpf_effect_idx: int = -1
+static var _parry_lpf_tween: Tween = null
+const PARRY_LPF_NAME := "_ParryVacuumLowPass"
+const PARRY_LPF_OPEN_HZ: float = 20500.0
+const PARRY_LPF_VACUUM_HZ: float = 780.0
 
 
 static func _load_wav_pcm16_fallback(res_path: String) -> AudioStreamWAV:
@@ -436,10 +445,73 @@ static func play_hit_feedback(context: Node, is_heavy: bool, element_type: Strin
 	_play_stream_internal(context, elem_key, sync_stream, 1.0, clamped_vol, 0.0, BUS_SFX, false)
 
 
-## 精准弹反（F 键）：清越武侠金铁交鸣，响度与全游戏对齐绝不炸耳
-static func play_deflect_gold(context: Node, volume_db: float = -3.5) -> void:
+## 精准弹反（F 键）：清越武侠金铁交鸣 + 亚低音冲击双层叠音（走 Resonance 总线，穿透 SFX 低通抽空）
+static func play_deflect_gold(context: Node, volume_db: float = -3.2) -> void:
 	var stream := _get_raw_stream(&"sfx_deflect_gold")
-	_play_stream_internal(context, &"sfx_deflect_gold", stream, 1.0, clampf(volume_db, -10.0, -3.0), 0.015, BUS_RESONANCE, true)
+	_play_stream_internal(context, &"sfx_deflect_gold", stream, 1.02, clampf(volume_db, -10.0, -2.8), 0.015, BUS_RESONANCE, true)
+	var sub_stream := _get_raw_stream(&"sfx_heavy_slam_impact")
+	if sub_stream != null:
+		_play_stream_internal(context, &"sfx_heavy_slam_impact", sub_stream, 0.66, clampf(volume_db - 2.2, -12.0, -4.5), 0.01, BUS_RESONANCE, true)
+
+
+## 弹反瞬间“世界一静”音频抽空：对 SFX 总线施加短暂低通滤波（真实时间驱动），主共鸣走 Resonance 总线直冲而出
+static func trigger_parry_audio_vacuum(context: Node, duration_real_sec: float = 0.22) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if context == null or not is_instance_valid(context) or not context.is_inside_tree():
+		return
+	var bus_idx: int = AudioServer.get_bus_index(BUS_SFX)
+	if bus_idx < 0:
+		return
+	var eff_idx: int = -1
+	var eff_count: int = AudioServer.get_bus_effect_count(bus_idx)
+	for i in range(eff_count):
+		var eff: AudioEffect = AudioServer.get_bus_effect(bus_idx, i)
+		if eff is AudioEffectLowPassFilter and eff.resource_name == PARRY_LPF_NAME:
+			eff_idx = i
+			break
+	if eff_idx < 0:
+		var lpf := AudioEffectLowPassFilter.new()
+		lpf.resource_name = PARRY_LPF_NAME
+		lpf.cutoff_hz = PARRY_LPF_OPEN_HZ
+		lpf.resonance = 0.55
+		lpf.db = AudioEffectFilter.FILTER_12DB
+		AudioServer.add_bus_effect(bus_idx, lpf)
+		eff_idx = AudioServer.get_bus_effect_count(bus_idx) - 1
+	_parry_lpf_bus_idx = bus_idx
+	_parry_lpf_effect_idx = eff_idx
+	var lpf_eff := AudioServer.get_bus_effect(bus_idx, eff_idx) as AudioEffectLowPassFilter
+	if lpf_eff == null:
+		return
+	if is_instance_valid(_parry_lpf_tween):
+		_parry_lpf_tween.kill()
+		_parry_lpf_tween = null
+	AudioServer.set_bus_effect_enabled(bus_idx, eff_idx, true)
+	lpf_eff.cutoff_hz = PARRY_LPF_VACUUM_HZ
+	var hold_t: float = maxf(duration_real_sec * 0.58, 0.08)
+	var recover_t: float = maxf(duration_real_sec - hold_t, 0.06)
+	var tw: Tween = context.create_tween()
+	tw.set_ignore_time_scale(true)
+	tw.tween_interval(hold_t)
+	tw.tween_property(lpf_eff, "cutoff_hz", PARRY_LPF_OPEN_HZ, recover_t).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func() -> void:
+		if _parry_lpf_bus_idx >= 0 and _parry_lpf_effect_idx >= 0 and _parry_lpf_effect_idx < AudioServer.get_bus_effect_count(_parry_lpf_bus_idx):
+			AudioServer.set_bus_effect_enabled(_parry_lpf_bus_idx, _parry_lpf_effect_idx, false)
+	)
+	_parry_lpf_tween = tw
+
+
+## 全出口强制归位音频低通滤波（闪避/阵亡/切场景/暂停时调用）
+static func reset_parry_audio_vacuum() -> void:
+	if is_instance_valid(_parry_lpf_tween):
+		_parry_lpf_tween.kill()
+		_parry_lpf_tween = null
+	if _parry_lpf_bus_idx >= 0 and _parry_lpf_effect_idx >= 0:
+		if _parry_lpf_bus_idx < AudioServer.bus_count and _parry_lpf_effect_idx < AudioServer.get_bus_effect_count(_parry_lpf_bus_idx):
+			var eff := AudioServer.get_bus_effect(_parry_lpf_bus_idx, _parry_lpf_effect_idx) as AudioEffectLowPassFilter
+			if eff != null:
+				eff.cutoff_hz = PARRY_LPF_OPEN_HZ
+			AudioServer.set_bus_effect_enabled(_parry_lpf_bus_idx, _parry_lpf_effect_idx, false)
 
 
 ## 右键定向分身闪避（保留接口，默认走原版轻功闪避）

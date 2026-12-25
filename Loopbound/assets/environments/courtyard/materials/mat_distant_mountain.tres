@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/environments/courtyard/textures/02_granite_moss/lichen_rock_normal_gl_2k.jpg" id="1_mwtyt"]
+
+[resource]
+albedo_color = Color(0.44, 0.54, 0.62, 1)
+metallic_specular = 0.08
+roughness = 0.95
+normal_enabled = true
+normal_scale = 0.42
+normal_texture = ExtResource("1_mwtyt")
+uv1_scale = Vector3(0.08, 0.08, 0.08)
+uv1_triplanar = true
+uv1_world_triplanar = true

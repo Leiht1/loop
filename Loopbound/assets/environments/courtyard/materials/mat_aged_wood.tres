@@ -1,0 +1,15 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/environments/courtyard/textures/05_dark_wood/dark_wood_albedo_2k.jpg" id="1_8vga7"]
+[ext_resource type="Texture2D" path="res://assets/environments/courtyard/textures/05_dark_wood/dark_wood_normal_gl_2k.jpg" id="2_c3mdt"]
+[ext_resource type="Texture2D" path="res://assets/environments/courtyard/textures/05_dark_wood/dark_wood_roughness_2k.jpg" id="3_t0r3x"]
+
+[resource]
+albedo_color = Color(0.46, 0.36, 0.3, 1)
+albedo_texture = ExtResource("1_8vga7")
+metallic_specular = 0.32
+roughness = 0.58
+roughness_texture = ExtResource("3_t0r3x")
+normal_enabled = true
+normal_scale = 0.85
+normal_texture = ExtResource("2_c3mdt")

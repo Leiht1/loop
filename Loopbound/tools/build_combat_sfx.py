@@ -280,6 +280,16 @@ def build_all():
     book_flip1 = trim_leading_silence(load_raw_audio(r"oga_fire_thunder\OGG\bookFlip1.ogg"))
     book_flip2 = trim_leading_silence(load_raw_audio(r"oga_fire_thunder\OGG\bookFlip2.ogg"))
 
+    # CC0 魔法/法术实录底料 (oga_magic/)
+    magic_1 = trim_leading_silence(load_raw_audio(r"oga_magic\magical_1_0.ogg"))
+    magic_2 = trim_leading_silence(load_raw_audio(r"oga_magic\magical_2.ogg"))
+    magic_3 = trim_leading_silence(load_raw_audio(r"oga_magic\magical_3.ogg"))
+    magic_btn = trim_leading_silence(load_raw_audio(r"oga_magic\fantasy_magic_button_1.mp3"))
+    magic_cure1 = trim_leading_silence(load_raw_audio(r"oga_magic\Cure1.wav"))
+    magic_cure2 = trim_leading_silence(load_raw_audio(r"oga_magic\Cure2.wav"))
+    magic_cure4 = trim_leading_silence(load_raw_audio(r"oga_magic\Cure4.wav"))
+    magic_teleport = trim_leading_silence(load_raw_audio(r"oga_magic\teleport.wav"))
+
     results = []
 
     # =========================================================================
@@ -352,7 +362,7 @@ def build_all():
     ], 0.28)
     results.append(save_wav_16bit("combat/sfx_hit_heavy.wav", soft_clip(hit_heavy, 1.20), -17.0, -3.2, 28.0))
 
-    # F 弹反：清越武侠金铁交鸣 + 瞬时高能脆响（RMS 与整体严格齐平，清脆不炸耳）
+    # F 弹反（方案 A·剑锋映星）：去刺耳兵刃交锋起音(90ms) + 白金星辉晶碎和弦与清亮余韵
     deflect_ring = synth_metallic_ring(
         0.92, 1180.0,
         [(1.0, 0.80, 0.95), (1.502, 0.58, 1.15), (2.318, 0.46, 1.35), (3.19, 0.34, 1.65), (4.62, 0.20, 2.1)],
@@ -363,7 +373,7 @@ def build_all():
         [(1.0, 0.40, 1.1), (1.618, 0.28, 1.45), (2.74, 0.16, 2.0)],
         decay_base=4.2, fm_depth=1.0
     )
-    deflect_gold = mix_layers([
+    deflect_metal_raw = mix_layers([
         (hp_filter(resample_pitch(metal_pot1, 1.48), 950.0, 2), 0.82, 0.0),
         (hp_filter(resample_pitch(metal_pot2, 1.82), 1450.0, 2), 0.60, 0.002),
         (hp_filter(resample_pitch(draw_knife2, 1.35), 1800.0, 2), 0.52, 0.0),
@@ -371,7 +381,32 @@ def build_all():
         (deflect_shimmer, 0.38, 0.004),
         (synth_sub_drop(0.12, 175.0, 68.0, decay=20.0), 0.48, 0.0),
     ], 0.96)
-    results.append(save_wav_16bit("combat/sfx_deflect_gold.wav", soft_clip(deflect_gold, 1.08), -17.0, -3.5, 85.0))
+    b_n1, a_n1 = signal.iirnotch(2550.0 / (SR * 0.5), 1.8)
+    b_n2, a_n2 = signal.iirnotch(3850.0 / (SR * 0.5), 1.8)
+    metal_clean = lp_filter(signal.lfilter(b_n2, a_n2, signal.lfilter(b_n1, a_n1, deflect_metal_raw)).astype(np.float32), 4800.0, 2)
+    t_metal = np.arange(metal_clean.size, dtype=np.float32) / SR
+    metal_snap = metal_clean * np.exp(-t_metal * 16.0)
+
+    t_crys = np.linspace(0.0, 0.72, int(SR * 0.72), dtype=np.float32)
+    astral_chord = np.zeros_like(t_crys)
+    for freq_hz, amp_v, dec_v in [(659.25, 0.45, 5.5), (987.77, 0.38, 6.2), (1318.51, 0.28, 7.0), (1975.53, 0.15, 9.5)]:
+        astral_chord += np.sin(2.0 * np.pi * freq_hz * t_crys) * amp_v * (1.0 - np.exp(-t_crys * 340.0)) * np.exp(-t_crys * dec_v)
+    astral_air = bp_filter(RNG.standard_normal(int(SR * 0.18)).astype(np.float32), 700.0, 3200.0, 2)
+    t_air = np.linspace(0.0, 0.18, astral_air.size, dtype=np.float32)
+    astral_air *= (1.0 - np.exp(-t_air * 260.0)) * np.exp(-t_air * 18.0)
+    astral_crystal = mix_layers([
+        (synth_sub_drop(0.15, 190.0, 72.0, decay=18.0), 0.65, 0.0),
+        (astral_chord.astype(np.float32), 0.72, 0.0),
+        (lp_filter(bp_filter(resample_pitch(magic_cure1, 1.18), 650.0, 4200.0, 2), 4300.0, 2), 0.62, 0.0),
+        (lp_filter(bp_filter(resample_pitch(magic_cure4, 1.05), 800.0, 4400.0, 2), 4400.0, 2), 0.42, 0.025),
+        (astral_air.astype(np.float32), 0.28, 0.0),
+    ], 0.78)
+    deflect_gold = mix_layers([
+        (metal_snap, 0.72, 0.0),
+        (astral_crystal, 0.88, 0.008),
+        (synth_sub_drop(0.16, 178.0, 66.0, decay=16.0), 0.42, 0.0),
+    ], 0.80)
+    results.append(save_wav_16bit("combat/sfx_deflect_gold.wav", soft_clip(deflect_gold, 1.06), -17.2, -3.0, 75.0))
 
     # 右键定向分身闪避（保留资产，响度对齐）
     dodge_clone = mix_layers([
@@ -382,12 +417,45 @@ def build_all():
     ], 0.30)
     results.append(save_wav_16bit("combat/sfx_dodge_clone.wav", dodge_clone, -18.5, -4.0, 32.0))
 
-    # 附魔切换/触发轻提示：短促清脆不吵
+    # 附魔全流程魔法音效组（纯空灵法阵/灵气星辉，彻底去除打铁与金属碰撞声）
+    # 1) 阶段 1 沉幕开启：深沉玄秘的灵气汇聚与轻柔星辉掀幕
+    enchant_open = mix_layers([
+        (bp_filter(resample_pitch(magic_teleport, 0.86), 220.0, 4200.0, 2), 0.82, 0.0),
+        (bp_filter(magic_3, 1100.0, 8200.0, 2), 0.52, 0.04),
+        (synth_noise_whoosh(0.55, 220.0, 1500.0, 0.28), 0.35, 0.0),
+    ], 0.86)
+    results.append(save_wav_16bit("combat/sfx_enchant_open.wav", soft_clip(enchant_open, 1.05), -19.5, -4.5, 90.0))
+
+    # 2) 阶段 2/3 卡片悬停轻触：干净温润寒玉单点微振 + 极轻拂袖声（无颤音、无长泛音拖尾）
+    t_hover = np.linspace(0.0, 0.16, int(SR * 0.16), dtype=np.float32)
+    jade_body = np.sin(2.0 * np.pi * 587.33 * t_hover) * (1.0 - np.exp(-t_hover * 160.0)) * np.exp(-t_hover * 16.0)
+    pluck_n = min(int(SR * 0.010), t_hover.size)
+    pn = bp_filter(RNG.standard_normal(pluck_n).astype(np.float32), 646.0, 1762.0, 2)
+    pn *= np.exp(-np.linspace(0.0, 6.0, pluck_n, dtype=np.float32))
+    jade_body[:pluck_n] += pn * 0.12
+    silk_brush = bp_filter(resample_pitch(cloth1, 1.15), 420.0, 2400.0, 2)[:int(SR * 0.10)]
+    enchant_hover = mix_layers([
+        (jade_body.astype(np.float32), 0.78, 0.0),
+        (silk_brush, 0.28, 0.0),
+    ], 0.18)
+    results.append(save_wav_16bit("combat/sfx_enchant_hover.wav", enchant_hover, -21.0, -5.5, 40.0))
+
+    # 3) 阶段 3 选中灵石飞升：清澈上扬的聚灵魔法能量升腾
+    enchant_select = mix_layers([
+        (bp_filter(resample_pitch(magic_2, 1.10), 300.0, 8800.0, 2), 0.88, 0.0),
+        (bp_filter(resample_pitch(magic_cure4, 1.06), 650.0, 9200.0, 2), 0.62, 0.03),
+        (synth_noise_whoosh(0.42, 460.0, 4200.0, 0.24), 0.30, 0.0),
+    ], 0.64)
+    results.append(save_wav_16bit("combat/sfx_enchant_select.wav", soft_clip(enchant_select, 1.06), -18.5, -4.0, 75.0))
+
+    # 4) 阶段 4 附魔灌注嵌合成型：华丽玄幻法阵共鸣 + 晶莹星辉和弦尾韵（零金属打铁声）
     enchant_apply = mix_layers([
-        (hp_filter(resample_pitch(metal_click, 1.35), 1500.0, 2), 0.48, 0.0),
-        (synth_metallic_ring(0.26, 1760.0, [(1.0, 0.60, 1.2), (1.5, 0.38, 1.6), (2.0, 0.22, 2.2)], decay_base=9.5, fm_depth=0.35), 0.72, 0.0),
-    ], 0.28)
-    results.append(save_wav_16bit("combat/sfx_enchant_apply.wav", enchant_apply, -19.0, -4.5, 40.0))
+        (bp_filter(magic_1, 220.0, 9600.0, 2), 0.92, 0.0),
+        (bp_filter(magic_cure1, 420.0, 9800.0, 2), 0.68, 0.02),
+        (hp_filter(magic_btn, 1050.0, 2)[:int(SR * 1.02)], 0.44, 0.05),
+        (synth_sub_drop(0.32, 130.0, 52.0, decay=8.5), 0.36, 0.0),
+    ], 1.15)
+    results.append(save_wav_16bit("combat/sfx_enchant_apply.wav", soft_clip(enchant_apply, 1.08), -17.5, -3.5, 110.0))
 
     # =========================================================================
     # 3. 四属性叠加皮肤 (elements/) — 去除沉闷低频，突出清脆/干爽元素质感

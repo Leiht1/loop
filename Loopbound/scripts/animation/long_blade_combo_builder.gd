@@ -34,13 +34,13 @@ const STAGE_SEGMENTS := [
 const STAGE_TRANSITION_BLEND := 0.045
 
 static func build_cancel_profiles() -> Array[Resource]:
-	# 灵动游走太刀取消窗口：无需依赖 allow_hit_confirm_cancel，任意段挥砍后均可较早取消接闪避或 Q 居合；
+	# 灵动游走太刀取消窗口：命中确认提前解锁闪避/弹反/技能，任意段挥砍后均可跟手取消；
 	# 收招后摇开放 move_cancel_at，支持 WASD 软取消并保留滑步惯性不刹死
 	return [
-		CancelProfile.create(0.18, 0.20, 0.34, 0.38, false, Vector2.ZERO), # 第 1 段：顺步平撩 (0.52s)
-		CancelProfile.create(0.20, 0.22, 0.36, 0.40, false, Vector2.ZERO), # 第 2 段：反手大横扫 (0.54s)
-		CancelProfile.create(0.32, 0.34, 0.52, 0.56, false, Vector2.ZERO), # 第 3 段：旋身回环斩 (0.72s)
-		CancelProfile.create(0.38, 0.40, INF,  0.58, false, Vector2.ZERO), # 第 4 段：纳刀弧月斩 (1.00s)
+		CancelProfile.create(0.14, 0.20, 0.32, 0.36, true, Vector2.ZERO, 0.0), # 第 1 段：顺步平撩 (0.52s)
+		CancelProfile.create(0.16, 0.22, 0.34, 0.38, true, Vector2.ZERO, 0.0), # 第 2 段：反手大横扫 (0.54s)
+		CancelProfile.create(0.26, 0.32, 0.48, 0.52, true, Vector2.ZERO, 0.0), # 第 3 段：旋身回环斩 (0.72s)
+		CancelProfile.create(0.32, 0.38, INF,  0.56, true, Vector2.ZERO, 0.0), # 第 4 段：纳刀弧月斩 (1.00s)
 	]
 
 static func build_combo_clip(base_combo: Animation, idle: Animation) -> Animation:

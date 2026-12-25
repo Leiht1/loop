@@ -1,0 +1,16 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/environments/courtyard/textures/03_ancient_brick/castle_brick_01_albedo_2k.jpg" id="1_t3kx2"]
+[ext_resource type="Texture2D" path="res://assets/environments/courtyard/textures/03_ancient_brick/castle_brick_01_normal_gl_2k.jpg" id="2_kwknu"]
+
+[resource]
+albedo_color = Color(0.68, 0.71, 0.74, 1)
+albedo_texture = ExtResource("1_t3kx2")
+metallic_specular = 0.16
+roughness = 0.86
+normal_enabled = true
+normal_scale = 0.82
+normal_texture = ExtResource("2_kwknu")
+uv1_scale = Vector3(0.45, 0.45, 0.45)
+uv1_triplanar = true
+uv1_world_triplanar = true

@@ -9,7 +9,30 @@ const THEME_RES_PATH: String = "res://assets/ui/theme/loopbound_theme.tres"
 const CHAMFER_SHADER_PATH: String = "res://assets/shaders/ui/ui_chamfer_slot.gdshader"
 const ICON_CUTOUT_SHADER_PATH: String = "res://assets/shaders/ui/ui_icon_cutout.gdshader"
 const TEX_DIR: String = "res://assets/ui/textures/"
+const SKILL_ICON_DIR: String = "res://assets/ui/icons/skills/"
+const ENCHANT_DIR: String = "res://assets/ui/enchant/"
 const FONTS_DIR: String = "res://assets/fonts/"
+
+const SKILL_ICON_FILES: Dictionary = {
+	&"straight_sword": [
+		"icon_sword_01_swift_lunge.png",
+		"icon_sword_02_swallow_return.png",
+		"icon_sword_03_torrent_dance.png",
+		"icon_sword_04_sky_piercer.png",
+	],
+	&"long_blade": [
+		"icon_tang_01_iai_dash.png",
+		"icon_tang_02_crescent_twin.png",
+		"icon_tang_03_gale_waves.png",
+		"icon_tang_04_colossal_iai.png",
+	],
+	&"zanbato": [
+		"icon_zhanma_01_charge_cleave.png",
+		"icon_zhanma_02_earth_slam.png",
+		"icon_zhanma_03_whirl_cleave.png",
+		"icon_zhanma_04_sky_breaker.png",
+	],
+}
 
 # 标准色板（严格对齐 UI_STYLE_GUIDE.md；天雷属性严格自然蓝白，零紫色）
 const COL_OBSIDIAN_PANEL: Color = Color(0.0706, 0.0824, 0.1059, 0.92)     # #12151B
@@ -211,10 +234,9 @@ static func create_icon_cutout_material(
 	return mat
 
 
-static func get_ui_texture(filename: String) -> Texture2D:
-	if _tex_cache.has(filename):
-		return _tex_cache[filename] as Texture2D
-	var res_path: String = TEX_DIR + filename
+static func get_texture_by_res_path(res_path: String) -> Texture2D:
+	if _tex_cache.has(res_path):
+		return _tex_cache[res_path] as Texture2D
 	var tex: Texture2D = null
 	if ResourceLoader.exists(res_path):
 		var loaded: Resource = load(res_path)
@@ -227,8 +249,12 @@ static func get_ui_texture(filename: String) -> Texture2D:
 			if img != null and not img.is_empty():
 				tex = ImageTexture.create_from_image(img)
 	if tex != null:
-		_tex_cache[filename] = tex
+		_tex_cache[res_path] = tex
 	return tex
+
+
+static func get_ui_texture(filename: String) -> Texture2D:
+	return get_texture_by_res_path(TEX_DIR + filename)
 
 
 static func normalize_weapon_id(raw_value: Variant) -> StringName:
@@ -324,11 +350,64 @@ static func get_deflect_badge_texture() -> Texture2D:
 
 
 static func get_skill_icon_texture(slot_index: int, weapon_id: StringName = &"straight_sword") -> Texture2D:
-	var idx: int = clampi(slot_index, 1, 4)
+	var idx: int = clampi(slot_index, 1, 4) - 1
 	var wid: StringName = normalize_weapon_id(weapon_id)
-	if wid == &"long_blade" or wid == &"zanbato":
-		return get_ui_texture("skill_blade_%d.png" % idx)
-	return get_ui_texture("skill_sword_%d.png" % idx)
+	var files: Array = SKILL_ICON_FILES.get(wid, SKILL_ICON_FILES[&"straight_sword"]) as Array
+	if idx >= 0 and idx < files.size():
+		return get_texture_by_res_path(SKILL_ICON_DIR + String(files[idx]))
+	return null
+
+
+static func _normalize_enchant_elem_key(element_type: StringName) -> String:
+	if element_type == &"lightning" or element_type == &"thunder":
+		return "lightning"
+	if element_type == &"fire":
+		return "fire"
+	if element_type == &"ice":
+		return "ice"
+	if element_type == &"ink":
+		return "ink"
+	return "none"
+
+
+static func get_enchant_stone_texture(element_type: StringName) -> Texture2D:
+	var key: String = _normalize_enchant_elem_key(element_type)
+	if key == "none":
+		return null
+	return get_texture_by_res_path(ENCHANT_DIR + "stones/stone_%s.png" % key)
+
+
+static func get_enchant_badge_texture(element_type: StringName) -> Texture2D:
+	var key: String = _normalize_enchant_elem_key(element_type)
+	if key == "none":
+		return null
+	return get_texture_by_res_path(ENCHANT_DIR + "badges/badge_%s.png" % key)
+
+
+static func get_enchant_stone_card_texture(element_type: StringName) -> Texture2D:
+	var key: String = _normalize_enchant_elem_key(element_type)
+	if key == "none":
+		return null
+	return get_texture_by_res_path(ENCHANT_DIR + "cards/card_stone_%s.png" % key)
+
+
+static func get_enchant_skill_card_base_texture() -> Texture2D:
+	return get_texture_by_res_path(ENCHANT_DIR + "cards/card_skill_base.png")
+
+
+static func get_enchant_skill_frame_texture(element_type: StringName) -> Texture2D:
+	var key: String = _normalize_enchant_elem_key(element_type)
+	if key == "none":
+		return get_enchant_skill_card_base_texture()
+	return get_texture_by_res_path(ENCHANT_DIR + "cards/frame_skill_%s.png" % key)
+
+
+static func get_enchant_banner_scroll_texture() -> Texture2D:
+	return get_texture_by_res_path(ENCHANT_DIR + "overlay/banner_scroll.png")
+
+
+static func get_enchant_ink_vignette_texture() -> Texture2D:
+	return get_texture_by_res_path(ENCHANT_DIR + "overlay/bg_ink_vignette.png")
 
 
 static func get_weapon_silhouette_texture(weapon_id: StringName) -> Texture2D:

@@ -1,6 +1,8 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/training/valley_training_preview.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/courtyard/courtyard_return_portal.gd" id="2"]
+[ext_resource type="PackedScene" path="res://assets/environments/courtyard/meshes/prop_stone_lantern.glb" id="3"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_vfx_sandbox"]
 sky_top_color = Color(0.0470588, 0.0705882, 0.12549, 1)
@@ -45,6 +47,9 @@ fog_light_energy = 0.35
 fog_density = 0.022
 fog_sky_affect = 0.72
 
+[sub_resource type="BoxShape3D" id="BoxShape3D_courtyard_return"]
+size = Vector3(3.4, 2.6, 3.4)
+
 [node name="ValleyTrainingPreview" type="Node3D"]
 script = ExtResource("1")
 
@@ -56,3 +61,27 @@ position = Vector3(0, 0.20, 6.2)
 
 [node name="GuardSpawn" type="Marker3D" parent="."]
 position = Vector3(0, 0.20, -3.5)
+
+[node name="CourtyardReturnPortal" type="Area3D" parent="."]
+position = Vector3(0, 0, 12.2)
+script = ExtResource("2")
+
+[node name="TriggerShape" type="CollisionShape3D" parent="CourtyardReturnPortal"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("BoxShape3D_courtyard_return")
+
+[node name="ReturnLantern" parent="CourtyardReturnPortal" instance=ExtResource("3")]
+position = Vector3(1.15, 0, 0)
+
+[node name="ReturnGlow" type="OmniLight3D" parent="CourtyardReturnPortal"]
+position = Vector3(1.15, 1.5, 0)
+light_color = Color(1, 0.68, 0.3, 1)
+light_energy = 2.2
+omni_range = 6.5
+
+[node name="ReturnLabel" type="Label3D" parent="CourtyardReturnPortal"]
+position = Vector3(0, 2.35, 0)
+billboard = 1
+text = "返回古驿小院 [E]"
+font_size = 42
+modulate = Color(0.95, 0.88, 0.72, 0.92)

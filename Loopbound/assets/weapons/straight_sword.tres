@@ -6,47 +6,52 @@
 
 [sub_resource type="Resource" id="Resource_stage0"]
 script = ExtResource("2_cancel_profile")
-dodge_cancel_at = 0.18
-skill_cancel_at = 0.32
-combo_cancel_at = 0.38
-move_cancel_at = 0.35
-allow_hit_confirm_cancel = false
+dodge_cancel_at = 0.14
+deflect_cancel_at = 0.0
+skill_cancel_at = 0.28
+combo_cancel_at = 0.33
+move_cancel_at = 0.34
+allow_hit_confirm_cancel = true
 hyper_armor_window = Vector2(0, 0)
 
 [sub_resource type="Resource" id="Resource_stage1"]
 script = ExtResource("2_cancel_profile")
-dodge_cancel_at = 0.14
-skill_cancel_at = 0.24
-combo_cancel_at = 0.3
-move_cancel_at = 0.26
-allow_hit_confirm_cancel = false
+dodge_cancel_at = 0.12
+deflect_cancel_at = 0.0
+skill_cancel_at = 0.22
+combo_cancel_at = 0.25
+move_cancel_at = 0.25
+allow_hit_confirm_cancel = true
 hyper_armor_window = Vector2(0, 0)
 
 [sub_resource type="Resource" id="Resource_stage2"]
 script = ExtResource("2_cancel_profile")
-dodge_cancel_at = 0.18
-skill_cancel_at = 0.34
-combo_cancel_at = 0.38
-move_cancel_at = 0.35
-allow_hit_confirm_cancel = false
+dodge_cancel_at = 0.14
+deflect_cancel_at = 0.0
+skill_cancel_at = 0.29
+combo_cancel_at = 0.33
+move_cancel_at = 0.34
+allow_hit_confirm_cancel = true
 hyper_armor_window = Vector2(0, 0)
 
 [sub_resource type="Resource" id="Resource_stage3"]
 script = ExtResource("2_cancel_profile")
-dodge_cancel_at = 0.2
-skill_cancel_at = 0.38
-combo_cancel_at = 0.46
-move_cancel_at = 0.4
-allow_hit_confirm_cancel = false
+dodge_cancel_at = 0.16
+deflect_cancel_at = 0.0
+skill_cancel_at = 0.34
+combo_cancel_at = 0.39
+move_cancel_at = 0.38
+allow_hit_confirm_cancel = true
 hyper_armor_window = Vector2(0, 0)
 
 [sub_resource type="Resource" id="Resource_stage4"]
 script = ExtResource("2_cancel_profile")
-dodge_cancel_at = 0.22
-skill_cancel_at = 1.12
+dodge_cancel_at = 0.18
+deflect_cancel_at = 0.0
+skill_cancel_at = 1.08
 combo_cancel_at = inf
-move_cancel_at = 1.24
-allow_hit_confirm_cancel = false
+move_cancel_at = 1.16
+allow_hit_confirm_cancel = true
 hyper_armor_window = Vector2(0, 0)
 
 [resource]

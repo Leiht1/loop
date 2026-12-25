@@ -8,28 +8,31 @@
 
 [sub_resource type="Resource" id="Resource_zb_stage0"]
 script = ExtResource("2_cancel_profile")
-dodge_cancel_at = 0.6
-skill_cancel_at = 0.62
-combo_cancel_at = 0.62
-move_cancel_at = 0.64
+dodge_cancel_at = 0.48
+deflect_cancel_at = 0.0
+skill_cancel_at = 0.52
+combo_cancel_at = 0.52
+move_cancel_at = 0.56
 allow_hit_confirm_cancel = true
 hyper_armor_window = Vector2(0, 0)
 
 [sub_resource type="Resource" id="Resource_zb_stage1"]
 script = ExtResource("2_cancel_profile")
-dodge_cancel_at = 0.64
-skill_cancel_at = 0.66
-combo_cancel_at = 0.66
-move_cancel_at = 0.68
+dodge_cancel_at = 0.5
+deflect_cancel_at = 0.0
+skill_cancel_at = 0.54
+combo_cancel_at = 0.54
+move_cancel_at = 0.58
 allow_hit_confirm_cancel = true
 hyper_armor_window = Vector2(0, 0)
 
 [sub_resource type="Resource" id="Resource_zb_stage2"]
 script = ExtResource("2_cancel_profile")
-dodge_cancel_at = 1.24
-skill_cancel_at = 1.28
+dodge_cancel_at = 0.76
+deflect_cancel_at = 0.0
+skill_cancel_at = 0.82
 combo_cancel_at = inf
-move_cancel_at = 1.32
+move_cancel_at = 0.88
 allow_hit_confirm_cancel = true
 hyper_armor_window = Vector2(0, 0)
 
@@ -63,10 +66,10 @@ combo_cancel_profiles = Array[ExtResource("2_cancel_profile")]([SubResource("Res
 combo_swing_ends = PackedFloat32Array(0.72, 1.52, 3.32)
 combo_hit_windows = Array[Vector2]([Vector2(0.26, 0.5), Vector2(0.98, 1.24), Vector2(1.94, 2.28)])
 combo_damage_multipliers = PackedFloat32Array(1.2, 1.6, 2.5)
-combo_stagger = PackedFloat32Array(0.28, 0.38, 0.68)
-combo_knockback = PackedFloat32Array(1.65, 2.45, 4.9)
-combo_hitstop = PackedFloat32Array(0.075, 0.095, 0.145)
-combo_player_hitstop = PackedFloat32Array(0.07, 0.09, 0.135)
+combo_stagger = PackedFloat32Array(0.3, 0.4, 0.78)
+combo_knockback = PackedFloat32Array(1.7, 2.55, 5.2)
+combo_hitstop = PackedFloat32Array(0.072, 0.092, 0.155)
+combo_player_hitstop = PackedFloat32Array(0.064, 0.082, 0.135)
 combo_lunge_windows = Array[Vector2]([Vector2(0.08, 0.32), Vector2(0.08, 0.34), Vector2(0.24, 0.56)])
 combo_lunge_speeds = PackedFloat32Array(1.85, 2.2, 2.65)
 combo_tints = PackedColorArray(0.86, 0.9, 0.96, 1, 0.92, 0.95, 1, 1, 1, 0.96, 0.88, 1)

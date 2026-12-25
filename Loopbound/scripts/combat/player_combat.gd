@@ -19,7 +19,30 @@ const DEFAULT_DEFLECT_SCRIPT_PATH := "res://scripts/combat/straight_sword_deflec
 const DEFLECT_BASE_COOLDOWN := 0.9
 const DEFLECT_WINDOW_DURATION := 0.22
 const DEFLECT_COUNTER_INVULN_DURATION := 0.45
-const DEFLECT_CLASH_HITSTOP := 0.11
+const DEFLECT_CLASH_HITSTOP := 0.072
+const DEFLECT_FOLLOWUP_WINDOW_STRAIGHT_SWORD: float = 0.80
+const DEFLECT_FOLLOWUP_WINDOW_LONG_BLADE: float = 0.84
+const DEFLECT_FOLLOWUP_WINDOW_ZANBATO: float = 0.88
+const DEFLECT_FOLLOWUP_MOVE_CANCEL_DELAY: float = 0.14
+# 弹反大作级高潮节奏常量（全部由真实时间 Time.get_ticks_usec() 驱动）
+const PARRY_HARD_FREEZE_REAL_SEC: float = 0.068
+const PARRY_HARD_FREEZE_SCALE: float = 0.03
+const PARRY_SLOWMO_REAL_SEC: float = 0.27
+const PARRY_SLOWMO_SCALE: float = 0.25
+const PARRY_SLOWMO_RECOVER_REAL_SEC: float = 0.08
+const PARRY_SLOWMO_INTERRUPT_RECOVER_SEC: float = 0.04
+const PARRY_AUDIO_VACUUM_REAL_SEC: float = 0.22
+const PARRY_RIM_FADE_IN_SEC: float = 0.06
+const PARRY_RIM_FADE_OUT_SEC: float = 0.15
+const PARRY_RIM_DODGE_CUT_SEC: float = 0.05
+const LIGHT_ASSIST_CONE_DEG: float = 65.0
+const LIGHT_ASSIST_ORIENT_DURATION: float = 0.09
+const LIGHT_ASSIST_RANGE_SWORD: float = 3.2
+const LIGHT_ASSIST_RANGE_BLADE: float = 3.6
+const LIGHT_ASSIST_RANGE_ZANBATO: float = 3.8
+const LIGHT_STOP_DIST_SWORD: float = 1.18
+const LIGHT_STOP_DIST_BLADE: float = 1.32
+const LIGHT_STOP_DIST_ZANBATO: float = 1.45
 const ENHANCED_DODGE_COOLDOWN: float = 5.0
 const ENHANCED_DODGE_EARLY_SKILL_CANCEL_AT: float = 0.14
 const OVERLOAD_RESONANCE_RADIUS: float = 3.8
@@ -84,6 +107,8 @@ signal weapon_equipped(weapon_data: WeaponData)
 signal hit_landed(target: Node, damage: float, element_type: StringName, is_skill: bool, skill_id: StringName)
 signal deflect_started()
 signal deflect_succeeded(attacker: Node, clash_point: Vector3, is_projectile: bool)
+signal deflect_followup_window_opened(duration: float)
+signal deflect_followup_window_closed()
 signal skill_slot_element_changed(weapon_id: StringName, slot: String, element_type: StringName)
 signal enhanced_dodge_triggered(cooldown_duration: float)
 signal shadow_clone_spawned(clone: Node)
@@ -101,16 +126,16 @@ const HIT_WINDOWS := [
 ]
 const INPUT_BUFFER_WINDOW := 0.15
 const COMBO_ATTACK_BUFFER_WINDOW := 0.26
-const CANCEL_TO_LOCOMOTION_XFADE := 0.10
-const CANCEL_TO_DODGE_XFADE := 0.08
-const CANCEL_TO_SKILL_XFADE := 0.08
-const DEFAULT_COMBAT_FADEOUT := 0.16
+const CANCEL_TO_LOCOMOTION_XFADE := 0.09
+const CANCEL_TO_DODGE_XFADE := 0.07
+const CANCEL_TO_SKILL_XFADE := 0.07
+const DEFAULT_COMBAT_FADEOUT := 0.14
 const SKILL_BUFFER_TIME := 0.15
 const LIGHT_DAMAGE_MULT := [1.0, 1.0, 1.0, 1.50, 2.20]
-const LIGHT_STAGGER := [0.14, 0.16, 0.22, 0.32, 0.50]
-const LIGHT_KNOCKBACK := [0.55, 0.72, 1.10, 1.85, 3.25]
-const LIGHT_HITSTOP := [0.024, 0.028, 0.038, 0.058, 0.092]
-const LIGHT_PLAYER_HITSTOP := [0.018, 0.022, 0.030, 0.046, 0.072]
+const LIGHT_STAGGER := [0.14, 0.16, 0.22, 0.34, 0.58]
+const LIGHT_KNOCKBACK := [0.55, 0.72, 1.12, 1.95, 3.60]
+const LIGHT_HITSTOP := [0.022, 0.026, 0.036, 0.056, 0.105]
+const LIGHT_PLAYER_HITSTOP := [0.018, 0.022, 0.030, 0.046, 0.082]
 const LIGHT_LUNGE_WINDOWS := [
 	Vector2(0.04, 0.19),
 	Vector2(0.03, 0.17),
@@ -152,16 +177,16 @@ const SKILL_SLOT_ACTIONS: Dictionary = {
 const SKILL_DISPLAY_NAMES: Dictionary = {
 	"sword_pierce_lunge": "疾影连刺",
 	"swallow_return": "燕返·回风",
-	"blade_rain_dance": "剑雨乱舞",
-	"sword_sky_piercer": "破空穿云",
-	"long_blade_iai_dash": "居合破军",
-	"long_blade_crescent_twin": "双月斩",
-	"long_blade_gale_waves": "疾风剑浪",
-	"long_blade_colossal_iai": "巨刃居合",
-	"zanbato_charge_cleave": "蓄力裂空",
+	"blade_rain_dance": "骤雨剑舞",
+	"sword_sky_piercer": "万剑归宗·穿云式",
+	"long_blade_iai_dash": "惊鸿居合",
+	"long_blade_crescent_twin": "挽月·双弧斩",
+	"long_blade_gale_waves": "裂风·三连波",
+	"long_blade_colossal_iai": "断岳·巨月居合",
+	"zanbato_charge_cleave": "霸王突冲",
 	"zanbato_earth_slam": "裂地重砸",
-	"zanbato_whirl_cleave": "旋风重斩",
-	"long_blade_sky_breaker": "破天重斩",
+	"zanbato_whirl_cleave": "断浪横扫",
+	"long_blade_sky_breaker": "断空霸斩",
 	"dash_slash": "突进斩",
 	"spin_slash": "回旋斩",
 	"energy_thrust": "剑气贯刺",
@@ -259,6 +284,25 @@ var active_deflect_skill: Node
 var deflect_cooldown_remaining := 0.0
 var deflect_window_remaining := 0.0
 var deflect_invuln_remaining := 0.0
+# 独立解耦的弹反霸体+无敌状态标记（绝不与闪避无敌帧耦合）
+var parry_armor_active: bool = false
+var parry_armor_bound_to_counter: bool = false
+var parry_armor_real_remaining: float = 0.0
+# 统一弹反慢动作/顿帧仲裁器状态（真实时间驱动）
+enum ParrySlowmoPhase { NONE, HARD_FREEZE, SLOWMO, RECOVERING }
+var _parry_slowmo_phase: int = ParrySlowmoPhase.NONE
+var _parry_slowmo_elapsed_real: float = 0.0
+var _parry_slowmo_recover_dur: float = PARRY_SLOWMO_RECOVER_REAL_SEC
+var _parry_slowmo_recover_from: float = 1.0
+var _parry_real_last_usec: int = 0
+var deflect_followup_window_remaining: float = 0.0
+var deflect_followup_target: Node = null
+var deflect_followup_clash_point: Vector3 = Vector3.ZERO
+var deflect_followup_is_projectile: bool = false
+var deflect_followup_move_hold: float = 0.0
+var _deflect_followup_glow_light: OmniLight3D = null
+var _light_assist_target: Node3D = null
+var _light_orient_timer: float = 0.0
 var enhanced_dodge_cooldown_remaining: float = 0.0
 var resonance_hitstop_remaining: float = 0.0
 var ui_input_blocked: bool = false
@@ -294,6 +338,7 @@ var light_hitstop_used := false
 var light_hit_pending := false
 var light_hit_confirmed := false
 var heavy_cue_fired := false
+var finisher_spin1_hit_fired := false
 var finisher_spin2_fired := false
 var finisher_slam_fired := false
 var long_blade_sheathe_cue_fired := false
@@ -312,6 +357,9 @@ func _ready() -> void:
 	controller = get_parent()
 	if controller != null:
 		controller.set_meta("combat_node", self)
+		if controller.has_signal("player_died") and not controller.player_died.is_connected(_on_player_died):
+			controller.player_died.connect(_on_player_died)
+	_parry_real_last_usec = Time.get_ticks_usec()
 	skeleton = controller.visual.find_children("*", "Skeleton3D", true, false)[0]
 	weapon_socket = BoneAttachment3D.new()
 	weapon_socket.name = "RightHandWeaponSocket"
@@ -1183,6 +1231,20 @@ func set_skill_slot_element(slot: String, element_type: StringName, weapon_data:
 	skill_slot_element_changed.emit(target_weapon.weapon_id, norm_slot, normalized_elem)
 
 
+func clear_all_slot_elements() -> void:
+	for wpn: WeaponData in weapon_loadout:
+		if wpn == null:
+			continue
+		for slot: String in CORE_SKILL_SLOTS:
+			set_skill_slot_element(slot, &"none", wpn)
+
+
+func get_current_weapon_id() -> StringName:
+	if current_weapon != null and current_weapon.weapon_id != &"":
+		return current_weapon.weapon_id
+	return &"straight_sword"
+
+
 func get_skill_slot_display_name(slot: String) -> String:
 	var norm_slot: String = _normalize_slot_key(slot)
 	var skill_node: Node = active_skill_slots.get(norm_slot, null) as Node
@@ -1216,6 +1278,7 @@ func set_ui_input_blocked(blocked: bool) -> void:
 	ui_input_blocked = blocked
 	if blocked:
 		clear_input_buffer()
+		_clear_deflect_followup_window()
 	if is_instance_valid(controller):
 		if "ui_input_blocked" in controller:
 			controller.set("ui_input_blocked", blocked)
@@ -1308,6 +1371,7 @@ func equip_weapon(new_weapon: WeaponData) -> bool:
 
 	# 1. 安全中止当前正在进行的技能或普攻，避免特效残留与状态卡死
 	clear_input_buffer()
+	_clear_deflect_followup_window()
 	deflect_window_remaining = 0.0
 	deflect_invuln_remaining = 0.0
 	deflect_cooldown_remaining = 0.0
@@ -1475,45 +1539,163 @@ func on_weapon_hit_confirmed(_pos: Vector3) -> void:
 		if _is_zanbato_equipped():
 			var zb_stage := clampi(stage, 0, 2)
 			if controller.camera_rig.has_method("impulse_shake"):
-				var shake_amp: float = 0.36 if in_dodge_attack else [0.34, 0.52, 1.02][zb_stage]
-				var shake_dur: float = 0.14 if in_dodge_attack else [0.14, 0.19, 0.32][zb_stage]
-				var push_mag: float = 0.065 if in_dodge_attack else [0.065, 0.105, 0.21][zb_stage]
-				var roll_mag: float = 0.50 if in_dodge_attack else [0.46, 0.78, 1.55][zb_stage]
+				var shake_amp: float = 0.36 if in_dodge_attack else [0.34, 0.54, 1.08][zb_stage]
+				var shake_dur: float = 0.14 if in_dodge_attack else [0.14, 0.19, 0.34][zb_stage]
+				var push_mag: float = 0.065 if in_dodge_attack else [0.065, 0.11, 0.22][zb_stage]
+				var roll_mag: float = 0.50 if in_dodge_attack else [0.46, 0.80, 1.62][zb_stage]
 				var punch_vec: Vector3 = forward * push_mag
 				if not in_dodge_attack and zb_stage == 2:
-					punch_vec += Vector3(0.0, -0.07, 0.0)
+					punch_vec += Vector3(0.0, -0.08, 0.0)
 				controller.camera_rig.impulse_shake(shake_amp, shake_dur, punch_vec, roll_mag)
 			if controller.camera_rig.has_method("impulse_fov"):
 				if not in_dodge_attack and zb_stage == 1:
 					controller.camera_rig.impulse_fov(-2.8, 0.04, 0.22)
 				elif not in_dodge_attack and zb_stage == 2:
-					controller.camera_rig.impulse_fov(-6.0, 0.035, 0.34)
+					controller.camera_rig.impulse_fov(-6.2, 0.035, 0.34)
 		elif _is_long_blade_equipped():
 			var lb_stage := clampi(stage, 0, 3)
 			if controller.camera_rig.has_method("impulse_shake"):
-				var shake_amp: float = 0.24 if in_dodge_attack else [0.20, 0.24, 0.36, 0.54][lb_stage]
-				var shake_dur: float = 0.11 if in_dodge_attack else [0.10, 0.11, 0.15, 0.22][lb_stage]
-				var push_mag: float = 0.045 if in_dodge_attack else [0.036, 0.046, 0.072, 0.115][lb_stage]
-				var roll_mag: float = 0.34 if in_dodge_attack else [0.26, 0.34, 0.54, 0.84][lb_stage]
+				var shake_amp: float = 0.24 if in_dodge_attack else [0.20, 0.24, 0.38, 0.62][lb_stage]
+				var shake_dur: float = 0.11 if in_dodge_attack else [0.10, 0.11, 0.15, 0.24][lb_stage]
+				var push_mag: float = 0.045 if in_dodge_attack else [0.036, 0.046, 0.075, 0.13][lb_stage]
+				var roll_mag: float = 0.34 if in_dodge_attack else [0.26, 0.34, 0.56, 0.94][lb_stage]
 				controller.camera_rig.impulse_shake(shake_amp, shake_dur, forward * push_mag, roll_mag)
 			if controller.camera_rig.has_method("impulse_fov"):
 				if not in_dodge_attack and lb_stage == 2:
 					controller.camera_rig.impulse_fov(-2.0, 0.035, 0.16)
 				elif not in_dodge_attack and lb_stage == 3:
-					controller.camera_rig.impulse_fov(-3.6, 0.035, 0.24)
+					controller.camera_rig.impulse_fov(-4.2, 0.032, 0.24)
 		else:
 			var s_idx := clampi(stage, 0, 4)
 			if controller.camera_rig.has_method("impulse_shake"):
-				var shake_amp: float = [0.13, 0.17, 0.23, 0.38, 0.62][s_idx]
-				var shake_dur: float = [0.08, 0.10, 0.12, 0.17, 0.25][s_idx]
-				var push_mag: float = [0.020, 0.028, 0.038, 0.068, 0.115][s_idx]
-				var roll_mag: float = [0.14, 0.22, 0.30, 0.56, 0.95][s_idx]
+				var shake_amp: float = [0.13, 0.17, 0.23, 0.40, 0.68][s_idx]
+				var shake_dur: float = [0.08, 0.10, 0.12, 0.17, 0.26][s_idx]
+				var push_mag: float = [0.020, 0.028, 0.038, 0.072, 0.128][s_idx]
+				var roll_mag: float = [0.14, 0.22, 0.30, 0.58, 1.04][s_idx]
 				controller.camera_rig.impulse_shake(shake_amp, shake_dur, forward * push_mag, roll_mag)
 			if s_idx >= 3 and controller.camera_rig.has_method("impulse_fov"):
 				if s_idx == 3:
 					controller.camera_rig.impulse_fov(-2.2, 0.04, 0.18)
 				else:
-					controller.camera_rig.impulse_fov(-4.4, 0.04, 0.28)
+					controller.camera_rig.impulse_fov(-4.8, 0.035, 0.28)
+
+func _get_light_assist_range() -> float:
+	if _is_zanbato_equipped():
+		return LIGHT_ASSIST_RANGE_ZANBATO
+	if _is_long_blade_equipped():
+		return LIGHT_ASSIST_RANGE_BLADE
+	return LIGHT_ASSIST_RANGE_SWORD
+
+func _get_light_stop_distance() -> float:
+	if _is_zanbato_equipped():
+		return LIGHT_STOP_DIST_ZANBATO
+	if _is_long_blade_equipped():
+		return LIGHT_STOP_DIST_BLADE
+	return LIGHT_STOP_DIST_SWORD
+
+func _is_valid_assist_target(node: Node) -> bool:
+	if not (node is Node3D) or not is_instance_valid(node):
+		return false
+	if not node.has_method("receive_hit"):
+		return false
+	if "health" in node and float(node.get("health")) <= 0.0:
+		return false
+	if "finished_round" in node and bool(node.get("finished_round")):
+		return false
+	return true
+
+func find_combat_assist_target(max_range: float, cone_deg: float, prefer_dir: Vector3 = Vector3.ZERO) -> Node3D:
+	if not is_instance_valid(controller) or not is_instance_valid(controller.visual):
+		return null
+	var origin: Vector3 = controller.global_position
+	var ref_dir: Vector3 = Vector3(prefer_dir.x, 0.0, prefer_dir.z)
+	if ref_dir.length_squared() < 0.0025:
+		ref_dir = -controller.visual.global_basis.z
+		ref_dir.y = 0.0
+	if ref_dir.length_squared() < 0.0001:
+		ref_dir = Vector3.FORWARD
+	ref_dir = ref_dir.normalized()
+	var min_dot: float = cos(deg_to_rad(clampf(cone_deg, 10.0, 180.0)))
+	var max_dist_sq: float = max_range * max_range
+
+	var candidates: Array[Node3D] = []
+	var seen: Dictionary = {}
+	var st: SceneTree = get_tree()
+	if st != null:
+		for n: Node in st.get_nodes_in_group("enemies"):
+			if _is_valid_assist_target(n):
+				var n3: Node3D = n as Node3D
+				var tid: int = n3.get_instance_id()
+				if not seen.has(tid):
+					seen[tid] = true
+					candidates.append(n3)
+	var world: World3D = controller.get_world_3d()
+	if world != null:
+		var sphere: SphereShape3D = SphereShape3D.new()
+		sphere.radius = max_range
+		var q: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
+		q.shape = sphere
+		q.transform = Transform3D(Basis.IDENTITY, origin + Vector3.UP * 0.9)
+		q.collision_mask = 4
+		q.collide_with_bodies = true
+		q.collide_with_areas = true
+		for hit_info: Dictionary in world.direct_space_state.intersect_shape(q, 24):
+			var col: Object = hit_info.get("collider", null)
+			if col is Node and _is_valid_assist_target(col as Node):
+				var n3: Node3D = col as Node3D
+				var tid: int = n3.get_instance_id()
+				if not seen.has(tid):
+					seen[tid] = true
+					candidates.append(n3)
+
+	var best: Node3D = null
+	var best_score: float = INF
+	for cand: Node3D in candidates:
+		var to_t: Vector3 = cand.global_position - origin
+		to_t.y = 0.0
+		var dist_sq: float = to_t.length_squared()
+		if dist_sq > max_dist_sq:
+			continue
+		var dist: float = sqrt(dist_sq)
+		var dot_val: float = 1.0 if dist < 0.35 else ref_dir.dot(to_t / dist)
+		if dot_val < min_dot:
+			continue
+		var score: float = dist - dot_val * 0.85
+		if score < best_score:
+			best_score = score
+			best = cand
+	return best
+
+func _compute_light_stage_speed_scale(stage: int, stage_elapsed: float) -> float:
+	# 注入「蓄 -> 爆 -> 收」分段变速节奏，告别全程匀速挥舞的木偶感
+	var hit_win: Vector2 = _get_hit_window(stage)
+	var rel_start: float = maxf(0.03, hit_win.x - swing_started_at)
+	var rel_end: float = maxf(rel_start + 0.06, hit_win.y - swing_started_at)
+	var is_finisher: bool = stage >= _get_combo_count() - 1
+
+	var windup_rate: float = 0.95
+	var burst_rate: float = 1.20
+	var recovery_rate: float = 1.04
+	if _is_zanbato_equipped():
+		windup_rate = 0.78 if is_finisher else 0.84
+		burst_rate = 1.38 if is_finisher else 1.30
+		recovery_rate = 0.96
+	elif _is_long_blade_equipped():
+		windup_rate = 0.88 if is_finisher else 0.91
+		burst_rate = 1.28 if is_finisher else 1.23
+		recovery_rate = 1.00
+	else:
+		windup_rate = 0.92 if is_finisher else 0.96
+		burst_rate = 1.24 if is_finisher else 1.18
+		recovery_rate = 1.04
+
+	if stage_elapsed < rel_start:
+		var u_in: float = smoothstep(maxf(0.0, rel_start - 0.055), rel_start, stage_elapsed)
+		return lerpf(windup_rate, burst_rate, u_in)
+	if stage_elapsed <= rel_end:
+		return burst_rate
+	var u_out: float = smoothstep(rel_end, rel_end + 0.09, stage_elapsed)
+	return lerpf(burst_rate, recovery_rate, u_out)
 
 func get_light_lunge_velocity() -> Vector3:
 	if not weapon.attacking or weapon.attack_owner != null:
@@ -1524,30 +1706,57 @@ func get_light_lunge_velocity() -> Vector3:
 	forward.y = 0.0
 	if forward.is_zero_approx():
 		return Vector3.ZERO
+	forward = forward.normalized()
 	if in_dodge_attack and current_weapon != null:
 		var t_da := float(weapon.elapsed)
 		var win := current_weapon.dodge_attack_lunge_window
 		if t_da < win.x or t_da > win.y:
 			return Vector3.ZERO
 		var u := inverse_lerp(win.x, win.y, t_da)
-		return forward.normalized() * (current_weapon.dodge_attack_lunge_speed * sin(clampf(u, 0.0, 1.0) * PI))
+		return forward * (current_weapon.dodge_attack_lunge_speed * sin(clampf(u, 0.0, 1.0) * PI))
 	var stage := clampi(weapon.combo_index, 0, _get_combo_count() - 1)
 	var stage_elapsed: float = float(weapon.elapsed) - swing_started_at
 	var window: Vector2 = _get_lunge_window(stage)
 	if stage_elapsed < window.x or stage_elapsed > window.y:
 		return Vector3.ZERO
 	var t := clampf(inverse_lerp(window.x, window.y, stage_elapsed), 0.0, 1.0)
+	var base_vel: Vector3 = Vector3.ZERO
 	if _is_long_blade_equipped():
 		# 长刀游走滑步：前快后缓的流畅惯性包络，收招衔接 WASD 移动软取消不刹死
 		var lb_env := sin(pow(t, 0.72) * PI)
-		var move_dir := forward.normalized()
+		var move_dir := forward
 		if stage == 2:
 			# 第 3 段旋身回环斩：挥砍同时向侧前方小幅游走滑步
 			var right := move_dir.cross(Vector3.UP).normalized()
 			move_dir = (move_dir * 0.80 + right * (long_blade_spin_side * 0.60)).normalized()
-		return move_dir * (_get_lunge_speed(stage) * lb_env)
-	var envelope := sin(t * PI)
-	return forward.normalized() * (_get_lunge_speed(stage) * envelope)
+		base_vel = move_dir * (_get_lunge_speed(stage) * lb_env)
+	else:
+		var envelope := sin(t * PI)
+		base_vel = forward * (_get_lunge_speed(stage) * envelope)
+
+	# 轻度顺势跟步与防穿模制动：前方存在吸附目标时贴近至安全打击距即停，严禁穿模或滑步过头
+	if is_instance_valid(_light_assist_target) and _is_valid_assist_target(_light_assist_target):
+		var to_target: Vector3 = _light_assist_target.global_position - controller.global_position
+		to_target.y = 0.0
+		var dist: float = to_target.length()
+		var stop_dist: float = _get_light_stop_distance()
+		if dist <= stop_dist:
+			return Vector3.ZERO
+		var assist_range: float = _get_light_assist_range()
+		if dist <= assist_range + 0.6 and to_target.length_squared() > 0.0001:
+			var target_dir: Vector3 = to_target / dist
+			var gap: float = maxf(0.0, dist - stop_dist)
+			var env_mag: float = sin(t * PI)
+			var base_spd: float = base_vel.length()
+			# 根据剩余间距补足轻度顺势跟步，同时限制最大速率确保贴近即停
+			var bonus_spd: float = clampf(gap * 1.55, 0.0, 2.2) * env_mag
+			var max_safe_spd: float = gap * 7.5
+			var final_spd: float = minf(base_spd + bonus_spd, max_safe_spd)
+			if _is_long_blade_equipped() and stage == 2:
+				var blended_dir: Vector3 = (base_vel.normalized() * 0.55 + target_dir * 0.45).normalized()
+				return blended_dir * final_spd
+			return target_dir * final_spd
+	return base_vel
 
 func install_attack() -> void:
 	tree = controller.animation_driver.animation_tree
@@ -1587,7 +1796,7 @@ func install_attack() -> void:
 	attack.animation = "Sword_Combo_Playback"
 	light_attack_node = attack
 	var shot := AnimationNodeOneShot.new()
-	shot.fadein_time = 0.04
+	shot.fadein_time = 0.05
 	shot.fadeout_time = DEFAULT_COMBAT_FADEOUT
 	combat_one_shot = shot
 	light_cancel_profiles = SwordFiveComboBuilder.build_cancel_profiles()
@@ -1800,17 +2009,21 @@ func is_current_action_hit_confirmed() -> bool:
 	return false
 
 func is_in_hyper_armor() -> bool:
-	if deflect_invuln_remaining > 0.0:
+	if parry_armor_active or deflect_invuln_remaining > 0.0:
 		return true
 	var profile := get_current_action_profile()
 	if profile == null:
 		return false
 	return profile.has_hyper_armor(get_current_action_elapsed())
 
+func is_super_armor() -> bool:
+	return is_in_hyper_armor()
+
 func is_invulnerable() -> bool:
-	if deflect_invuln_remaining > 0.0:
+	var dodge_iframe_active: bool = controller != null and controller.dodging
+	if parry_armor_active or dodge_iframe_active:
 		return true
-	if controller != null and controller.dodging:
+	if deflect_invuln_remaining > 0.0:
 		return true
 	var active_skill := get_active_skill()
 	if active_skill != null and active_skill.has_method("is_invulnerable"):
@@ -1825,7 +2038,7 @@ func is_deflect_window_active() -> bool:
 	return true
 
 func is_deflect_invulnerable() -> bool:
-	return deflect_invuln_remaining > 0.0
+	return parry_armor_active or deflect_invuln_remaining > 0.0
 
 func can_cancel_current_action(intent_type: int, target_skill: Node = null) -> bool:
 	var active_skill := get_active_skill()
@@ -2004,6 +2217,7 @@ func try_consume_buffered_intents(move_direction: Vector3) -> bool:
 	if not enhanced_entry.is_empty() and not is_cur_enh_dodge:
 		_consume_buffered_entry(enhanced_entry)
 		if enhanced_dodge_cooldown_remaining <= 0.0:
+			_clear_deflect_followup_window()
 			if _perform_enhanced_dodge(move_direction):
 				return true
 
@@ -2021,7 +2235,7 @@ func try_consume_buffered_intents(move_direction: Vector3) -> bool:
 		else:
 			return false
 
-	# 优先级 1：闪避 (Space) 与 弹反击 (RMB) 同级最高取消优先级（若同帧并存按最近输入优先）
+	# 优先级 1：闪避 (Space) 与 弹反击 (F) 同级最高取消优先级（若同帧并存按最近输入优先）
 	var dodge_entry := _find_buffered_entry([CancelProfile.Intent.DODGE])
 	var deflect_entry := _find_buffered_entry([CancelProfile.Intent.DEFLECT])
 	var can_dodge_now := (
@@ -2038,46 +2252,68 @@ func try_consume_buffered_intents(move_direction: Vector3) -> bool:
 	)
 	if can_deflect_now and (not can_dodge_now or float(deflect_entry["timestamp"]) >= float(dodge_entry["timestamp"])):
 		_consume_buffered_entry(deflect_entry)
+		_clear_deflect_followup_window()
 		if _start_deflect():
 			return true
 	if can_dodge_now:
 		_consume_buffered_entry(dodge_entry)
+		_clear_deflect_followup_window()
 		controller.start_dodge(move_direction)
 		return true
 
-	# 优先级 2：终极技 (F / G / T / V)
+	# 优先级 2：终极技 (4 / G / T / V)
 	var ult_entry := _find_buffered_entry([CancelProfile.Intent.ULTIMATE])
 	if not ult_entry.is_empty() and controller.is_on_floor():
 		var ult_skill: Node = ult_entry["skill"]
 		if ult_skill != null and ult_skill.cooldown_remaining <= 0.0 and can_cancel_current_action(CancelProfile.Intent.ULTIMATE, ult_skill):
 			_consume_buffered_entry(ult_entry)
+			_clear_deflect_followup_window()
 			_cancel_active_for_skill(CANCEL_TO_SKILL_XFADE)
 			if ult_skill.try_cast(-controller.visual.global_basis.z):
 				clear_input_buffer()
 				return true
 
-	# 优先级 3：常规技能 (Q / E / R)
+	# 优先级 3：常规技能 (1 / 2 / 3)
 	var skill_entry := _find_buffered_entry([CancelProfile.Intent.SKILL])
 	if not skill_entry.is_empty() and controller.is_on_floor():
 		var reg_skill: Node = skill_entry["skill"]
 		if reg_skill != null and reg_skill.cooldown_remaining <= 0.0 and can_cancel_current_action(CancelProfile.Intent.SKILL, reg_skill):
 			_consume_buffered_entry(skill_entry)
+			_clear_deflect_followup_window()
 			_cancel_active_for_skill(CANCEL_TO_SKILL_XFADE)
 			if reg_skill.try_cast(-controller.visual.global_basis.z):
 				clear_input_buffer()
 				return true
 
-	# 优先级 3.5：实时武器切换 (1 / 2 / Tab)
+	# 优先级 3.5：实时武器切换 (F1 / F2 / F3 / Tab)
 	var switch_entry := _find_buffered_entry([CancelProfile.Intent.WEAPON_SWITCH])
 	if not switch_entry.is_empty():
 		var next_weapon := switch_entry.get("weapon", null) as WeaponData
 		if next_weapon != null and next_weapon != current_weapon and can_switch_weapon():
 			_consume_buffered_entry(switch_entry)
+			_clear_deflect_followup_window()
 			return equip_weapon(next_weapon)
 
-	# 优先级 4：普攻 / 闪避派生 (LMB / J)
+	# 优先级 4：弹反追击窗口内的主动弹反攻击 / 普通攻击 (LMB / J)
 	var attack_entry := _find_buffered_entry([CancelProfile.Intent.ATTACK])
 	if not attack_entry.is_empty() and controller.is_on_floor():
+		if is_deflect_followup_window_active() and active_deflect_skill != null:
+			var cur_skill_for_counter: Node = get_active_skill()
+			var in_parry_hold: bool = (
+				cur_skill_for_counter == active_deflect_skill
+				and active_deflect_skill.has_method("is_in_parry_success")
+				and bool(active_deflect_skill.is_in_parry_success())
+			)
+			var can_fire_followup: bool = (
+				cur_skill_for_counter == null
+				or in_parry_hold
+				or (cur_skill_for_counter == active_deflect_skill and can_cancel_current_action(CancelProfile.Intent.ATTACK))
+			)
+			if can_fire_followup:
+				_consume_buffered_entry(attack_entry)
+				if _trigger_active_deflect_counter():
+					clear_input_buffer()
+					return true
 		var active_skill := get_active_skill()
 		if active_skill != null:
 			if can_cancel_current_action(CancelProfile.Intent.ATTACK):
@@ -2228,12 +2464,14 @@ func is_attack_in_deflect_arc(attacker: Node = null, impact_point: Vector3 = Vec
 func try_intercept_incoming_hit(attacker: Node = null, impact_point: Vector3 = Vector3(INF, INF, INF),
 		attack_dir: Vector3 = Vector3.ZERO, _damage: float = 0.0, is_projectile: bool = false) -> bool:
 	if is_deflect_window_active() and is_attack_in_deflect_arc(attacker, impact_point, attack_dir):
-		# 1. 弹反成功：完全阻断本次伤害，立即重置冷却为 0.0s（支持连续拼刀弹反），赋予 0.45s 反击霸体/无敌帧
+		# 1. 弹反成功：完全阻断本次伤害，立即重置冷却为 0.0s（支持连续拼刀弹反），激活独立解耦的弹反霸体+无敌状态
 		deflect_window_remaining = 0.0
 		deflect_cooldown_remaining = 0.0
 		if active_deflect_skill != null and "cooldown_remaining" in active_deflect_skill:
 			active_deflect_skill.cooldown_remaining = 0.0
-		deflect_invuln_remaining = DEFLECT_COUNTER_INVULN_DURATION
+		deflect_invuln_remaining = 0.0
+		var followup_dur: float = _get_deflect_followup_duration()
+		_activate_parry_armor(followup_dur)
 
 		# 2. 原地对准来袭方向（零水平位移）
 		var facing := _resolve_deflect_facing()
@@ -2255,21 +2493,16 @@ func try_intercept_incoming_hit(attacker: Node = null, impact_point: Vector3 = V
 		if not is_finite(clash_point.x):
 			clash_point = controller.global_position + Vector3.UP * 1.12 + facing * 0.78
 
-		# 3. 金白拼刀大爆发（白金十字星芒 + 鎏金扩散空气冲击波环 + 金属拼刀音效 + 镜头冲击）
+		# 3. 大作级高潮反馈：硬定格 -> 短暂战术慢动作 -> 镜头微推近 + 锐利震动 + 音频瞬时抽空 + 双层金铁共鸣
+		_begin_parry_climax_feedback(facing)
 		if DisplayServer.get_name() != "headless":
 			var host := controller.get_parent() if controller != null else null
 			if host == null and get_tree() != null:
 				host = get_tree().current_scene
 			if is_instance_valid(host):
-				VFXFactory.spawn_deflect_clash_burst(host, clash_point, facing, 1.0)
-			CombatSFX.play_deflect_gold(self, -3.5)
-			if controller != null and is_instance_valid(controller.camera_rig):
-				if controller.camera_rig.has_method("impulse_shake"):
-					controller.camera_rig.impulse_shake(0.76, 0.22, -facing * 0.14, 1.12)
-				if controller.camera_rig.has_method("impulse_fov"):
-					controller.camera_rig.impulse_fov(-3.8, 0.03, 0.22)
+				VFXFactory.spawn_deflect_clash_burst(host, clash_point, facing, 1.08)
 
-		# 4. 压制来袭敌人 / 弹开或中和飞行道具
+		# 4. 压制来袭敌人 / 弹开或中和飞行道具（给予清晰弹反硬直，方便玩家确认安全后主动按左键追击）
 		if is_instance_valid(attacker):
 			if is_projectile:
 				if attacker.has_method("on_deflected"):
@@ -2283,13 +2516,14 @@ func try_intercept_incoming_hit(attacker: Node = null, impact_point: Vector3 = V
 					var tell_node: Variant = attacker.get("tell")
 					if tell_node is Node3D and is_instance_valid(tell_node):
 						(tell_node as Node3D).hide()
-				apply_deflect_suppression(attacker, facing, 0.78, 1.6, DEFLECT_CLASH_HITSTOP, 45.0)
+				apply_deflect_suppression(attacker, facing, 0.95, 1.5, DEFLECT_CLASH_HITSTOP, 45.0)
 				if attacker.has_method("on_deflected"):
 					attacker.on_deflected(controller, clash_point)
 
-		# 5. 无缝中断当前架势，执行当前武器的原地金色反击招式（附带 110ms 重顿帧）
-		if active_deflect_skill != null and active_deflect_skill.has_method("trigger_deflect_counter"):
-			active_deflect_skill.trigger_deflect_counter(attacker, clash_point, is_projectile, DEFLECT_CLASH_HITSTOP)
+		# 5. 拆分弹反与弹反攻击：仅执行弹反成功短定势（播完恢复自由，绝不自动出反击），同时开启短促左键追击窗口
+		if active_deflect_skill != null and active_deflect_skill.has_method("on_deflect_parry_success"):
+			active_deflect_skill.on_deflect_parry_success(attacker, clash_point, is_projectile, DEFLECT_CLASH_HITSTOP)
+		_open_deflect_followup_window(attacker, clash_point, is_projectile)
 
 		deflect_succeeded.emit(attacker, clash_point, is_projectile)
 		return true
@@ -2298,6 +2532,215 @@ func try_intercept_incoming_hit(attacker: Node = null, impact_point: Vector3 = V
 	if is_invulnerable():
 		return true
 	return false
+
+func _get_deflect_followup_duration() -> float:
+	if _is_zanbato_equipped():
+		return DEFLECT_FOLLOWUP_WINDOW_ZANBATO
+	if _is_long_blade_equipped():
+		return DEFLECT_FOLLOWUP_WINDOW_LONG_BLADE
+	return DEFLECT_FOLLOWUP_WINDOW_STRAIGHT_SWORD
+
+func is_deflect_followup_window_active() -> bool:
+	return deflect_followup_window_remaining > 0.0
+
+func _open_deflect_followup_window(attacker: Node, clash_point: Vector3, is_projectile: bool) -> void:
+	var duration: float = _get_deflect_followup_duration()
+	deflect_followup_window_remaining = duration
+	deflect_followup_target = attacker if is_instance_valid(attacker) else null
+	deflect_followup_clash_point = clash_point
+	deflect_followup_is_projectile = is_projectile
+	deflect_followup_move_hold = 0.0
+	if DisplayServer.get_name() != "headless":
+		# 克制的既有白金微光余韵 + 轻声剑鸣，提示玩家此刻按左键可主动追击
+		if is_instance_valid(weapon):
+			if not is_instance_valid(_deflect_followup_glow_light):
+				_deflect_followup_glow_light = OmniLight3D.new()
+				_deflect_followup_glow_light.name = "DeflectFollowupGoldSheen"
+				_deflect_followup_glow_light.light_color = VFXFactory.DEFLECT_GOLD_CORE_COLOR
+				_deflect_followup_glow_light.omni_range = 1.65
+				_deflect_followup_glow_light.position = Vector3(0.0, 0.55, 0.0)
+				weapon.add_child(_deflect_followup_glow_light)
+			_deflect_followup_glow_light.visible = true
+			_deflect_followup_glow_light.light_energy = 0.85
+		CombatSFX.play(self, &"ult_moon_sheathe", 1.36, -12.5, 0.015)
+	deflect_followup_window_opened.emit(duration)
+
+func _clear_deflect_followup_window(keep_parry_armor: bool = false) -> void:
+	var was_open: bool = deflect_followup_window_remaining > 0.0
+	deflect_followup_window_remaining = 0.0
+	deflect_followup_target = null
+	deflect_followup_is_projectile = false
+	deflect_followup_move_hold = 0.0
+	if is_instance_valid(_deflect_followup_glow_light):
+		_deflect_followup_glow_light.light_energy = 0.0
+		_deflect_followup_glow_light.visible = false
+	if not keep_parry_armor and parry_armor_active and not parry_armor_bound_to_counter:
+		_deactivate_parry_armor(false)
+	if was_open:
+		deflect_followup_window_closed.emit()
+
+func _update_deflect_followup_window(real_delta: float, move_direction: Vector3) -> void:
+	if deflect_followup_window_remaining <= 0.0:
+		return
+	deflect_followup_window_remaining = maxf(0.0, deflect_followup_window_remaining - real_delta)
+	var total_dur: float = maxf(_get_deflect_followup_duration(), 0.05)
+	var ratio: float = clampf(deflect_followup_window_remaining / total_dur, 0.0, 1.0)
+	if is_instance_valid(_deflect_followup_glow_light):
+		_deflect_followup_glow_light.light_energy = 0.85 * pow(ratio, 0.75)
+	# 自由态持续移动软取消追击窗口（避免弹反后走开一段再按左键误出反击）
+	if get_active_skill() == null and not weapon.attacking:
+		if move_direction.length_squared() > 0.04:
+			deflect_followup_move_hold += real_delta
+			if deflect_followup_move_hold >= DEFLECT_FOLLOWUP_MOVE_CANCEL_DELAY:
+				_clear_deflect_followup_window()
+				return
+		else:
+			deflect_followup_move_hold = 0.0
+	if deflect_followup_window_remaining <= 0.0:
+		_clear_deflect_followup_window()
+
+func _trigger_active_deflect_counter() -> bool:
+	if active_deflect_skill == null or not active_deflect_skill.has_method("trigger_deflect_counter"):
+		_clear_deflect_followup_window()
+		return false
+	var target_node: Node = deflect_followup_target if is_instance_valid(deflect_followup_target) else null
+	var clash_pt: Vector3 = deflect_followup_clash_point
+	var is_proj: bool = deflect_followup_is_projectile
+	# 接左键出弹反攻击：立即在 0.04s 内拉回时间缩放，并切换霸体无敌为「反击绑定延续模式」直至收招结束
+	_interrupt_parry_slowmo(PARRY_SLOWMO_INTERRUPT_RECOVER_SEC)
+	_clear_deflect_followup_window(true)
+	_bind_parry_armor_to_counter()
+	var started: bool = bool(active_deflect_skill.trigger_deflect_counter(target_node, clash_pt, is_proj, 0.0))
+	if not started:
+		_deactivate_parry_armor(false)
+	return started
+
+# ==============================================================================
+# 弹反大作级慢动作/顿帧仲裁器 + 独立霸体无敌状态机（真实时间驱动 + 全出口强制归位）
+# ==============================================================================
+
+func _process(_delta: float) -> void:
+	_tick_parry_real_time_systems()
+
+func _exit_tree() -> void:
+	force_reset_parry_systems(true)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		force_reset_parry_systems(true)
+
+func _on_player_died() -> void:
+	force_reset_parry_systems(true)
+
+func _activate_parry_armor(real_duration: float) -> void:
+	parry_armor_active = true
+	parry_armor_bound_to_counter = false
+	parry_armor_real_remaining = maxf(real_duration, 0.1)
+	if controller != null and controller.has_method("set_parry_armor_rim"):
+		controller.set_parry_armor_rim(true, PARRY_RIM_FADE_IN_SEC)
+
+func _bind_parry_armor_to_counter() -> void:
+	parry_armor_active = true
+	parry_armor_bound_to_counter = true
+	parry_armor_real_remaining = 0.0
+	if controller != null and controller.has_method("set_parry_armor_rim"):
+		controller.set_parry_armor_rim(true, PARRY_RIM_FADE_IN_SEC)
+
+func _deactivate_parry_armor(fast_cut: bool = false) -> void:
+	parry_armor_active = false
+	parry_armor_bound_to_counter = false
+	parry_armor_real_remaining = 0.0
+	deflect_invuln_remaining = 0.0
+	if controller != null and controller.has_method("set_parry_armor_rim"):
+		controller.set_parry_armor_rim(false, PARRY_RIM_DODGE_CUT_SEC if fast_cut else PARRY_RIM_FADE_OUT_SEC)
+
+func _begin_parry_climax_feedback(facing: Vector3) -> void:
+	_parry_real_last_usec = Time.get_ticks_usec()
+	_parry_slowmo_phase = ParrySlowmoPhase.HARD_FREEZE
+	_parry_slowmo_elapsed_real = 0.0
+	Engine.time_scale = PARRY_HARD_FREEZE_SCALE
+	if DisplayServer.get_name() != "headless":
+		CombatSFX.trigger_parry_audio_vacuum(self, PARRY_AUDIO_VACUUM_REAL_SEC)
+		CombatSFX.play_deflect_gold(self, -3.2)
+		if controller != null and is_instance_valid(controller.camera_rig):
+			if controller.camera_rig.has_method("impulse_shake"):
+				controller.camera_rig.impulse_shake(0.86, 0.22, -facing * 0.16, 1.25)
+			if controller.camera_rig.has_method("impulse_parry_zoom"):
+				controller.camera_rig.impulse_parry_zoom(-6.5, -0.36, 0.04, 0.16, 0.24)
+			elif controller.camera_rig.has_method("impulse_fov"):
+				controller.camera_rig.impulse_fov(-6.5, 0.04, 0.26)
+
+func _interrupt_parry_slowmo(recover_sec: float = PARRY_SLOWMO_INTERRUPT_RECOVER_SEC) -> void:
+	if _parry_slowmo_phase == ParrySlowmoPhase.NONE:
+		return
+	if recover_sec <= 0.005:
+		_parry_slowmo_phase = ParrySlowmoPhase.NONE
+		_parry_slowmo_elapsed_real = 0.0
+		Engine.time_scale = 1.0
+		return
+	_parry_slowmo_phase = ParrySlowmoPhase.RECOVERING
+	_parry_slowmo_elapsed_real = 0.0
+	_parry_slowmo_recover_from = Engine.time_scale
+	_parry_slowmo_recover_dur = maxf(recover_sec, 0.01)
+
+func force_reset_parry_systems(immediate_rim: bool = true) -> void:
+	_parry_slowmo_phase = ParrySlowmoPhase.NONE
+	_parry_slowmo_elapsed_real = 0.0
+	if not is_equal_approx(Engine.time_scale, 1.0):
+		Engine.time_scale = 1.0
+	CombatSFX.reset_parry_audio_vacuum()
+	if controller != null and is_instance_valid(controller.camera_rig) and controller.camera_rig.has_method("reset_parry_camera_feedback"):
+		controller.camera_rig.reset_parry_camera_feedback(immediate_rim)
+	parry_armor_active = false
+	parry_armor_bound_to_counter = false
+	parry_armor_real_remaining = 0.0
+	deflect_invuln_remaining = 0.0
+	if controller != null:
+		if immediate_rim and controller.has_method("clear_parry_armor_rim_immediate"):
+			controller.clear_parry_armor_rim_immediate()
+		elif controller.has_method("set_parry_armor_rim"):
+			controller.set_parry_armor_rim(false, PARRY_RIM_DODGE_CUT_SEC)
+
+func _tick_parry_real_time_systems() -> void:
+	var now_usec: int = Time.get_ticks_usec()
+	var real_dt: float = 0.016
+	if _parry_real_last_usec > 0:
+		real_dt = clampf(float(now_usec - _parry_real_last_usec) * 0.000001, 0.0, 0.08)
+	_parry_real_last_usec = now_usec
+
+	# 1. 慢动作/硬定格状态机（真实时间驱动，绝不因低 time_scale 卡死）
+	match _parry_slowmo_phase:
+		ParrySlowmoPhase.HARD_FREEZE:
+			_parry_slowmo_elapsed_real += real_dt
+			Engine.time_scale = PARRY_HARD_FREEZE_SCALE
+			if _parry_slowmo_elapsed_real >= PARRY_HARD_FREEZE_REAL_SEC:
+				_parry_slowmo_phase = ParrySlowmoPhase.SLOWMO
+				_parry_slowmo_elapsed_real = 0.0
+				Engine.time_scale = PARRY_SLOWMO_SCALE
+		ParrySlowmoPhase.SLOWMO:
+			_parry_slowmo_elapsed_real += real_dt
+			var t_blend: float = clampf(_parry_slowmo_elapsed_real / 0.035, 0.0, 1.0)
+			Engine.time_scale = lerpf(PARRY_HARD_FREEZE_SCALE, PARRY_SLOWMO_SCALE, t_blend)
+			if _parry_slowmo_elapsed_real >= PARRY_SLOWMO_REAL_SEC:
+				_parry_slowmo_phase = ParrySlowmoPhase.RECOVERING
+				_parry_slowmo_elapsed_real = 0.0
+				_parry_slowmo_recover_from = Engine.time_scale
+				_parry_slowmo_recover_dur = PARRY_SLOWMO_RECOVER_REAL_SEC
+		ParrySlowmoPhase.RECOVERING:
+			_parry_slowmo_elapsed_real += real_dt
+			var u: float = clampf(_parry_slowmo_elapsed_real / maxf(_parry_slowmo_recover_dur, 0.01), 0.0, 1.0)
+			Engine.time_scale = lerpf(_parry_slowmo_recover_from, 1.0, smoothstep(0.0, 1.0, u))
+			if u >= 1.0:
+				Engine.time_scale = 1.0
+				_parry_slowmo_phase = ParrySlowmoPhase.NONE
+				_parry_slowmo_elapsed_real = 0.0
+
+	# 2. 追击窗口与非绑定态霸体均按真实时间倒计时
+	_update_deflect_followup_window(real_dt, last_move_direction)
+	if parry_armor_active and not parry_armor_bound_to_counter:
+		parry_armor_real_remaining = maxf(0.0, parry_armor_real_remaining - real_dt)
+		if parry_armor_real_remaining <= 0.0:
+			_deactivate_parry_armor(false)
 
 func apply_deflect_suppression(target: Node, push_dir: Vector3, stagger_sec: float,
 		knockback: float, hitstop_sec: float, posture_damage: float, launch_speed: float = 0.0) -> void:
@@ -2469,12 +2912,22 @@ func apply_two_hand_grip_to_clip(clip: Animation, hilt_offset_y := -0.25) -> voi
 				clip.track_set_key_value(track, key, l_rots[digit])
 
 func orient_for_light_swing() -> void:
+	_light_assist_target = null
+	_light_orient_timer = 0.0
 	if Input.is_key_pressed(KEY_ALT) or controller.camera_rig == null:
 		return
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
+	var prefer_dir: Vector3 = Vector3.ZERO
 	if input.length_squared() > 0.04:
-		var aim_dir := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, controller.camera_rig.rotation.y)
-		controller.visual.rotation.y = atan2(-aim_dir.x, -aim_dir.z)
+		prefer_dir = Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, controller.camera_rig.rotation.y)
+		controller.visual.rotation.y = atan2(-prefer_dir.x, -prefer_dir.z)
+	else:
+		prefer_dir = -controller.visual.global_basis.z
+		prefer_dir.y = 0.0
+	var assist_target: Node3D = find_combat_assist_target(_get_light_assist_range(), LIGHT_ASSIST_CONE_DEG, prefer_dir)
+	if assist_target != null:
+		_light_assist_target = assist_target
+		_light_orient_timer = LIGHT_ASSIST_ORIENT_DURATION
 
 func begin_light_stage(stage: int, start_time := 0.0) -> void:
 	in_dodge_attack = false
@@ -2483,6 +2936,7 @@ func begin_light_stage(stage: int, start_time := 0.0) -> void:
 	light_hit_pending = false
 	light_hit_confirmed = false
 	heavy_cue_fired = false
+	finisher_spin1_hit_fired = false
 	finisher_spin2_fired = false
 	finisher_slam_fired = false
 	long_blade_sheathe_cue_fired = false
@@ -2537,6 +2991,7 @@ func _start_dodge_attack() -> void:
 	light_hit_pending = false
 	light_hit_confirmed = false
 	heavy_cue_fired = false
+	finisher_spin1_hit_fired = false
 	finisher_spin2_fired = false
 	finisher_slam_fired = false
 	orient_for_light_swing()
@@ -2603,6 +3058,8 @@ func finish(fadeout_time := -1.0) -> void:
 	light_hitstop_used = false
 	light_hit_pending = false
 	light_hit_confirmed = false
+	_light_assist_target = null
+	_light_orient_timer = 0.0
 	tree.set("parameters/combat_speed/scale", 0.0)
 	if was_dodge_atk:
 		if fadeout_time > 0.0 and controller != null and controller.animation_driver != null and controller.animation_driver.has_method("apply_cancel_fadeout"):
@@ -2624,6 +3081,12 @@ func finish(fadeout_time := -1.0) -> void:
 
 func cancel_for_dodge() -> void:
 	deflect_window_remaining = 0.0
+	_interrupt_parry_slowmo(0.0)
+	CombatSFX.reset_parry_audio_vacuum()
+	if controller != null and is_instance_valid(controller.camera_rig) and controller.camera_rig.has_method("reset_parry_camera_feedback"):
+		controller.camera_rig.reset_parry_camera_feedback(false)
+	_deactivate_parry_armor(true)
+	_clear_deflect_followup_window()
 	var active_skill := get_active_skill()
 	if active_skill != null:
 		clear_input_buffer()
@@ -2637,6 +3100,7 @@ func cancel_for_dodge() -> void:
 
 func cancel_for_move(move_direction: Vector3) -> void:
 	deflect_window_remaining = 0.0
+	_clear_deflect_followup_window()
 	var active_skill := get_active_skill()
 	clear_input_buffer()
 	if active_skill != null:
@@ -2747,6 +3211,13 @@ func _perform_enhanced_dodge(move_direction: Vector3) -> bool:
 
 	enhanced_dodge_cooldown_remaining = ENHANCED_DODGE_COOLDOWN
 	deflect_window_remaining = 0.0
+	# 右键闪避最高优先级瞬断弹反霸体无敌、边缘高亮、慢动作/顿帧、音频低通与相机推近（绝不触碰闪避自身无敌帧）
+	_interrupt_parry_slowmo(0.0)
+	CombatSFX.reset_parry_audio_vacuum()
+	if is_instance_valid(controller.camera_rig) and controller.camera_rig.has_method("reset_parry_camera_feedback"):
+		controller.camera_rig.reset_parry_camera_feedback(false)
+	_deactivate_parry_armor(true)
+	_clear_deflect_followup_window()
 	clear_input_buffer()
 
 	# 若被中断的是带电影运镜的大招，立即恢复玩家镜头机位
@@ -2767,7 +3238,21 @@ func _perform_enhanced_dodge(move_direction: Vector3) -> bool:
 		clone_node.clone_expired.connect(_on_shadow_clone_expired)
 		active_shadow_clones.append(clone_node)
 
-	if active_skill != null:
+	if active_skill != null and active_skill == active_deflect_skill:
+		# 正在执行弹反/弹反攻击：立刻终止反击状态、动画、Hitbox 与所有未打出的后续连段；分身仅保留静态残影绝不代打反击
+		active_skill.cancel(false, 0.06)
+		weapon.finish()
+		if clone_node != null:
+			clone_node.spawn_static_idle_clone(
+				self,
+				_next_clone_id,
+				spawn_pos,
+				spawn_yaw,
+				current_weapon,
+				weapon,
+				idle_clip
+			)
+	elif active_skill != null:
 		var slot_key: String = _find_slot_for_skill(active_skill)
 		var script_path: String = _find_script_path_for_skill(active_skill)
 		var old_cd: float = float(active_skill.cooldown_remaining) if "cooldown_remaining" in active_skill else 0.0
@@ -2860,6 +3345,14 @@ func _physics_process(delta: float) -> void:
 	for skill: Node in _installed_skills.values():
 		if is_instance_valid(skill):
 			skill.tick_cooldown(delta)
+	if parry_armor_bound_to_counter:
+		var counter_still_running: bool = (
+			active_deflect_skill != null
+			and bool(active_deflect_skill.active)
+			and (not active_deflect_skill.has_method("is_in_deflect_counter") or bool(active_deflect_skill.is_in_deflect_counter()))
+		)
+		if not counter_still_running:
+			_deactivate_parry_armor(false)
 	if ui_input_blocked:
 		tree.advance(delta)
 		return
@@ -2951,6 +3444,19 @@ func _physics_process(delta: float) -> void:
 
 	var stage: int = weapon.combo_index
 	var stage_elapsed: float = float(weapon.elapsed) - swing_started_at
+	# 长剑第 5 段第一下旋转（stage_elapsed >= 0.26s）同步结算旋斩伤害（与第 2 段普攻倍率一致）
+	if stage == 4 and not _is_zanbato_equipped() and not _is_long_blade_equipped() and not finisher_spin1_hit_fired and stage_elapsed >= 0.26:
+		finisher_spin1_hit_fired = true
+		_fire_straight_sword_finisher_spin1_hit()
+	# 起手前几帧平滑轻度面向吸附修正（不生硬瞬转，避免 3D 原地挥空）
+	if _light_orient_timer > 0.0:
+		_light_orient_timer = maxf(0.0, _light_orient_timer - step_delta)
+		if is_instance_valid(_light_assist_target) and _is_valid_assist_target(_light_assist_target) and is_instance_valid(controller) and is_instance_valid(controller.visual):
+			var to_assist: Vector3 = _light_assist_target.global_position - controller.global_position
+			to_assist.y = 0.0
+			if to_assist.length_squared() > 0.01:
+				var desired_yaw: float = atan2(-to_assist.x, -to_assist.z)
+				controller.visual.rotation.y = lerp_angle(controller.visual.rotation.y, desired_yaw, 1.0 - exp(-22.0 * step_delta))
 	if DisplayServer.get_name() != "headless" and controller.get_parent() != null:
 		if _is_zanbato_equipped():
 			# 斩马刀重斩视觉表现：第 2 段横斩破风残影、第 3 段过头重砸地面裂坑冲击波 + 扬尘碎石
@@ -3040,13 +3546,15 @@ func _physics_process(delta: float) -> void:
 						2.95, 0.22, {"weapon_style": &"straight_sword", "element_type": &"none", "is_light_attack": true, "is_ground_slam": true})
 					if is_instance_valid(controller.camera_rig) and controller.camera_rig.has_method("impulse_shake"):
 						controller.camera_rig.impulse_shake(0.26, 0.15, Vector3(0.0, -0.05, 0.0), 0.38)
+	var speed_scale: float = _compute_light_stage_speed_scale(stage, stage_elapsed)
+	var scaled_step_delta: float = step_delta * speed_scale
 	var remaining: float = _get_swing_end(stage) - weapon.elapsed
-	var attack_delta := minf(remaining, step_delta)
+	var attack_delta := minf(remaining, scaled_step_delta)
 	tree.advance(attack_delta)
 	weapon.sample(attack_delta)
 	if light_hit_pending and light_hitstop_remaining <= 0.0:
 		light_hit_confirmed = true
-	if remaining <= step_delta:
+	if remaining <= scaled_step_delta:
 		var attack_entry := _find_buffered_entry([CancelProfile.Intent.ATTACK])
 		if not attack_entry.is_empty() and stage < _get_combo_count() - 1:
 			_consume_buffered_entry(attack_entry)
@@ -3054,14 +3562,60 @@ func _physics_process(delta: float) -> void:
 		else:
 			finish()
 			if stage < _get_combo_count() - 1:
-				combo_grace_remaining = combo_grace_time - (step_delta - attack_delta)
-		var leftover := step_delta - attack_delta
+				var unscaled_used: float = attack_delta / maxf(speed_scale, 0.1)
+				combo_grace_remaining = combo_grace_time - maxf(0.0, step_delta - unscaled_used)
+		var leftover := maxf(0.0, scaled_step_delta - attack_delta)
 		if leftover > 0.0:
 			tree.advance(leftover)
 			if weapon.attacking:
 				weapon.sample(leftover)
 	else:
 		try_consume_buffered_intents(last_move_direction)
+
+func _fire_straight_sword_finisher_spin1_hit() -> void:
+	if controller == null or weapon == null:
+		return
+	var world: World3D = controller.get_world_3d()
+	if world == null:
+		return
+	var cyl := CylinderShape3D.new()
+	cyl.radius = 2.55
+	cyl.height = 2.20
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = cyl
+	q.collision_mask = 4
+	q.transform = Transform3D(Basis.IDENTITY, controller.global_position + Vector3.UP * 1.0)
+	var dmg: float = float(weapon.damage) * _get_damage_mult(1)
+	var stg: float = _get_stagger(1)
+	var kb: float = _get_knockback(1) * 0.45
+	var hs: float = _get_hitstop(1)
+	var tint: Color = _get_tint(1)
+	var seen: Dictionary = {}
+	var hit_any: bool = false
+	for res: Dictionary in world.direct_space_state.intersect_shape(q):
+		var target: Object = res.get("collider", null)
+		if not (target is Node3D) or not target.has_method("receive_hit"):
+			continue
+		var tid: int = target.get_instance_id()
+		if seen.has(tid):
+			continue
+		seen[tid] = true
+		var t_node: Node3D = target as Node3D
+		var push: Vector3 = t_node.global_position - controller.global_position
+		push.y = 0.0
+		var push_dir: Vector3 = push.normalized() if push.length_squared() > 0.01 else (-controller.visual.global_basis.z).normalized()
+		t_node.receive_hit(dmg)
+		if stg > 0.0 and t_node.has_method("apply_stagger"):
+			t_node.apply_stagger(stg)
+		if t_node.has_method("apply_hit_reaction"):
+			t_node.apply_hit_reaction(push_dir, kb, hs, tint)
+		notify_hit_landed(t_node, dmg, &"none", false, &"light_attack")
+		hit_any = true
+	if hit_any:
+		light_hitstop_remaining = maxf(light_hitstop_remaining, _get_player_hitstop(1))
+		CombatSFX.play_hit_feedback(self, false, &"none", -4.0)
+		if DisplayServer.get_name() != "headless" and is_instance_valid(controller.camera_rig) and controller.camera_rig.has_method("impulse_shake"):
+			controller.camera_rig.impulse_shake(0.24, 0.11, Vector3.ZERO, 0.30)
 
 func _spawn_zanbato_finisher_slam_vfx(host: Node, origin: Vector3, fwd: Vector3) -> void:
 	if DisplayServer.get_name() == "headless" or not is_instance_valid(host):

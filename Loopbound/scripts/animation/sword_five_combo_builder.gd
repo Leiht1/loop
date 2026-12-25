@@ -31,11 +31,11 @@ const SRC_SPIN_B := 1.307
 ## - Stage 4 (1.72..3.44s, 长 1.72s, 命中 0.76..1.12s): 双旋终结，1.24s（收招起点，最后 ~28%）即可 WASD 软取消
 static func build_cancel_profiles() -> Array[Resource]:
 	return [
-		CancelProfile.create(0.18, 0.32, 0.38, 0.35, false, Vector2.ZERO),
-		CancelProfile.create(0.14, 0.24, 0.30, 0.26, false, Vector2.ZERO),
-		CancelProfile.create(0.18, 0.34, 0.38, 0.35, false, Vector2.ZERO),
-		CancelProfile.create(0.20, 0.38, 0.46, 0.40, false, Vector2.ZERO),
-		CancelProfile.create(0.22, 1.12, INF, 1.24, false, Vector2.ZERO),
+		CancelProfile.create(0.14, 0.28, 0.33, 0.34, true, Vector2.ZERO, 0.0),
+		CancelProfile.create(0.12, 0.22, 0.25, 0.25, true, Vector2.ZERO, 0.0),
+		CancelProfile.create(0.14, 0.29, 0.33, 0.34, true, Vector2.ZERO, 0.0),
+		CancelProfile.create(0.16, 0.34, 0.39, 0.38, true, Vector2.ZERO, 0.0),
+		CancelProfile.create(0.18, 1.08, INF, 1.16, true, Vector2.ZERO, 0.0),
 	]
 
 static func build_clip(base_combo: Animation, idle_clip: Animation, skeleton: Skeleton3D) -> Animation:

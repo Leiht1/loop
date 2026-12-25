@@ -20,6 +20,10 @@ var roll_impulse := 0.0
 var base_fov := 75.0
 var fov_offset := 0.0
 var fov_tween: Tween
+var parry_fov_offset: float = 0.0
+var parry_fov_tween: Tween = null
+var parry_dist_offset: float = 0.0
+var parry_dist_tween: Tween = null
 var dodge_fov_offset: float = 0.0
 var dodge_fov_tween: Tween = null
 var roll_follow_weight := 0.0
@@ -76,8 +80,47 @@ func impulse_fov(delta_fov: float, in_time := 0.06, out_time := 0.22) -> void:
 	if is_instance_valid(fov_tween):
 		fov_tween.kill()
 	fov_tween = create_tween()
+	fov_tween.set_ignore_time_scale(true)
 	fov_tween.tween_property(self, "fov_offset", delta_fov, maxf(in_time, 0.01)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	fov_tween.tween_property(self, "fov_offset", 0.0, maxf(out_time, 0.02)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+## 弹反高潮专属独立微推近通道（真实时间驱动，FOV 收窄 + 弹簧臂微缩，全出口可强制归位）
+func impulse_parry_zoom(delta_fov: float = -6.5, dist_pull: float = -0.38, in_time: float = 0.04, hold_time: float = 0.16, out_time: float = 0.24) -> void:
+	if is_instance_valid(parry_fov_tween):
+		parry_fov_tween.kill()
+	parry_fov_tween = create_tween()
+	parry_fov_tween.set_ignore_time_scale(true)
+	parry_fov_tween.tween_property(self, "parry_fov_offset", delta_fov, maxf(in_time, 0.01)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if hold_time > 0.0:
+		parry_fov_tween.tween_interval(hold_time)
+	parry_fov_tween.tween_property(self, "parry_fov_offset", 0.0, maxf(out_time, 0.03)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+	if is_instance_valid(parry_dist_tween):
+		parry_dist_tween.kill()
+	parry_dist_tween = create_tween()
+	parry_dist_tween.set_ignore_time_scale(true)
+	parry_dist_tween.tween_property(self, "parry_dist_offset", dist_pull, maxf(in_time, 0.01)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if hold_time > 0.0:
+		parry_dist_tween.tween_interval(hold_time)
+	parry_dist_tween.tween_property(self, "parry_dist_offset", 0.0, maxf(out_time, 0.03)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+func reset_parry_camera_feedback(immediate: bool = true) -> void:
+	if is_instance_valid(parry_fov_tween):
+		parry_fov_tween.kill()
+		parry_fov_tween = null
+	if is_instance_valid(parry_dist_tween):
+		parry_dist_tween.kill()
+		parry_dist_tween = null
+	if immediate:
+		parry_fov_offset = 0.0
+		parry_dist_offset = 0.0
+	else:
+		parry_fov_tween = create_tween()
+		parry_fov_tween.set_ignore_time_scale(true)
+		parry_fov_tween.tween_property(self, "parry_fov_offset", 0.0, 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		parry_dist_tween = create_tween()
+		parry_dist_tween.set_ignore_time_scale(true)
+		parry_dist_tween.tween_property(self, "parry_dist_offset", 0.0, 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 ## 强化闪避专属独立微 FOV 拉伸通道（+2.8°~+3.5°，0.16s 平滑回弹，与现有震屏及受击 FOV 互不冲突）
 func impulse_dodge_fov(delta_fov: float = 3.2, total_duration: float = 0.16) -> void:
@@ -103,17 +146,19 @@ func clear_cinematic_framing() -> void:
 	cinematic_blend = 0.0
 
 func _process(delta: float) -> void:
-	impact_strength = move_toward(impact_strength, 0.0, delta * shake_decay)
-	impact_phase += delta * 74.0
-	punch_offset = punch_offset.lerp(Vector3.ZERO, 1.0 - exp(-18.0 * delta))
-	roll_impulse = lerpf(roll_impulse, 0.0, 1.0 - exp(-16.0 * delta))
+	var real_delta: float = delta / maxf(Engine.time_scale, 0.05) if Engine.time_scale < 0.99 else delta
+	real_delta = clampf(real_delta, 0.0, 0.05)
+	impact_strength = move_toward(impact_strength, 0.0, real_delta * shake_decay)
+	impact_phase += real_delta * 74.0
+	punch_offset = punch_offset.lerp(Vector3.ZERO, 1.0 - exp(-18.0 * real_delta))
+	roll_impulse = lerpf(roll_impulse, 0.0, 1.0 - exp(-16.0 * real_delta))
 	var camera := arm.get_child(0) as Camera3D
 	var energy := impact_strength * impact_strength
 	var local_punch := camera.global_basis.inverse() * punch_offset
 	camera.h_offset = (sin(impact_phase) + 0.35 * sin(impact_phase * 2.1)) * energy * shake_amp + local_punch.x
 	camera.v_offset = (cos(impact_phase * 0.87) + 0.25 * cos(impact_phase * 1.8)) * energy * shake_amp * 0.55 + local_punch.y
 	camera.rotation.z = roll_impulse
-	camera.fov = clampf(base_fov + fov_offset + dodge_fov_offset, 54.0, 88.0)
+	camera.fov = clampf(base_fov + fov_offset + parry_fov_offset + dodge_fov_offset, 54.0, 88.0)
 	var target_pitch_yaw := cinematic_yaw_offset * cinematic_blend
 	pitch.rotation.y = lerpf(pitch.rotation.y, target_pitch_yaw, 1.0 - exp(-9.5 * delta))
 	var anchor := target.get_global_transform_interpolated().origin + Vector3.UP * 1.25 + cinematic_anchor_offset * cinematic_blend
@@ -129,8 +174,10 @@ func _process(delta: float) -> void:
 	global_position = next_position
 
 func _physics_process(delta: float) -> void:
-	var target_dist := clampf(distance + cinematic_distance_offset * cinematic_blend, min_distance, max_distance + 4.0)
-	arm.spring_length = lerpf(arm.spring_length, target_dist, 1.0 - exp(-zoom_speed * delta))
+	var target_dist := clampf(distance + cinematic_distance_offset * cinematic_blend + parry_dist_offset, min_distance, max_distance + 4.0)
+	var real_delta: float = delta / maxf(Engine.time_scale, 0.05) if Engine.time_scale < 0.99 else delta
+	real_delta = clampf(real_delta, 0.0, 0.05)
+	arm.spring_length = lerpf(arm.spring_length, target_dist, 1.0 - exp(-zoom_speed * real_delta))
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_CLOSE_REQUEST:

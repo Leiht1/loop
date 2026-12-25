@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/enchant_selection_overlay.gd" id="1_enchant"]
+
+[node name="EnchantSelectionOverlay" type="CanvasLayer"]
+layer = 35
+script = ExtResource("1_enchant")

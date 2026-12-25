@@ -1,0 +1,18 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/environments/courtyard/textures/06_roof_tiles/grey_roof_tiles_albedo_2k.jpg" id="1_3iw42"]
+[ext_resource type="Texture2D" path="res://assets/environments/courtyard/textures/06_roof_tiles/grey_roof_tiles_normal_gl_2k.jpg" id="2_yhb2y"]
+[ext_resource type="Texture2D" path="res://assets/environments/courtyard/textures/06_roof_tiles/grey_roof_tiles_roughness_2k.jpg" id="3_26rpq"]
+
+[resource]
+albedo_color = Color(0.56, 0.61, 0.66, 1)
+albedo_texture = ExtResource("1_3iw42")
+metallic_specular = 0.38
+roughness = 0.52
+roughness_texture = ExtResource("3_26rpq")
+normal_enabled = true
+normal_scale = 0.85
+normal_texture = ExtResource("2_yhb2y")
+uv1_scale = Vector3(0.65, 0.65, 0.65)
+uv1_triplanar = true
+uv1_world_triplanar = true

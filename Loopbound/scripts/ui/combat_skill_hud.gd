@@ -22,6 +22,7 @@ var _fx_time: float = 0.0
 var _slot_roots: Dictionary = {}
 var _slot_icons: Dictionary = {}
 var _slot_fx_rects: Dictionary = {}
+var _slot_badges: Dictionary = {}
 var _slot_flash_rects: Dictionary = {}
 var _slot_elements: Dictionary = {}
 var _slot_cd_masks: Dictionary = {}
@@ -268,6 +269,23 @@ func _build_skill_slot(parent: Node, slot: String, slot_idx: int) -> void:
 	flash_rect.modulate = Color(1.0, 1.0, 1.0, 0.0)
 	slot_root.add_child(flash_rect)
 
+	# 右上角成品元素纹章角标（附魔后同步挂载）
+	var badge_rect: TextureRect = TextureRect.new()
+	badge_rect.name = "ElementBadgeOverlay"
+	badge_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	badge_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	badge_rect.anchor_left = 1.0
+	badge_rect.anchor_right = 1.0
+	badge_rect.anchor_top = 0.0
+	badge_rect.anchor_bottom = 0.0
+	badge_rect.offset_left = -19.0
+	badge_rect.offset_top = -3.0
+	badge_rect.offset_right = 3.0
+	badge_rect.offset_bottom = 19.0
+	badge_rect.visible = false
+	slot_root.add_child(badge_rect)
+
 	# 下方深玄铁暗金键标（#12151B 底 + #C49B5B 细边 + #ECE7DC 象牙白字）
 	var key_wrap: CenterContainer = CenterContainer.new()
 	key_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -277,6 +295,7 @@ func _build_skill_slot(parent: Node, slot: String, slot_idx: int) -> void:
 	_slot_roots[slot] = slot_root
 	_slot_icons[slot] = icon_rect
 	_slot_fx_rects[slot] = fx_rect
+	_slot_badges[slot] = badge_rect
 	_slot_flash_rects[slot] = flash_rect
 	_slot_elements[slot] = &"none"
 	_slot_cd_masks[slot] = cd_mask
@@ -567,6 +586,12 @@ func _refresh_single_slot(slot: String, play_pulse: bool) -> void:
 		fx_rect.texture = fx_tex
 		fx_rect.visible = (fx_tex != null)
 		fx_rect.modulate = Color(1.0, 1.0, 1.0, 1.0)
+
+	var badge_rect: TextureRect = _slot_badges.get(slot, null) as TextureRect
+	if is_instance_valid(badge_rect):
+		var badge_tex: Texture2D = UIStyle.get_enchant_badge_texture(elem)
+		badge_rect.texture = badge_tex
+		badge_rect.visible = (badge_tex != null)
 
 	if play_pulse:
 		_trigger_slot_ready_flash(slot)

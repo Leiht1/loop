@@ -1,0 +1,13 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/environments/courtyard/textures/tex_pine_branch_alpha.png" id="1_5j7qe"]
+
+[resource]
+transparency = 2
+alpha_scissor_threshold = 0.45
+alpha_antialiasing_mode = 0
+cull_mode = 2
+albedo_color = Color(0.46, 0.58, 0.5, 1)
+albedo_texture = ExtResource("1_5j7qe")
+metallic_specular = 0.08
+roughness = 0.92

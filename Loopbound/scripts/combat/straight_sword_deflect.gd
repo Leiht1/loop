@@ -28,18 +28,31 @@ const DIRECT_HIT_TIME := 0.46
 const DIRECT_TRAIL_START := 0.20
 const DIRECT_TRAIL_END := 0.58
 
-# 分支 B（金芒·破阵直刺：剪辑段 1.40s ~ 2.40s，持续 1.00s；2.40s ~ 2.70s 为纯 idle 淡出缓冲段）
+# 分支 B（瞬步穿心连刺 -> 尾段气爆：剪辑段 1.40s ~ 2.04s，总时长 0.64s；2.04s ~ 2.70s 纯 idle 淡出缓冲段）
 const COUNTER_CLIP_START := 1.40
-const COUNTER_DURATION := 1.00
-const COUNTER_HIT_TIME := 0.18
-const COUNTER_TRAIL_START := 0.04
-const COUNTER_TRAIL_END := 0.56
-const COUNTER_PIERCE_LENGTH := 4.5
+const COUNTER_DURATION := 0.62
+const COUNTER_LUNGE_END := 0.08
+const COUNTER_HIT1_TIME := 0.10
+const COUNTER_HIT2_TIME := 0.20
+const COUNTER_CHARGE_TIME := 0.26
+const COUNTER_HIT3_TIME := 0.32
+const COUNTER_HIT_TIME := 0.32
+const COUNTER_TRAIL_START := 0.03
+const COUNTER_TRAIL_END := 0.48
+const COUNTER_PIERCE_LENGTH := 5.2
+const COUNTER_FLURRY_HITSTOP := 0.030
+const COUNTER_FINISHER_HITSTOP := 0.120
+const COUNTER_HIT1_SHARE := 0.25
+const COUNTER_HIT2_SHARE := 0.25
+const COUNTER_HIT3_SHARE := 0.50
+const PARRY_SUCCESS_DURATION: float = 0.26
+const COUNTER_LUNGE_MAX_DIST: float = 3.20
+const COUNTER_LUNGE_STOP_DIST: float = 1.20
 
 const STEEL_TINT := Color(0.95, 0.98, 1.0)
 const GOLD_TINT := VFX.DEFLECT_GOLD_CORE_COLOR
 
-enum Phase { IDLE, STANCE, DIRECT_SLASH, COUNTER }
+enum Phase { IDLE, STANCE, DIRECT_SLASH, PARRY_SUCCESS, COUNTER }
 
 @export_range(0.3, 1.5, 0.05) var direct_damage_multiplier := 0.85
 @export_range(0.0, 0.10, 0.005) var direct_hitstop := 0.030
@@ -47,21 +60,28 @@ enum Phase { IDLE, STANCE, DIRECT_SLASH, COUNTER }
 @export_range(0.0, 3.0, 0.1) var direct_knockback := 0.85
 
 @export_range(1.0, 4.0, 0.1) var counter_damage_multiplier := 2.2
-@export_range(0.0, 0.15, 0.005) var counter_hitstop := 0.080
-@export_range(0.2, 2.0, 0.05) var counter_stagger := 0.95
-@export_range(0.5, 6.0, 0.1) var counter_knockback := 3.8
+@export_range(0.0, 0.20, 0.005) var counter_hitstop := 0.120
+@export_range(0.2, 2.0, 0.05) var counter_stagger := 1.25
+@export_range(0.5, 6.0, 0.1) var counter_knockback := 5.2
 @export_range(10.0, 150.0, 5.0) var counter_posture_damage := 65.0
 
 var phase := Phase.IDLE
 var phase_elapsed := 0.0
 var direct_whip_sfx_fired := false
 var direct_hit_fired := false
+var counter_hit1_fired := false
+var counter_hit2_fired := false
+var counter_charge_glint_fired := false
 var counter_hit_fired := false
+var counter_lunge_ghost_fired := false
 var impact_hold_remaining := 0.0
 var seek_request_path := ""
+var _counter_target: Node3D = null
+var _counter_lunge_remaining: float = 0.0
 
 var stance_cancel_profile: Resource
 var direct_cancel_profile: Resource
+var parry_success_cancel_profile: Resource
 var counter_cancel_profile: Resource
 
 var direct_shape := BoxShape3D.new()
@@ -77,7 +97,8 @@ func _ready() -> void:
 
 	stance_cancel_profile = CancelProfile.create(0.06, INF, INF, INF, false, Vector2.ZERO, INF)
 	direct_cancel_profile = CancelProfile.create(0.49, 0.52, 0.51, 0.56, false, Vector2.ZERO, INF)
-	counter_cancel_profile = CancelProfile.create(0.20, 0.20, 0.26, 0.24, false, Vector2(0.0, 0.45), 0.20)
+	parry_success_cancel_profile = CancelProfile.create(0.0, 0.0, 0.0, 0.14, false, Vector2(0.0, 0.45), 0.0)
+	counter_cancel_profile = CancelProfile.create(0.0, 0.36, 0.40, 0.38, false, Vector2(0.0, 0.65), 0.36)
 
 	# 分支 A 原地迅捷斜撩判定盒（近身快捷斜斩）
 	direct_shape.size = Vector3(2.25, 2.10, 2.35)
@@ -101,6 +122,8 @@ func get_cancel_profile() -> Resource:
 	match phase:
 		Phase.STANCE:
 			return stance_cancel_profile
+		Phase.PARRY_SUCCESS:
+			return parry_success_cancel_profile
 		Phase.COUNTER:
 			return counter_cancel_profile
 		_:
@@ -117,8 +140,14 @@ func can_cancel_into(intent_type: Variant, _action_elapsed := -1.0, confirmed :=
 			if impact_hold_remaining > 0.0:
 				return false
 			return direct_cancel_profile.can_cancel_into(intent, phase_elapsed, confirmed or hit_confirmed)
+		Phase.PARRY_SUCCESS:
+			if impact_hold_remaining > 0.0:
+				return false
+			return parry_success_cancel_profile.can_cancel_into(intent, phase_elapsed, true)
 		Phase.COUNTER:
-			# 拼刀顿帧或反击出伤前锁死，出伤且命中顿帧结束后立刻全量开放 dodge / skill / move / deflect 取消
+			# 闪避允许全阶段打断收招；其余意图需等尾段重爆与重顿帧结束
+			if intent == CancelProfile.Intent.DODGE or intent == CancelProfile.Intent.ENHANCED_DODGE:
+				return true
 			if not counter_hit_fired or impact_hold_remaining > 0.0:
 				return false
 			return counter_cancel_profile.can_cancel_into(intent, phase_elapsed, confirmed or hit_confirmed)
@@ -130,6 +159,12 @@ func get_hitstop_remaining() -> float:
 
 func is_in_deflect_stance() -> bool:
 	return active and phase == Phase.STANCE
+
+func is_in_parry_success() -> bool:
+	return active and phase == Phase.PARRY_SUCCESS
+
+func is_in_deflect_counter() -> bool:
+	return active and phase == Phase.COUNTER
 
 func is_invulnerable() -> bool:
 	if combat != null and combat.has_method("is_deflect_invulnerable"):
@@ -215,17 +250,27 @@ static func _build_deflect_clip(combo_src: Animation, thrust_src: Animation, idl
 					var ct := dst_t - COUNTER_CLIP_START
 					var u_b := clampf(ct / COUNTER_DURATION, 0.0, 1.0)
 					var sample_t := 0.50
-					if ct < COUNTER_HIT_TIME:
-						sample_t = lerpf(0.36, 0.50, clampf(ct / maxf(COUNTER_HIT_TIME, 0.01), 0.0, 1.0))
-					elif ct > 0.52:
-						sample_t = lerpf(0.50, 0.90, clampf((ct - 0.52) / maxf(COUNTER_DURATION - 0.52, 0.01), 0.0, 1.0))
+					if ct < COUNTER_HIT1_TIME:
+						sample_t = lerpf(0.32, 0.52, clampf(ct / maxf(COUNTER_HIT1_TIME, 0.01), 0.0, 1.0))
+					elif ct < COUNTER_HIT2_TIME:
+						var sub1 := clampf((ct - COUNTER_HIT1_TIME) / maxf(COUNTER_HIT2_TIME - COUNTER_HIT1_TIME, 0.01), 0.0, 1.0)
+						sample_t = lerpf(0.40, 0.54, sub1)
+					elif ct < COUNTER_CHARGE_TIME:
+						var sub_c := clampf((ct - COUNTER_HIT2_TIME) / maxf(COUNTER_CHARGE_TIME - COUNTER_HIT2_TIME, 0.01), 0.0, 1.0)
+						sample_t = lerpf(0.54, 0.34, sub_c)
+					elif ct < COUNTER_HIT3_TIME:
+						var sub3 := clampf((ct - COUNTER_CHARGE_TIME) / maxf(COUNTER_HIT3_TIME - COUNTER_CHARGE_TIME, 0.01), 0.0, 1.0)
+						sample_t = lerpf(0.34, 0.56, sub3)
+					else:
+						var rec_u := clampf((ct - COUNTER_HIT3_TIME) / maxf(COUNTER_DURATION - COUNTER_HIT3_TIME, 0.01), 0.0, 1.0)
+						sample_t = lerpf(0.56, 0.90, rec_u)
 					var tp: Vector3 = thrust_src.position_track_interpolate(t_idx, sample_t)
-					out_p = tp.lerp(idle_p, smoothstep(0.72, 0.98, u_b))
+					out_p = tp.lerp(idle_p, smoothstep(0.74, 0.98, u_b))
 					if lock_xz:
 						out_p.x = idle_p.x
 						out_p.z = idle_p.z
-						var sink := 1.0 - smoothstep(0.58, 0.98, u_b)
-						out_p.y = idle_p.y - 0.062 * sink
+						var sink := 1.0 - smoothstep(0.64, 0.98, u_b)
+						out_p.y = idle_p.y - 0.064 * sink
 				else:
 					out_p = idle_p
 				dst.position_track_insert_key(new_idx, dst_t, out_p)
@@ -255,13 +300,23 @@ static func _build_deflect_clip(combo_src: Animation, thrust_src: Animation, idl
 					var ct := dst_t - COUNTER_CLIP_START
 					var u_b := clampf(ct / COUNTER_DURATION, 0.0, 1.0)
 					var sample_t := 0.50
-					if ct < COUNTER_HIT_TIME:
-						sample_t = lerpf(0.36, 0.50, clampf(ct / maxf(COUNTER_HIT_TIME, 0.01), 0.0, 1.0))
-					elif ct > 0.52:
-						sample_t = lerpf(0.50, 0.90, clampf((ct - 0.52) / maxf(COUNTER_DURATION - 0.52, 0.01), 0.0, 1.0))
+					if ct < COUNTER_HIT1_TIME:
+						sample_t = lerpf(0.32, 0.52, clampf(ct / maxf(COUNTER_HIT1_TIME, 0.01), 0.0, 1.0))
+					elif ct < COUNTER_HIT2_TIME:
+						var sub1 := clampf((ct - COUNTER_HIT1_TIME) / maxf(COUNTER_HIT2_TIME - COUNTER_HIT1_TIME, 0.01), 0.0, 1.0)
+						sample_t = lerpf(0.40, 0.54, sub1)
+					elif ct < COUNTER_CHARGE_TIME:
+						var sub_c := clampf((ct - COUNTER_HIT2_TIME) / maxf(COUNTER_CHARGE_TIME - COUNTER_HIT2_TIME, 0.01), 0.0, 1.0)
+						sample_t = lerpf(0.54, 0.34, sub_c)
+					elif ct < COUNTER_HIT3_TIME:
+						var sub3 := clampf((ct - COUNTER_CHARGE_TIME) / maxf(COUNTER_HIT3_TIME - COUNTER_CHARGE_TIME, 0.01), 0.0, 1.0)
+						sample_t = lerpf(0.34, 0.56, sub3)
+					else:
+						var rec_u := clampf((ct - COUNTER_HIT3_TIME) / maxf(COUNTER_DURATION - COUNTER_HIT3_TIME, 0.01), 0.0, 1.0)
+						sample_t = lerpf(0.56, 0.90, rec_u)
 					var tq: Quaternion = thrust_src.rotation_track_interpolate(t_idx, sample_t).normalized()
 					var iq := idle_q if tq.dot(idle_q) >= 0.0 else -idle_q
-					out_q = tq.slerp(iq, smoothstep(0.72, 0.98, u_b)).normalized()
+					out_q = tq.slerp(iq, smoothstep(0.74, 0.98, u_b)).normalized()
 				else:
 					out_q = idle_q
 				if has_prev_q and prev_q.dot(out_q) < 0.0:
@@ -297,9 +352,9 @@ static func _build_deflect_clip(combo_src: Animation, thrust_src: Animation, idl
 
 				# 迎击护架姿态权重（0.00..0.22s，进入左置蓄势前柔和松开）
 				var w_guard := smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.20, 0.36, t))
-				# 破阵直刺定姿权重（1.38..1.88s，笔直平刺 -Z，随后平稳收剑）
-				var w_thrust := smoothstep(COUNTER_CLIP_START + 0.08, COUNTER_CLIP_START + 0.18, t) * (
-					1.0 - smoothstep(COUNTER_CLIP_START + 0.52, COUNTER_CLIP_START + 0.74, t)
+				# 破阵连刺平伸权重（三段连刺与尾段重爆保持笔直平刺 -Z，随后平稳收剑）
+				var w_thrust := smoothstep(COUNTER_CLIP_START + 0.05, COUNTER_CLIP_START + 0.10, t) * (
+					1.0 - smoothstep(COUNTER_CLIP_START + 0.44, COUNTER_CLIP_START + 0.58, t)
 				)
 
 				if w_guard > 0.01:
@@ -391,41 +446,85 @@ func try_cast(facing: Vector3) -> bool:
 		VFX.spawn_deflect_stance_glint(body.get_parent(), glint_pos, direction, 0.95)
 	return true
 
-func trigger_deflect_counter(attacker: Node, _clash_point: Vector3, is_projectile: bool, clash_hitstop := 0.11) -> void:
+func on_deflect_parry_success(attacker: Node, _clash_point: Vector3, is_projectile: bool, clash_hitstop: float = 0.11) -> void:
 	if not active or phase != Phase.STANCE:
 		return
-	# 面向来袭目标原地迎击（零水平位移）
 	if attacker is Node3D and is_instance_valid(attacker) and not is_projectile:
-		var to_atk := (attacker as Node3D).global_position - body.global_position
+		var to_atk: Vector3 = (attacker as Node3D).global_position - body.global_position
 		to_atk.y = 0.0
 		if to_atk.length_squared() > 0.01:
 			direction = to_atk.normalized()
 			body.visual.rotation.y = atan2(-direction.x, -direction.z)
+	body.velocity.x = 0.0
+	body.velocity.z = 0.0
+	phase = Phase.PARRY_SUCCESS
+	phase_elapsed = 0.0
+	impact_hold_remaining = clash_hitstop
+	_counter_target = null
+	_counter_lunge_remaining = 0.0
+	if effects != null and effects.has_method("set_blade_trail"):
+		effects.set_blade_trail(false)
+
+func trigger_deflect_counter(attacker: Node, _clash_point: Vector3, is_projectile: bool, clash_hitstop: float = 0.0) -> bool:
+	# 支持在弹反成功短定势中或恢复自由后的追击窗口内由玩家主动按鼠标左键触发
+	var target_node: Node3D = null
+	if attacker is Node3D and is_instance_valid(attacker) and not is_projectile:
+		target_node = attacker as Node3D
+	elif combat != null and combat.has_method("find_combat_assist_target"):
+		var cur_fwd: Vector3 = -body.visual.global_basis.z if is_instance_valid(body) and is_instance_valid(body.visual) else Vector3.FORWARD
+		target_node = combat.find_combat_assist_target(5.5, 110.0, cur_fwd)
+
+	var facing: Vector3 = direction if direction.length_squared() > 0.001 else (-body.visual.global_basis.z if is_instance_valid(body) and is_instance_valid(body.visual) else Vector3.FORWARD)
+	facing.y = 0.0
+	if target_node != null:
+		var to_atk: Vector3 = target_node.global_position - body.global_position
+		to_atk.y = 0.0
+		if to_atk.length_squared() > 0.01:
+			facing = to_atk.normalized()
+	facing = facing.normalized() if facing.length_squared() > 0.0001 else Vector3.FORWARD
+
+	if not active:
+		cooldown_remaining = 0.0
+		if not begin_cast(facing, 0.0, Vector2(-1.0, -1.0), counter_damage_multiplier, counter_stagger, counter_knockback, counter_hitstop, GOLD_TINT):
+			return false
+	else:
+		direction = facing
+		body.visual.rotation.y = atan2(-direction.x, -direction.z)
 
 	body.velocity.x = 0.0
 	body.velocity.z = 0.0
 	phase = Phase.COUNTER
 	phase_elapsed = 0.0
+	counter_hit1_fired = false
+	counter_hit2_fired = false
+	counter_charge_glint_fired = false
 	counter_hit_fired = false
+	counter_lunge_ghost_fired = false
 	hit_pending = false
 	hit_confirmed = false
 	impact_hold_remaining = clash_hitstop
+	_counter_target = target_node
+	_counter_lunge_remaining = 0.0
+	if target_node != null:
+		var planar_dist: float = Vector2(target_node.global_position.x - body.global_position.x, target_node.global_position.z - body.global_position.z).length()
+		if planar_dist > COUNTER_LUNGE_STOP_DIST and planar_dist <= 5.6:
+			_counter_lunge_remaining = clampf(planar_dist - COUNTER_LUNGE_STOP_DIST, 0.0, COUNTER_LUNGE_MAX_DIST)
 
-	# 立即定位至「金芒·破阵直刺」蓄劲起手帧，在 110ms 拼刀重顿帧结束后爆发直刺
 	if not seek_request_path.is_empty():
 		tree.set(seek_request_path, COUNTER_CLIP_START)
 		tree.advance(0.0)
 
-	# 刷新上一招技能执行记录，供秘境附魔与分身共鸣读取
 	if combat != null and combat.has_method("record_executed_skill"):
 		combat.record_executed_skill(self, body.global_position, direction)
 		if "last_executed_skill_record" in combat:
 			combat.last_executed_skill_record["is_deflect_counter"] = true
 			combat.last_executed_skill_record["deflect_branch"] = &"counter"
 
+	CombatSFX.play(self, &"ult_moon_sheathe", 1.24, -7.5, 0.015)
 	if DisplayServer.get_name() != "headless" and body.get_parent() != null:
 		CombatVFX.spawn_afterimage(body.visual, body.get_parent(),
 			Color(0.24, 0.17, 0.05), GOLD_TINT, 0.26, 3.2)
+	return true
 
 func _begin_direct_slash() -> void:
 	phase = Phase.DIRECT_SLASH
@@ -478,23 +577,13 @@ func _fire_direct_slash_hit() -> void:
 		if body.camera_rig.has_method("impulse_shake"):
 			body.camera_rig.impulse_shake(0.34, 0.13, direction * 0.07, 0.42)
 
-func _fire_counter_pierce_hit() -> void:
-	# 分支 B：金芒·破阵直刺（全程原地，2.2x，顿帧 80ms，4.5m 白金色高亮穿透剑气束 + 双层金色十字星芒）
-	CombatSFX.play(self, &"skill_energy_thrust", 1.18, -1.2, 0.02)
-	CombatSFX.play(self, &"attack_heavy_swing", 1.12, -1.6, 0.02)
-
-	if effects != null and effects.has_method("spawn_deflect_gold_pierce"):
-		effects.spawn_deflect_gold_pierce(body.global_position, direction, COUNTER_PIERCE_LENGTH)
-	if DisplayServer.get_name() != "headless" and body.get_parent() != null:
-		CombatVFX.spawn_afterimage(body.visual, body.get_parent(),
-			Color(0.28, 0.19, 0.04), GOLD_TINT, 0.28, 3.6)
-
+func _collect_pierce_targets(reach_len: float) -> Array[Node3D]:
 	var world := body.get_world_3d()
 	if world == null:
-		return
-	var center := body.global_position + Vector3.UP * 1.06 + direction * (COUNTER_PIERCE_LENGTH * 0.5 + 0.20)
+		return []
+	pierce_shape.size = Vector3(1.85, 2.25, reach_len)
+	var center := body.global_position + Vector3.UP * 1.06 + direction * (reach_len * 0.5 + 0.15)
 	pierce_query.transform = Transform3D(Basis(Vector3.UP, atan2(-direction.x, -direction.z)), center)
-	var dmg := float(weapon.damage) * counter_damage_multiplier
 	var seen := {}
 	var targets: Array[Node3D] = []
 	for res in world.direct_space_state.intersect_shape(pierce_query):
@@ -506,47 +595,151 @@ func _fire_counter_pierce_hit() -> void:
 			continue
 		seen[tid] = true
 		targets.append(target as Node3D)
+	return targets
 
+func _fire_counter_flurry_stab(stage_idx: int) -> void:
+	# 前两段极速穿刺（25% + 25%）：音高递进清脆穿刺、短顿帧 30ms、白金刺芒、小幅受击抽搐不推远
+	var pitch_boost: float = 1.14 if stage_idx == 1 else 1.28
+	var share: float = COUNTER_HIT1_SHARE if stage_idx == 1 else COUNTER_HIT2_SHARE
+	CombatSFX.play(self, &"sfx_pierce_thrust", pitch_boost, -2.4, 0.015)
+
+	if DisplayServer.get_name() != "headless" and body.get_parent() != null:
+		var right := direction.cross(Vector3.UP).normalized()
+		var side_off: float = 0.12 if stage_idx == 1 else -0.12
+		var start_pos := body.global_position + Vector3.UP * (1.04 + (0.06 if stage_idx == 2 else -0.02)) + right * side_off + direction * 0.35
+		VFX.spawn_pierce_beam(body.get_parent(), start_pos, direction, {
+			"deflect_gold": true,
+			"length": 3.4 if stage_idx == 1 else 3.8,
+			"width": 0.22 if stage_idx == 1 else 0.26,
+			"advance": 0.40,
+			"duration": 0.22,
+			"core_hdr": 5.2 if stage_idx == 1 else 5.8,
+			"edge_hdr": 2.2,
+			"streak_density": 18.0,
+			"with_cone_ring": false,
+		})
+		if stage_idx == 2:
+			CombatVFX.spawn_afterimage(body.visual, body.get_parent(),
+				Color(0.24, 0.17, 0.05), GOLD_TINT, 0.20, 3.0)
+
+	var targets := _collect_pierce_targets(3.6)
 	var hit_any := not targets.is_empty()
 	if hit_any:
-		impact_hold_remaining = counter_hitstop
-		CombatSFX.play(self, &"attack_hit_heavy", 1.06, -0.8, 0.02)
+		impact_hold_remaining = COUNTER_FLURRY_HITSTOP
+		CombatSFX.play(self, &"attack_hit_light", pitch_boost, -2.0, 0.015)
+		CombatSFX.play(self, &"sfx_deflect_gold", pitch_boost + 0.06, -8.5, 0.01)
+		var dmg := float(weapon.damage) * counter_damage_multiplier * share
+		var kb := 0.22 if stage_idx == 1 else 0.28
+		var stg := 0.36 if stage_idx == 1 else 0.42
 		for t_node in targets:
 			t_node.receive_hit(dmg)
-			if combat != null and combat.has_method("apply_deflect_suppression"):
-				combat.apply_deflect_suppression(t_node, direction, counter_stagger, counter_knockback, counter_hitstop, counter_posture_damage)
-			else:
-				if t_node.has_method("apply_stagger"):
-					t_node.apply_stagger(counter_stagger)
-				if t_node.has_method("apply_hit_reaction"):
-					t_node.apply_hit_reaction(direction, counter_knockback, counter_hitstop, GOLD_TINT)
-			var hit_point := t_node.global_position + Vector3.UP * 1.06
+			if t_node.has_method("apply_stagger"):
+				t_node.apply_stagger(stg)
+			if t_node.has_method("apply_hit_reaction"):
+				t_node.apply_hit_reaction(direction, kb, COUNTER_FLURRY_HITSTOP, GOLD_TINT)
+			var hit_point := t_node.global_position + Vector3.UP * (1.02 + (0.08 if stage_idx == 2 else -0.04))
 			if effects != null:
-				effects.impact(hit_point, direction, direction, 1.32, true)
+				effects.impact(hit_point, direction, direction, 1.08 if stage_idx == 1 else 1.20, true)
+			if DisplayServer.get_name() != "headless" and body.get_parent() != null:
+				VFX.spawn_deflect_gold_dual_starburst(body.get_parent(), hit_point, direction, 0.68 if stage_idx == 1 else 0.80)
 			report_skill_hit(t_node, dmg)
 			hit.emit(cast_id, Engine.get_physics_frames(), elapsed, t_node, hit_point)
 
 	if DisplayServer.get_name() != "headless" and is_instance_valid(body.camera_rig):
 		if body.camera_rig.has_method("impulse_shake"):
-			body.camera_rig.impulse_shake(0.72 if hit_any else 0.34, 0.20, direction * 0.15, 0.98 if hit_any else 0.42)
+			body.camera_rig.impulse_shake(0.38 if hit_any else 0.18, 0.09, direction * 0.07, 0.45)
+
+func _fire_counter_pierce_hit() -> void:
+	# 第三段尾段穿心重爆（50%）：厚重深顿帧 120ms、放大版白金穿透斩光爆发、强力击退与长硬直、剑鸣 + 气爆低音
+	CombatSFX.play(self, &"skill_energy_thrust", 1.06, -0.8, 0.015)
+	CombatSFX.play(self, &"attack_heavy_swing", 1.04, -1.2, 0.015)
+
+	if effects != null and effects.has_method("spawn_deflect_gold_pierce"):
+		effects.spawn_deflect_gold_pierce(body.global_position, direction, COUNTER_PIERCE_LENGTH)
+	if DisplayServer.get_name() != "headless" and body.get_parent() != null:
+		CombatVFX.spawn_afterimage(body.visual, body.get_parent(),
+			Color(0.30, 0.21, 0.05), GOLD_TINT, 0.28, 3.8)
+
+	var targets := _collect_pierce_targets(COUNTER_PIERCE_LENGTH)
+	var dmg := float(weapon.damage) * counter_damage_multiplier * COUNTER_HIT3_SHARE
+	var hit_any := not targets.is_empty()
+	if hit_any:
+		impact_hold_remaining = COUNTER_FINISHER_HITSTOP
+		# 音效分层：清越剑鸣 + 贯穿重击 + 气爆低音
+		CombatSFX.play(self, &"attack_hit_heavy", 0.98, -0.2, 0.015)
+		CombatSFX.play(self, &"sfx_heavy_slam_impact", 0.92, -2.6, 0.015)
+		CombatSFX.play(self, &"sfx_deflect_gold", 1.15, -5.2, 0.012)
+		for t_node in targets:
+			t_node.receive_hit(dmg)
+			if t_node.has_method("apply_heavy_blast_knockback"):
+				t_node.apply_heavy_blast_knockback(direction, counter_knockback, counter_stagger, COUNTER_FINISHER_HITSTOP, GOLD_TINT, 18.0)
+				if combat != null and combat.has_method("apply_deflect_suppression"):
+					combat.apply_deflect_suppression(t_node, direction, counter_stagger, 0.0, COUNTER_FINISHER_HITSTOP, counter_posture_damage)
+			elif combat != null and combat.has_method("apply_deflect_suppression"):
+				combat.apply_deflect_suppression(t_node, direction, counter_stagger, counter_knockback, COUNTER_FINISHER_HITSTOP, counter_posture_damage)
+			else:
+				if t_node.has_method("apply_stagger"):
+					t_node.apply_stagger(counter_stagger)
+				if t_node.has_method("apply_hit_reaction"):
+					t_node.apply_hit_reaction(direction, counter_knockback, COUNTER_FINISHER_HITSTOP, GOLD_TINT)
+			var hit_point := t_node.global_position + Vector3.UP * 1.06
+			if effects != null:
+				effects.impact(hit_point, direction, direction, 1.56, true)
+			if DisplayServer.get_name() != "headless" and body.get_parent() != null:
+				VFX.spawn_deflect_gold_dual_starburst(body.get_parent(), hit_point, direction, 1.24)
+			report_skill_hit(t_node, dmg)
+			hit.emit(cast_id, Engine.get_physics_frames(), elapsed, t_node, hit_point)
+
+	if DisplayServer.get_name() != "headless" and is_instance_valid(body.camera_rig):
+		if body.camera_rig.has_method("impulse_shake"):
+			body.camera_rig.impulse_shake(0.96 if hit_any else 0.42, 0.24, direction * 0.20, 1.28 if hit_any else 0.48)
 		if body.camera_rig.has_method("impulse_fov"):
-			body.camera_rig.impulse_fov(-3.0 if hit_any else -1.6, 0.025, 0.18)
+			body.camera_rig.impulse_fov(-5.4 if hit_any else -2.0, 0.025, 0.24)
 
 func step(delta: float) -> void:
-	# 零位移铁律：全程锁零水平速度，绝不强推角色
-	body.velocity.x = 0.0
-	body.velocity.z = 0.0
-	if not body.is_on_floor():
-		body.velocity.y -= 9.8 * delta
-		body.move_and_slide()
-	else:
-		body.velocity.y = 0.0
-
 	var held := minf(impact_hold_remaining, delta)
 	impact_hold_remaining -= held
 	var step_delta := delta - held
 	if step_delta <= 0.0:
+		body.velocity.x = 0.0
+		body.velocity.z = 0.0
 		return
+
+	# 起手 0.00s~0.08s 贴身瞬步（高速贴近被弹反目标，贴近即停绝不穿模）；其余阶段严格锁零水平速度
+	if phase == Phase.COUNTER and _counter_lunge_remaining > 0.0 and phase_elapsed < COUNTER_LUNGE_END:
+		var move_dir: Vector3 = direction
+		if is_instance_valid(_counter_target):
+			var to_t: Vector3 = _counter_target.global_position - body.global_position
+			to_t.y = 0.0
+			var cur_dist: float = to_t.length()
+			if cur_dist <= COUNTER_LUNGE_STOP_DIST:
+				_counter_lunge_remaining = 0.0
+			elif cur_dist > 0.01:
+				move_dir = to_t / cur_dist
+				direction = move_dir
+				body.visual.rotation.y = atan2(-direction.x, -direction.z)
+				_counter_lunge_remaining = minf(_counter_lunge_remaining, maxf(0.0, cur_dist - COUNTER_LUNGE_STOP_DIST))
+		var lunge_step: float = minf(_counter_lunge_remaining, step_delta * 30.0)
+		_counter_lunge_remaining = maxf(0.0, _counter_lunge_remaining - lunge_step)
+		body.velocity.x = move_dir.x * (lunge_step / maxf(step_delta, 0.0001))
+		body.velocity.z = move_dir.z * (lunge_step / maxf(step_delta, 0.0001))
+		if not body.is_on_floor():
+			body.velocity.y -= 9.8 * step_delta
+		else:
+			body.velocity.y = 0.0
+		body.move_and_slide()
+		if not counter_lunge_ghost_fired and phase_elapsed >= 0.035 and DisplayServer.get_name() != "headless" and body.get_parent() != null:
+			counter_lunge_ghost_fired = true
+			CombatVFX.spawn_afterimage(body.visual, body.get_parent(),
+				Color(0.24, 0.17, 0.05), GOLD_TINT, 0.22, 3.2)
+	else:
+		body.velocity.x = 0.0
+		body.velocity.z = 0.0
+		if not body.is_on_floor():
+			body.velocity.y -= 9.8 * step_delta
+			body.move_and_slide()
+		else:
+			body.velocity.y = 0.0
 
 	if phase == Phase.STANCE:
 		var remain := STANCE_DURATION - phase_elapsed
@@ -561,8 +754,20 @@ func step(delta: float) -> void:
 				_step_direct_slash(leftover)
 	elif phase == Phase.DIRECT_SLASH:
 		_step_direct_slash(step_delta)
+	elif phase == Phase.PARRY_SUCCESS:
+		_step_parry_success(step_delta)
 	elif phase == Phase.COUNTER:
 		_step_counter(step_delta)
+
+func _step_parry_success(step_delta: float) -> void:
+	# 弹反成功短定势：播完后直接平滑恢复自由状态，绝不自动触发弹反攻击
+	phase_elapsed += step_delta
+	tree.advance(0.0)
+	if phase_elapsed >= PARRY_SUCCESS_DURATION:
+		phase = Phase.IDLE
+		body.velocity.x = 0.0
+		body.velocity.z = 0.0
+		end_cast(true, 0.10)
 
 func _step_direct_slash(step_delta: float) -> void:
 	var remain := DIRECT_DURATION - phase_elapsed
@@ -604,9 +809,22 @@ func _step_counter(step_delta: float) -> void:
 		phase_elapsed += step_t
 
 	if effects != null and effects.has_method("set_blade_trail"):
-		effects.set_blade_trail(phase_elapsed >= COUNTER_TRAIL_START and phase_elapsed <= COUNTER_TRAIL_END, 0.28, 5.4, Color(-1, -1, -1), true)
+		effects.set_blade_trail(phase_elapsed >= COUNTER_TRAIL_START and phase_elapsed <= COUNTER_TRAIL_END, 0.30, 5.8, Color(-1, -1, -1), true)
 
-	if not counter_hit_fired and phase_elapsed >= COUNTER_HIT_TIME:
+	if not counter_hit1_fired and phase_elapsed >= COUNTER_HIT1_TIME:
+		counter_hit1_fired = true
+		_fire_counter_flurry_stab(1)
+
+	if not counter_hit2_fired and phase_elapsed >= COUNTER_HIT2_TIME:
+		counter_hit2_fired = true
+		_fire_counter_flurry_stab(2)
+
+	if not counter_charge_glint_fired and phase_elapsed >= COUNTER_CHARGE_TIME:
+		counter_charge_glint_fired = true
+		if DisplayServer.get_name() != "headless" and body.get_parent() != null:
+			VFX.spawn_deflect_gold_dual_starburst(body.get_parent(), body.global_position + Vector3.UP * 1.08 + direction * 0.72, direction, 0.72)
+
+	if not counter_hit_fired and phase_elapsed >= COUNTER_HIT3_TIME:
 		counter_hit_fired = true
 		_fire_counter_pierce_hit()
 
@@ -614,6 +832,8 @@ func _step_counter(step_delta: float) -> void:
 		if effects != null and effects.has_method("set_blade_trail"):
 			effects.set_blade_trail(false)
 		phase = Phase.IDLE
+		_counter_target = null
+		_counter_lunge_remaining = 0.0
 		body.velocity.x = 0.0
 		body.velocity.z = 0.0
 		end_cast(true)
@@ -627,6 +847,13 @@ func cancel(preserve_momentum := false, fadeout_time := 0.10) -> void:
 	impact_hold_remaining = 0.0
 	phase = Phase.IDLE
 	phase_elapsed = 0.0
+	counter_hit1_fired = false
+	counter_hit2_fired = false
+	counter_charge_glint_fired = false
+	counter_hit_fired = false
+	counter_lunge_ghost_fired = false
+	_counter_target = null
+	_counter_lunge_remaining = 0.0
 	if effects != null and effects.has_method("set_blade_trail"):
 		effects.set_blade_trail(false)
 	if body != null:

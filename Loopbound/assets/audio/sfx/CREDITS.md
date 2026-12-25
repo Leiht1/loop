@@ -18,3 +18,7 @@
 | `ult_moon_shatter.ogg` | 100 CC0 SFX (`gong_01.ogg` + `explosion.ogg`) + 75 CC0 Breaking (`bfh1_glass_breaking_03.ogg`) — rubberduck | CC0 1.0 |
 | `ult_dragon_roar_thunder.ogg` | 80 CC0 RPG SFX (`creature_roar_02.ogg`) + 100 CC0 SFX #2 (`sfx100v2_thunder_01.ogg`) — rubberduck | CC0 1.0 |
 | `ult_phantom_slash.ogg` | Swishes Sound Pack (`swish-10.wav`) — artisticdude | CC0 1.0 |
+| `combat/sfx_enchant_open.wav` | Teleport Spell (`teleport.wav`) + Magic Spell SFX (`magical_3.ogg`) — OpenGameArt CC0 | CC0 1.0 |
+| `combat/sfx_enchant_hover.wav` | RPG Audio (`cloth1.ogg`) — Kenney CC0 + 温润寒玉单音建模 | CC0 1.0 |
+| `combat/sfx_enchant_select.wav` | Magic Spell SFX (`magical_2.ogg`) + Cure Magic (`Cure4.wav`) — OpenGameArt CC0 | CC0 1.0 |
+| `combat/sfx_enchant_apply.wav` | Magic Spell SFX (`magical_1_0.ogg`) + Cure Magic (`Cure1.wav`) + Fantasy Magic Spell (`fantasy_magic_button_1.mp3`) — OpenGameArt CC0 | CC0 1.0 |
