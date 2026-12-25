@@ -9,6 +9,7 @@ const THEME_RES_PATH: String = "res://assets/ui/theme/loopbound_theme.tres"
 const CHAMFER_SHADER_PATH: String = "res://assets/shaders/ui/ui_chamfer_slot.gdshader"
 const ICON_CUTOUT_SHADER_PATH: String = "res://assets/shaders/ui/ui_icon_cutout.gdshader"
 const TEX_DIR: String = "res://assets/ui/textures/"
+const HUD_DIR: String = "res://assets/ui/hud/"
 const SKILL_ICON_DIR: String = "res://assets/ui/icons/skills/"
 const ENCHANT_DIR: String = "res://assets/ui/enchant/"
 const FONTS_DIR: String = "res://assets/fonts/"
@@ -255,6 +256,14 @@ static func get_texture_by_res_path(res_path: String) -> Texture2D:
 
 static func get_ui_texture(filename: String) -> Texture2D:
 	return get_texture_by_res_path(TEX_DIR + filename)
+
+
+static func get_hp_bar_bg_texture() -> Texture2D:
+	return get_texture_by_res_path(HUD_DIR + "hp_bar_bg.png")
+
+
+static func get_hp_bar_fill_texture() -> Texture2D:
+	return get_texture_by_res_path(HUD_DIR + "hp_bar_fill.png")
 
 
 static func normalize_weapon_id(raw_value: Variant) -> StringName:

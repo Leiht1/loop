@@ -20,18 +20,20 @@ const DEFLECT_BASE_COOLDOWN := 0.9
 const DEFLECT_WINDOW_DURATION := 0.22
 const DEFLECT_COUNTER_INVULN_DURATION := 0.45
 const DEFLECT_CLASH_HITSTOP := 0.072
-const DEFLECT_FOLLOWUP_WINDOW_STRAIGHT_SWORD: float = 0.80
-const DEFLECT_FOLLOWUP_WINDOW_LONG_BLADE: float = 0.84
-const DEFLECT_FOLLOWUP_WINDOW_ZANBATO: float = 0.88
+const DEFLECT_FOLLOWUP_WINDOW_STRAIGHT_SWORD: float = 1.05
+const DEFLECT_FOLLOWUP_WINDOW_LONG_BLADE: float = 1.10
+const DEFLECT_FOLLOWUP_WINDOW_ZANBATO: float = 1.15
 const DEFLECT_FOLLOWUP_MOVE_CANCEL_DELAY: float = 0.14
-# 弹反大作级高潮节奏常量（全部由真实时间 Time.get_ticks_usec() 驱动）
-const PARRY_HARD_FREEZE_REAL_SEC: float = 0.068
-const PARRY_HARD_FREEZE_SCALE: float = 0.03
-const PARRY_SLOWMO_REAL_SEC: float = 0.27
-const PARRY_SLOWMO_SCALE: float = 0.25
-const PARRY_SLOWMO_RECOVER_REAL_SEC: float = 0.08
-const PARRY_SLOWMO_INTERRUPT_RECOVER_SEC: float = 0.04
-const PARRY_AUDIO_VACUUM_REAL_SEC: float = 0.22
+# 弹反三段式变速节奏与镜头默认常量（全部由真实时间 Time.get_ticks_usec() / ignore_time_scale 驱动）
+const PARRY_HARD_FREEZE_REAL_SEC: float = 0.075
+const PARRY_HARD_FREEZE_SCALE: float = 0.04
+const PARRY_SLOWMO_REAL_SEC: float = 0.50
+const PARRY_SLOWMO_SCALE: float = 0.18
+const PARRY_SLOWMO_RECOVER_REAL_SEC: float = 0.24
+const PARRY_SLOWMO_INTERRUPT_RECOVER_SEC: float = 0.11
+const PARRY_SLOWMO_DODGE_RECOVER_SEC: float = 0.05
+const PARRY_AUDIO_VACUUM_REAL_SEC: float = 0.50
+const PARRY_AUDIO_VACUUM_RECOVER_SEC: float = 0.24
 const PARRY_RIM_FADE_IN_SEC: float = 0.06
 const PARRY_RIM_FADE_OUT_SEC: float = 0.15
 const PARRY_RIM_DODGE_CUT_SEC: float = 0.05
@@ -109,6 +111,7 @@ signal deflect_started()
 signal deflect_succeeded(attacker: Node, clash_point: Vector3, is_projectile: bool)
 signal deflect_followup_window_opened(duration: float)
 signal deflect_followup_window_closed()
+signal parry_armor_changed(active: bool, fast_cut: bool)
 signal skill_slot_element_changed(weapon_id: StringName, slot: String, element_type: StringName)
 signal enhanced_dodge_triggered(cooldown_duration: float)
 signal shadow_clone_spawned(clone: Node)
@@ -247,6 +250,32 @@ const SKILL_ID_TO_SCRIPT := {
 ## 统一取消所有武器的闪避派生攻击：关闭后闪避接左键直接走正常普攻（直剑继续保段，长刀/斩马刀从第 1 段起手）
 @export var enable_dodge_attack := false
 
+@export_group("Parry Rhythm & Camera")
+@export_range(0.02, 0.20, 0.005) var parry_hitstop_duration: float = PARRY_HARD_FREEZE_REAL_SEC
+@export_range(0.01, 0.20, 0.01) var parry_hitstop_scale: float = PARRY_HARD_FREEZE_SCALE
+@export_range(0.10, 1.20, 0.01) var parry_slowmo_duration: float = PARRY_SLOWMO_REAL_SEC
+@export_range(0.05, 0.60, 0.01) var parry_slowmo_scale: float = PARRY_SLOWMO_SCALE
+@export_range(0.05, 0.60, 0.01) var parry_slowmo_recover_duration: float = PARRY_SLOWMO_RECOVER_REAL_SEC
+@export_range(0.04, 0.30, 0.01) var parry_counter_recover_duration: float = PARRY_SLOWMO_INTERRUPT_RECOVER_SEC
+@export_range(0.02, 0.20, 0.01) var parry_dodge_recover_duration: float = PARRY_SLOWMO_DODGE_RECOVER_SEC
+@export_range(0.50, 2.00, 0.01) var parry_followup_window_straight_sword: float = DEFLECT_FOLLOWUP_WINDOW_STRAIGHT_SWORD
+@export_range(0.50, 2.00, 0.01) var parry_followup_window_long_blade: float = DEFLECT_FOLLOWUP_WINDOW_LONG_BLADE
+@export_range(0.50, 2.00, 0.01) var parry_followup_window_zanbato: float = DEFLECT_FOLLOWUP_WINDOW_ZANBATO
+@export_range(-8.0, 0.0, 0.1) var parry_fov_delta: float = -3.0
+@export_range(0.04, 0.40, 0.01) var parry_fov_in_duration: float = 0.16
+@export_range(0.08, 0.60, 0.01) var parry_fov_natural_out_duration: float = 0.30
+@export_range(0.08, 0.60, 0.01) var parry_fov_counter_out_duration: float = 0.32
+@export_range(0.05, 0.40, 0.01) var parry_fov_dodge_out_duration: float = 0.18
+@export_range(0.0, 1.20, 0.02) var parry_clash_shake_strength: float = 0.28
+@export_range(0.04, 0.30, 0.01) var parry_clash_shake_duration: float = 0.10
+@export_range(0.0, 0.25, 0.01) var parry_clash_shake_punch: float = 0.04
+@export_range(0.0, 2.00, 0.02) var parry_clash_shake_roll_deg: float = 0.22
+@export_range(0.10, 1.00, 0.01) var parry_audio_lowpass_hold_duration: float = PARRY_AUDIO_VACUUM_REAL_SEC
+@export_range(0.06, 0.50, 0.01) var parry_audio_lowpass_recover_duration: float = PARRY_AUDIO_VACUUM_RECOVER_SEC
+@export_range(0.04, 0.30, 0.01) var parry_audio_lowpass_counter_recover_duration: float = 0.12
+@export_range(0.03, 0.25, 0.01) var parry_audio_lowpass_dodge_recover_duration: float = 0.08
+@export_group("")
+
 var tree: AnimationTree
 var anim_clips: AnimationPlayer
 var light_attack_node: AnimationNodeAnimation
@@ -290,11 +319,15 @@ var parry_armor_bound_to_counter: bool = false
 var parry_armor_real_remaining: float = 0.0
 # 统一弹反慢动作/顿帧仲裁器状态（真实时间驱动）
 enum ParrySlowmoPhase { NONE, HARD_FREEZE, SLOWMO, RECOVERING }
+enum ParryRecoverEase { QUAD_IN, EASE_OUT }
 var _parry_slowmo_phase: int = ParrySlowmoPhase.NONE
 var _parry_slowmo_elapsed_real: float = 0.0
 var _parry_slowmo_recover_dur: float = PARRY_SLOWMO_RECOVER_REAL_SEC
 var _parry_slowmo_recover_from: float = 1.0
+var _parry_slowmo_recover_ease: int = ParryRecoverEase.QUAD_IN
 var _parry_real_last_usec: int = 0
+var _parry_fov_holding: bool = false
+var _parry_fov_bound_to_counter: bool = false
 var deflect_followup_window_remaining: float = 0.0
 var deflect_followup_target: Node = null
 var deflect_followup_clash_point: Vector3 = Vector3.ZERO
@@ -483,6 +516,8 @@ func notify_hit_landed(target: Node, damage: float, element_type: StringName = &
 		is_skill: bool = false, skill_id: StringName = &"", source_cast_id: int = 0) -> void:
 	var norm_elem: StringName = VFXFactory.normalize_element_type(element_type)
 	hit_landed.emit(target, damage, norm_elem, is_skill, skill_id)
+	if is_instance_valid(target) and target.has_method("on_player_attack_hit"):
+		target.on_player_attack_hit(is_skill, skill_id)
 	var is_res_elem: bool = norm_elem == &"fire" or norm_elem == &"lightning" or norm_elem == &"ice" or norm_elem == &"ink"
 	if is_skill and is_res_elem and is_instance_valid(target) and target.has_method("apply_element_hit"):
 		var result: Dictionary = target.apply_element_hit(norm_elem, source_cast_id) as Dictionary
@@ -1372,6 +1407,9 @@ func equip_weapon(new_weapon: WeaponData) -> bool:
 	# 1. 安全中止当前正在进行的技能或普攻，避免特效残留与状态卡死
 	clear_input_buffer()
 	_clear_deflect_followup_window()
+	_interrupt_parry_slowmo(parry_dodge_recover_duration, ParryRecoverEase.EASE_OUT)
+	CombatSFX.recover_parry_audio_vacuum(self, parry_audio_lowpass_dodge_recover_duration)
+	_release_parry_fov_focus(parry_fov_dodge_out_duration)
 	deflect_window_remaining = 0.0
 	deflect_invuln_remaining = 0.0
 	deflect_cooldown_remaining = 0.0
@@ -2462,8 +2500,9 @@ func is_attack_in_deflect_arc(attacker: Node = null, impact_point: Vector3 = Vec
 ## 当敌方攻击 Hitbox 或远程飞行道具命中玩家 Hurtbox、即将结算伤害的瞬间调用。
 ## 返回 true 表示本次攻击已被精准弹反或反击/闪避无敌帧阻断，调用方必须中止后续扣血与受击硬直。
 func try_intercept_incoming_hit(attacker: Node = null, impact_point: Vector3 = Vector3(INF, INF, INF),
-		attack_dir: Vector3 = Vector3.ZERO, _damage: float = 0.0, is_projectile: bool = false) -> bool:
-	if is_deflect_window_active() and is_attack_in_deflect_arc(attacker, impact_point, attack_dir):
+		attack_dir: Vector3 = Vector3.ZERO, _damage: float = 0.0, is_projectile: bool = false,
+		unparryable: bool = false) -> bool:
+	if not unparryable and is_deflect_window_active() and is_attack_in_deflect_arc(attacker, impact_point, attack_dir):
 		# 1. 弹反成功：完全阻断本次伤害，立即重置冷却为 0.0s（支持连续拼刀弹反），激活独立解耦的弹反霸体+无敌状态
 		deflect_window_remaining = 0.0
 		deflect_cooldown_remaining = 0.0
@@ -2516,7 +2555,7 @@ func try_intercept_incoming_hit(attacker: Node = null, impact_point: Vector3 = V
 					var tell_node: Variant = attacker.get("tell")
 					if tell_node is Node3D and is_instance_valid(tell_node):
 						(tell_node as Node3D).hide()
-				apply_deflect_suppression(attacker, facing, 0.95, 1.5, DEFLECT_CLASH_HITSTOP, 45.0)
+				apply_deflect_suppression(attacker, facing, 0.95, 1.5, DEFLECT_CLASH_HITSTOP, 45.0, 0.0, &"parry")
 				if attacker.has_method("on_deflected"):
 					attacker.on_deflected(controller, clash_point)
 
@@ -2535,10 +2574,10 @@ func try_intercept_incoming_hit(attacker: Node = null, impact_point: Vector3 = V
 
 func _get_deflect_followup_duration() -> float:
 	if _is_zanbato_equipped():
-		return DEFLECT_FOLLOWUP_WINDOW_ZANBATO
+		return parry_followup_window_zanbato
 	if _is_long_blade_equipped():
-		return DEFLECT_FOLLOWUP_WINDOW_LONG_BLADE
-	return DEFLECT_FOLLOWUP_WINDOW_STRAIGHT_SWORD
+		return parry_followup_window_long_blade
+	return parry_followup_window_straight_sword
 
 func is_deflect_followup_window_active() -> bool:
 	return deflect_followup_window_remaining > 0.0
@@ -2606,13 +2645,17 @@ func _trigger_active_deflect_counter() -> bool:
 	var target_node: Node = deflect_followup_target if is_instance_valid(deflect_followup_target) else null
 	var clash_pt: Vector3 = deflect_followup_clash_point
 	var is_proj: bool = deflect_followup_is_projectile
-	# 接左键出弹反攻击：立即在 0.04s 内拉回时间缩放，并切换霸体无敌为「反击绑定延续模式」直至收招结束
-	_interrupt_parry_slowmo(PARRY_SLOWMO_INTERRUPT_RECOVER_SEC)
+	# 接左键出弹反攻击：在 0.11s 内以 EASE_OUT 顺滑拉回 1.0，音频低通平滑提前回正，镜头继续稳稳托住聚焦直至终结一击或收招开始
+	_interrupt_parry_slowmo(parry_counter_recover_duration, ParryRecoverEase.EASE_OUT)
+	CombatSFX.recover_parry_audio_vacuum(self, parry_audio_lowpass_counter_recover_duration)
 	_clear_deflect_followup_window(true)
 	_bind_parry_armor_to_counter()
+	if _parry_fov_holding:
+		_parry_fov_bound_to_counter = true
 	var started: bool = bool(active_deflect_skill.trigger_deflect_counter(target_node, clash_pt, is_proj, 0.0))
 	if not started:
 		_deactivate_parry_armor(false)
+		_release_parry_fov_focus(parry_fov_natural_out_duration)
 	return started
 
 # ==============================================================================
@@ -2633,64 +2676,101 @@ func _on_player_died() -> void:
 	force_reset_parry_systems(true)
 
 func _activate_parry_armor(real_duration: float) -> void:
+	var was_active: bool = parry_armor_active
 	parry_armor_active = true
 	parry_armor_bound_to_counter = false
 	parry_armor_real_remaining = maxf(real_duration, 0.1)
 	if controller != null and controller.has_method("set_parry_armor_rim"):
 		controller.set_parry_armor_rim(true, PARRY_RIM_FADE_IN_SEC)
+	if not was_active:
+		parry_armor_changed.emit(true, false)
 
 func _bind_parry_armor_to_counter() -> void:
+	var was_active: bool = parry_armor_active
 	parry_armor_active = true
 	parry_armor_bound_to_counter = true
 	parry_armor_real_remaining = 0.0
 	if controller != null and controller.has_method("set_parry_armor_rim"):
 		controller.set_parry_armor_rim(true, PARRY_RIM_FADE_IN_SEC)
+	if not was_active:
+		parry_armor_changed.emit(true, false)
 
 func _deactivate_parry_armor(fast_cut: bool = false) -> void:
+	var was_active: bool = parry_armor_active
 	parry_armor_active = false
 	parry_armor_bound_to_counter = false
 	parry_armor_real_remaining = 0.0
 	deflect_invuln_remaining = 0.0
 	if controller != null and controller.has_method("set_parry_armor_rim"):
 		controller.set_parry_armor_rim(false, PARRY_RIM_DODGE_CUT_SEC if fast_cut else PARRY_RIM_FADE_OUT_SEC)
+	if was_active:
+		parry_armor_changed.emit(false, fast_cut)
 
 func _begin_parry_climax_feedback(facing: Vector3) -> void:
 	_parry_real_last_usec = Time.get_ticks_usec()
 	_parry_slowmo_phase = ParrySlowmoPhase.HARD_FREEZE
 	_parry_slowmo_elapsed_real = 0.0
-	Engine.time_scale = PARRY_HARD_FREEZE_SCALE
+	_parry_slowmo_recover_ease = ParryRecoverEase.QUAD_IN
+	Engine.time_scale = parry_hitstop_scale
 	if DisplayServer.get_name() != "headless":
-		CombatSFX.trigger_parry_audio_vacuum(self, PARRY_AUDIO_VACUUM_REAL_SEC)
+		CombatSFX.trigger_parry_audio_vacuum(self, parry_audio_lowpass_hold_duration, parry_audio_lowpass_recover_duration)
 		CombatSFX.play_deflect_gold(self, -3.2)
 		if controller != null and is_instance_valid(controller.camera_rig):
 			if controller.camera_rig.has_method("impulse_shake"):
-				controller.camera_rig.impulse_shake(0.86, 0.22, -facing * 0.16, 1.25)
-			if controller.camera_rig.has_method("impulse_parry_zoom"):
-				controller.camera_rig.impulse_parry_zoom(-6.5, -0.36, 0.04, 0.16, 0.24)
-			elif controller.camera_rig.has_method("impulse_fov"):
-				controller.camera_rig.impulse_fov(-6.5, 0.04, 0.26)
+				controller.camera_rig.impulse_shake(
+					parry_clash_shake_strength,
+					parry_clash_shake_duration,
+					-facing * parry_clash_shake_punch,
+					parry_clash_shake_roll_deg
+				)
+			if controller.camera_rig.has_method("begin_parry_fov_focus"):
+				controller.camera_rig.begin_parry_fov_focus(parry_fov_delta, parry_fov_in_duration)
+				_parry_fov_holding = true
+				_parry_fov_bound_to_counter = false
+			elif controller.camera_rig.has_method("impulse_parry_zoom"):
+				controller.camera_rig.impulse_parry_zoom(parry_fov_delta, 0.0, parry_fov_in_duration, -1.0, parry_fov_natural_out_duration)
+				_parry_fov_holding = true
+				_parry_fov_bound_to_counter = false
 
-func _interrupt_parry_slowmo(recover_sec: float = PARRY_SLOWMO_INTERRUPT_RECOVER_SEC) -> void:
+func _release_parry_fov_focus(out_sec: float) -> void:
+	if not _parry_fov_holding and not _parry_fov_bound_to_counter:
+		return
+	_parry_fov_holding = false
+	_parry_fov_bound_to_counter = false
+	if controller != null and is_instance_valid(controller.camera_rig):
+		if controller.camera_rig.has_method("release_parry_fov"):
+			controller.camera_rig.release_parry_fov(out_sec)
+		elif controller.camera_rig.has_method("reset_parry_camera_feedback"):
+			controller.camera_rig.reset_parry_camera_feedback(false, out_sec)
+
+func _interrupt_parry_slowmo(recover_sec: float = PARRY_SLOWMO_INTERRUPT_RECOVER_SEC,
+		recover_ease: int = ParryRecoverEase.EASE_OUT) -> void:
 	if _parry_slowmo_phase == ParrySlowmoPhase.NONE:
 		return
 	if recover_sec <= 0.005:
 		_parry_slowmo_phase = ParrySlowmoPhase.NONE
 		_parry_slowmo_elapsed_real = 0.0
+		_parry_slowmo_recover_ease = ParryRecoverEase.QUAD_IN
 		Engine.time_scale = 1.0
 		return
 	_parry_slowmo_phase = ParrySlowmoPhase.RECOVERING
 	_parry_slowmo_elapsed_real = 0.0
 	_parry_slowmo_recover_from = Engine.time_scale
 	_parry_slowmo_recover_dur = maxf(recover_sec, 0.01)
+	_parry_slowmo_recover_ease = recover_ease
 
 func force_reset_parry_systems(immediate_rim: bool = true) -> void:
 	_parry_slowmo_phase = ParrySlowmoPhase.NONE
 	_parry_slowmo_elapsed_real = 0.0
+	_parry_slowmo_recover_ease = ParryRecoverEase.QUAD_IN
+	_parry_fov_holding = false
+	_parry_fov_bound_to_counter = false
 	if not is_equal_approx(Engine.time_scale, 1.0):
 		Engine.time_scale = 1.0
 	CombatSFX.reset_parry_audio_vacuum()
 	if controller != null and is_instance_valid(controller.camera_rig) and controller.camera_rig.has_method("reset_parry_camera_feedback"):
-		controller.camera_rig.reset_parry_camera_feedback(immediate_rim)
+		controller.camera_rig.reset_parry_camera_feedback(immediate_rim, parry_fov_dodge_out_duration)
+	var was_parry_active: bool = parry_armor_active
 	parry_armor_active = false
 	parry_armor_bound_to_counter = false
 	parry_armor_real_remaining = 0.0
@@ -2700,6 +2780,8 @@ func force_reset_parry_systems(immediate_rim: bool = true) -> void:
 			controller.clear_parry_armor_rim_immediate()
 		elif controller.has_method("set_parry_armor_rim"):
 			controller.set_parry_armor_rim(false, PARRY_RIM_DODGE_CUT_SEC)
+	if was_parry_active:
+		parry_armor_changed.emit(false, true)
 
 func _tick_parry_real_time_systems() -> void:
 	var now_usec: int = Time.get_ticks_usec()
@@ -2708,32 +2790,36 @@ func _tick_parry_real_time_systems() -> void:
 		real_dt = clampf(float(now_usec - _parry_real_last_usec) * 0.000001, 0.0, 0.08)
 	_parry_real_last_usec = now_usec
 
-	# 1. 慢动作/硬定格状态机（真实时间驱动，绝不因低 time_scale 卡死）
+	# 1. 三段式慢动作/硬定格状态机（真实时间驱动，绝不因低 time_scale 卡死）
 	match _parry_slowmo_phase:
 		ParrySlowmoPhase.HARD_FREEZE:
 			_parry_slowmo_elapsed_real += real_dt
-			Engine.time_scale = PARRY_HARD_FREEZE_SCALE
-			if _parry_slowmo_elapsed_real >= PARRY_HARD_FREEZE_REAL_SEC:
+			Engine.time_scale = parry_hitstop_scale
+			if _parry_slowmo_elapsed_real >= parry_hitstop_duration:
 				_parry_slowmo_phase = ParrySlowmoPhase.SLOWMO
 				_parry_slowmo_elapsed_real = 0.0
-				Engine.time_scale = PARRY_SLOWMO_SCALE
 		ParrySlowmoPhase.SLOWMO:
 			_parry_slowmo_elapsed_real += real_dt
 			var t_blend: float = clampf(_parry_slowmo_elapsed_real / 0.035, 0.0, 1.0)
-			Engine.time_scale = lerpf(PARRY_HARD_FREEZE_SCALE, PARRY_SLOWMO_SCALE, t_blend)
-			if _parry_slowmo_elapsed_real >= PARRY_SLOWMO_REAL_SEC:
+			Engine.time_scale = lerpf(parry_hitstop_scale, parry_slowmo_scale, t_blend)
+			if _parry_slowmo_elapsed_real >= parry_slowmo_duration:
 				_parry_slowmo_phase = ParrySlowmoPhase.RECOVERING
 				_parry_slowmo_elapsed_real = 0.0
 				_parry_slowmo_recover_from = Engine.time_scale
-				_parry_slowmo_recover_dur = PARRY_SLOWMO_RECOVER_REAL_SEC
+				_parry_slowmo_recover_dur = maxf(parry_slowmo_recover_duration, 0.01)
+				_parry_slowmo_recover_ease = ParryRecoverEase.QUAD_IN
+				if not _parry_fov_bound_to_counter:
+					_release_parry_fov_focus(parry_fov_natural_out_duration)
 		ParrySlowmoPhase.RECOVERING:
 			_parry_slowmo_elapsed_real += real_dt
 			var u: float = clampf(_parry_slowmo_elapsed_real / maxf(_parry_slowmo_recover_dur, 0.01), 0.0, 1.0)
-			Engine.time_scale = lerpf(_parry_slowmo_recover_from, 1.0, smoothstep(0.0, 1.0, u))
+			var eased: float = (1.0 - (1.0 - u) * (1.0 - u)) if _parry_slowmo_recover_ease == ParryRecoverEase.EASE_OUT else (u * u)
+			Engine.time_scale = lerpf(_parry_slowmo_recover_from, 1.0, eased)
 			if u >= 1.0:
 				Engine.time_scale = 1.0
 				_parry_slowmo_phase = ParrySlowmoPhase.NONE
 				_parry_slowmo_elapsed_real = 0.0
+				_parry_slowmo_recover_ease = ParryRecoverEase.QUAD_IN
 
 	# 2. 追击窗口与非绑定态霸体均按真实时间倒计时
 	_update_deflect_followup_window(real_dt, last_move_direction)
@@ -2743,7 +2829,8 @@ func _tick_parry_real_time_systems() -> void:
 			_deactivate_parry_armor(false)
 
 func apply_deflect_suppression(target: Node, push_dir: Vector3, stagger_sec: float,
-		knockback: float, hitstop_sec: float, posture_damage: float, launch_speed: float = 0.0) -> void:
+		knockback: float, hitstop_sec: float, posture_damage: float, launch_speed: float = 0.0,
+		posture_source: StringName = &"counter") -> void:
 	if not is_instance_valid(target):
 		return
 	var dir := Vector3(push_dir.x, 0.0, push_dir.z)
@@ -2755,7 +2842,9 @@ func apply_deflect_suppression(target: Node, push_dir: Vector3, stagger_sec: flo
 	if launch_speed > 0.0 and target.has_method("apply_launch"):
 		target.apply_launch(launch_speed)
 	if posture_damage > 0.0:
-		if target.has_method("apply_posture_damage"):
+		if target.has_method("apply_posture_damage_from_source"):
+			target.apply_posture_damage_from_source(posture_damage, posture_source)
+		elif target.has_method("apply_posture_damage"):
 			target.apply_posture_damage(posture_damage)
 		elif target.has_method("take_posture_damage"):
 			target.take_posture_damage(posture_damage)
@@ -3081,10 +3170,9 @@ func finish(fadeout_time := -1.0) -> void:
 
 func cancel_for_dodge() -> void:
 	deflect_window_remaining = 0.0
-	_interrupt_parry_slowmo(0.0)
-	CombatSFX.reset_parry_audio_vacuum()
-	if controller != null and is_instance_valid(controller.camera_rig) and controller.camera_rig.has_method("reset_parry_camera_feedback"):
-		controller.camera_rig.reset_parry_camera_feedback(false)
+	_interrupt_parry_slowmo(parry_dodge_recover_duration, ParryRecoverEase.EASE_OUT)
+	CombatSFX.recover_parry_audio_vacuum(self, parry_audio_lowpass_dodge_recover_duration)
+	_release_parry_fov_focus(parry_fov_dodge_out_duration)
 	_deactivate_parry_armor(true)
 	_clear_deflect_followup_window()
 	var active_skill := get_active_skill()
@@ -3211,11 +3299,10 @@ func _perform_enhanced_dodge(move_direction: Vector3) -> bool:
 
 	enhanced_dodge_cooldown_remaining = ENHANCED_DODGE_COOLDOWN
 	deflect_window_remaining = 0.0
-	# 右键闪避最高优先级瞬断弹反霸体无敌、边缘高亮、慢动作/顿帧、音频低通与相机推近（绝不触碰闪避自身无敌帧）
-	_interrupt_parry_slowmo(0.0)
-	CombatSFX.reset_parry_audio_vacuum()
-	if is_instance_valid(controller.camera_rig) and controller.camera_rig.has_method("reset_parry_camera_feedback"):
-		controller.camera_rig.reset_parry_camera_feedback(false)
+	# 右键闪避最高优先级退出弹反霸体无敌与边缘高亮，并在 0.05s / 0.08s / 0.18s 内顺滑归位时间、音频低通与相机 FOV
+	_interrupt_parry_slowmo(parry_dodge_recover_duration, ParryRecoverEase.EASE_OUT)
+	CombatSFX.recover_parry_audio_vacuum(self, parry_audio_lowpass_dodge_recover_duration)
+	_release_parry_fov_focus(parry_fov_dodge_out_duration)
 	_deactivate_parry_armor(true)
 	_clear_deflect_followup_window()
 	clear_input_buffer()
@@ -3345,14 +3432,22 @@ func _physics_process(delta: float) -> void:
 	for skill: Node in _installed_skills.values():
 		if is_instance_valid(skill):
 			skill.tick_cooldown(delta)
-	if parry_armor_bound_to_counter:
+	if parry_armor_bound_to_counter or _parry_fov_bound_to_counter:
 		var counter_still_running: bool = (
 			active_deflect_skill != null
 			and bool(active_deflect_skill.active)
 			and (not active_deflect_skill.has_method("is_in_deflect_counter") or bool(active_deflect_skill.is_in_deflect_counter()))
 		)
-		if not counter_still_running:
+		if parry_armor_bound_to_counter and not counter_still_running:
 			_deactivate_parry_armor(false)
+		if _parry_fov_bound_to_counter:
+			var finisher_fired: bool = (
+				active_deflect_skill != null
+				and "counter_hit_fired" in active_deflect_skill
+				and bool(active_deflect_skill.get("counter_hit_fired"))
+			)
+			if finisher_fired or not counter_still_running:
+				_release_parry_fov_focus(parry_fov_counter_out_duration)
 	if ui_input_blocked:
 		tree.advance(delta)
 		return

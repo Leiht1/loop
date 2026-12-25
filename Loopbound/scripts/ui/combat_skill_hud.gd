@@ -1,22 +1,82 @@
 class_name CombatSkillHUD
 extends Control
 
-## 东方玄幻武侠成品美术风格战斗主 HUD（V1.3 去矩形通透版）：
-## - 移除外层大黑矩形底板与矩形金边框，1~4 八角槽 + 右键玄玉圆环 + F 六角弹反通透贴底居中排列
-## - 仅在技能组下方垫一层四周羽化透明水墨渐变暗影（无任何可见直边），在亮石板地上自然贴合
-## - 移除图标内拥挤技能名称，仅保留清晰的八角/圆形 SDF 裁剪招式图标；1~4 键标统一为深玄铁底 + 暗金细边 + 象牙白字
-## - 屏幕左下角无硬边横向水墨晕染单兵器铭牌（仅显示当前装备武器：长剑 / 唐横刀 / 斩马刀，切武器平滑淡入过渡）
-## - 全程不显示玩家血条；天雷严格纯自然蓝白（#57C4FF / #EDF9FF），零紫色
+## 东方玄幻武侠成品美术风格战斗主 HUD（V1.4 三层中轴血条版）：
+## - 底栏居中采用紧凑三层垂直中轴布局：顶层 StatusEffectBar（Buff/状态预留行，空态完全隐藏）→ 中层 PlayerHealthBar（古铜云纹细长血条）→ 底层 1~4 八角槽 + 右键玄玉圆环 + F 六角弹反
+## - 血条 100% 绑定成品贴图 hp_bar_bg.png / hp_bar_fill.png，支持瞬时扣血微震、暖骨白延时缓冲条、弹反霸体白金高亮与低血暗红水墨暗角
+## - 屏幕左下角保留无硬边横向水墨晕染单兵器铭牌（长剑 / 唐横刀 / 斩马刀，切武器平滑淡入过渡）
 
 const UIStyle: GDScript = preload("res://assets/ui/theme/loopbound_ui_style.gd")
 const CALLIGRAPHY_FONT_PATH: String = "res://assets/fonts/MaShanZheng-Regular.ttf"
 const SLOTS: Array[String] = ["1", "2", "3", "4"]
 
+const HP_BAR_WIDTH: float = 356.0
+const HP_BAR_HEIGHT: float = 20.0
+const HP_BAR_SKILL_GAP: float = 12.0
+const STATUS_BAR_HP_GAP: float = 8.0
+const HP_DELAY_HOLD_SEC: float = 0.25
+const HP_DELAY_SHRINK_SEC: float = 0.35
+const HP_HEAL_TWEEN_SEC: float = 0.22
+const HP_LOW_THRESHOLD: float = 0.25
+const HP_DELAY_TINT: Color = Color(0.902, 0.843, 0.722, 0.96)          # #E6D7B8 暖骨白/淡流金
+const HP_PARRY_BG_BOOST: Color = Color(1.22, 1.18, 1.06, 1.0)
+const HP_PARRY_GLOW_COLOR: Color = Color(1.0, 0.96, 0.84, 1.0)
+const LOW_HP_VIGNETTE_COLOR: Color = Color(0.68, 0.10, 0.08, 1.0)
+
+const DELAY_FILL_RECOLOR_SHADER_CODE: String = """
+shader_type canvas_item;
+uniform vec4 tint_color : source_color = vec4(0.902, 0.843, 0.722, 0.96);
+void fragment() {
+	vec4 src = texture(TEXTURE, UV);
+	float luma = dot(src.rgb, vec3(0.45, 0.35, 0.20));
+	float shade = clamp(0.62 + luma * 0.65, 0.55, 1.12);
+	COLOR = vec4(tint_color.rgb * shade, src.a * tint_color.a * COLOR.a);
+}
+"""
+
+const LOW_HP_VIGNETTE_SHADER_CODE: String = """
+shader_type canvas_item;
+uniform vec4 vignette_color : source_color = vec4(0.58, 0.08, 0.06, 1.0);
+void fragment() {
+	vec4 src = texture(TEXTURE, UV);
+	COLOR = vec4(vignette_color.rgb, src.a * COLOR.a);
+}
+"""
+
 static var _calligraphy_font_cache: Font = null
+static var _delay_fill_shader_cache: Shader = null
+static var _low_hp_vignette_shader_cache: Shader = null
 
 var _combat: Node = null
+var _player: Node = null
 var _current_weapon_id: StringName = &"straight_sword"
 var _fx_time: float = 0.0
+
+# 底层低血危机水墨暗角（复用 bg_ink_vignette.png）
+var _low_hp_vignette: TextureRect = null
+var _low_hp_vignette_alpha: float = 0.0
+
+# 底栏三层结构核心引用
+var _bottom_center_bar: Control = null
+var _status_effect_bar: HBoxContainer = null
+var _status_bar_spacer: Control = null
+var _status_items: Dictionary = {}
+
+# 居中细长人物血条引用
+var _hp_bar_wrap: Control = null
+var _hp_bar_root: Control = null
+var _hp_bg_rect: TextureRect = null
+var _hp_delay_bar: TextureProgressBar = null
+var _hp_main_bar: TextureProgressBar = null
+var _hp_parry_glow_rect: TextureRect = null
+var _hp_delay_tween: Tween = null
+var _hp_heal_tween: Tween = null
+var _hp_shake_tween: Tween = null
+var _hp_parry_tween: Tween = null
+var _current_hp_ratio: float = 1.0
+var _max_hp_cached: float = 100.0
+var _current_hp_cached: float = 100.0
+var _parry_armor_visual_active: bool = false
 
 # 1~4 主动技能槽引用
 var _slot_roots: Dictionary = {}
@@ -56,9 +116,11 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = UIStyle.get_theme()
+	_build_low_hp_vignette()
 	_build_bottom_skill_bar()
 	_build_bottom_left_weapon_plate()
 	_apply_weapon_plate(_current_weapon_id, false)
+	reset_hud_state(_current_hp_cached, _max_hp_cached)
 
 
 func bind_combat(combat_node: Node) -> void:
@@ -71,7 +133,28 @@ func bind_combat(combat_node: Node) -> void:
 		_combat.skill_slot_element_changed.connect(_on_slot_element_changed)
 	if _combat.has_signal("enhanced_dodge_triggered") and not _combat.enhanced_dodge_triggered.is_connected(_on_enhanced_dodge_triggered):
 		_combat.enhanced_dodge_triggered.connect(_on_enhanced_dodge_triggered)
+	if _combat.has_signal("parry_armor_changed") and not _combat.parry_armor_changed.is_connected(_on_parry_armor_changed):
+		_combat.parry_armor_changed.connect(_on_parry_armor_changed)
+	_bind_player_from_combat(_combat)
 	refresh_all_slots()
+
+
+func _bind_player_from_combat(combat_node: Node) -> void:
+	var candidate: Node = combat_node.get_parent()
+	if candidate == null:
+		return
+	_player = candidate
+	if _player.has_signal("player_health_changed") and not _player.player_health_changed.is_connected(_on_player_health_changed):
+		_player.player_health_changed.connect(_on_player_health_changed)
+	elif _player.has_signal("player_damaged") and not _player.player_damaged.is_connected(_on_player_damaged_legacy):
+		_player.player_damaged.connect(_on_player_damaged_legacy)
+	if _player.has_signal("player_health_reset") and not _player.player_health_reset.is_connected(_on_player_health_reset):
+		_player.player_health_reset.connect(_on_player_health_reset)
+	if _player.has_signal("player_died") and not _player.player_died.is_connected(_on_player_died):
+		_player.player_died.connect(_on_player_died)
+	var cur_hp: float = float(_player.get("current_hp")) if "current_hp" in _player else 100.0
+	var max_hp: float = float(_player.get("max_hp")) if "max_hp" in _player else 100.0
+	reset_hud_state(cur_hp, max_hp)
 
 
 func _make_compact_keycap(text: String, min_width: float = 20.0) -> PanelContainer:
@@ -97,7 +180,31 @@ func _make_compact_keycap(text: String, min_width: float = 20.0) -> PanelContain
 
 
 # ==============================================================================
-# 1. 底部正中主技能栏（紧凑低矮布局，无矩形底板与硬边框，仅垫四周羽化透明水墨暗影）
+# 0. 全屏低血危机水墨暗角（复用 bg_ink_vignette.png，暗朱砂红克制呼吸）
+# ==============================================================================
+
+func _build_low_hp_vignette() -> void:
+	_low_hp_vignette = TextureRect.new()
+	_low_hp_vignette.name = "LowHpVignette"
+	_low_hp_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_low_hp_vignette.texture = UIStyle.get_enchant_ink_vignette_texture()
+	_low_hp_vignette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_low_hp_vignette.stretch_mode = TextureRect.STRETCH_SCALE
+	_low_hp_vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if _low_hp_vignette_shader_cache == null:
+		_low_hp_vignette_shader_cache = Shader.new()
+		_low_hp_vignette_shader_cache.code = LOW_HP_VIGNETTE_SHADER_CODE
+	var vig_mat: ShaderMaterial = ShaderMaterial.new()
+	vig_mat.shader = _low_hp_vignette_shader_cache
+	vig_mat.set_shader_parameter("vignette_color", LOW_HP_VIGNETTE_COLOR)
+	_low_hp_vignette.material = vig_mat
+	_low_hp_vignette.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	_low_hp_vignette.visible = false
+	add_child(_low_hp_vignette)
+
+
+# ==============================================================================
+# 1. 底部正中三层战斗仪表（顶层 Buff 预留行 → 中层细长血条 → 底层技能/闪避/弹反槽）
 # ==============================================================================
 
 func _build_bottom_skill_bar() -> void:
@@ -105,21 +212,55 @@ func _build_bottom_skill_bar() -> void:
 	bottom_anchor.name = "BottomCenterSkillBar"
 	bottom_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom_anchor.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom_anchor.offset_top = -84.0
+	bottom_anchor.offset_top = -156.0
 	bottom_anchor.offset_bottom = -4.0
 	add_child(bottom_anchor)
+	_bottom_center_bar = bottom_anchor
 
 	var center: CenterContainer = CenterContainer.new()
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bottom_anchor.add_child(center)
 
-	# 仅垫一层极克制的四周羽化透明水墨暗影（四边完全羽化归零，无任何可见直边）
+	var stack: VBoxContainer = VBoxContainer.new()
+	stack.name = "BottomCenterStack"
+	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.alignment = BoxContainer.ALIGNMENT_END
+	stack.add_theme_constant_override("separation", 0)
+	center.add_child(stack)
+
+	# 1) 顶层：StatusEffectBar（Buff / 状态预留容器，空状态时完全隐藏不占位）
+	_status_effect_bar = HBoxContainer.new()
+	_status_effect_bar.name = "StatusEffectBar"
+	_status_effect_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_status_effect_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	_status_effect_bar.add_theme_constant_override("separation", 6)
+	_status_effect_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_status_effect_bar.visible = false
+	stack.add_child(_status_effect_bar)
+
+	_status_bar_spacer = Control.new()
+	_status_bar_spacer.name = "StatusToHealthSpacer"
+	_status_bar_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_status_bar_spacer.custom_minimum_size = Vector2(0.0, STATUS_BAR_HP_GAP)
+	_status_bar_spacer.visible = false
+	stack.add_child(_status_bar_spacer)
+
+	# 2) 中层：PlayerHealthBar（居中细长血条，精准对齐下方技能槽组宽度）
+	_build_player_health_bar(stack)
+
+	var hp_to_skill_spacer: Control = Control.new()
+	hp_to_skill_spacer.name = "HealthToSkillSpacer"
+	hp_to_skill_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hp_to_skill_spacer.custom_minimum_size = Vector2(0.0, HP_BAR_SKILL_GAP)
+	stack.add_child(hp_to_skill_spacer)
+
+	# 3) 底层：既有技能槽组与羽化水墨暗影（保持原有节点与外观不变）
 	var stage_wrap: Control = Control.new()
 	stage_wrap.name = "SkillBarFeatheredStage"
 	stage_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage_wrap.custom_minimum_size = Vector2(420.0, 80.0)
-	center.add_child(stage_wrap)
+	stack.add_child(stage_wrap)
 
 	var shadow_wash: TextureRect = TextureRect.new()
 	shadow_wash.name = "FeatheredInkShadow"
@@ -171,6 +312,351 @@ func _build_bottom_skill_bar() -> void:
 
 	# F 古铜六角双剑弹反徽章
 	_build_deflect_badge(hbox)
+
+
+func _build_player_health_bar(parent: Node) -> void:
+	_hp_bar_wrap = Control.new()
+	_hp_bar_wrap.name = "PlayerHealthBarWrap"
+	_hp_bar_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hp_bar_wrap.custom_minimum_size = Vector2(HP_BAR_WIDTH, HP_BAR_HEIGHT)
+	_hp_bar_wrap.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	parent.add_child(_hp_bar_wrap)
+
+	_hp_bar_root = Control.new()
+	_hp_bar_root.name = "PlayerHealthBar"
+	_hp_bar_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hp_bar_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hp_bar_wrap.add_child(_hp_bar_root)
+
+	var bg_tex: Texture2D = UIStyle.get_hp_bar_bg_texture()
+	var fill_tex: Texture2D = UIStyle.get_hp_bar_fill_texture()
+
+	# 底层：古铜云纹对称底槽（hp_bar_bg.png）
+	_hp_bg_rect = TextureRect.new()
+	_hp_bg_rect.name = "HealthBarBg"
+	_hp_bg_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hp_bg_rect.texture = bg_tex
+	_hp_bg_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_hp_bg_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	_hp_bg_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hp_bar_root.add_child(_hp_bg_rect)
+
+	# 中层：受击延时缓冲条（复用 hp_bar_fill.png，染暖骨白/淡流金 #E6D7B8，严丝合缝内嵌于凹槽）
+	_hp_delay_bar = TextureProgressBar.new()
+	_hp_delay_bar.name = "DelayFillBar"
+	_hp_delay_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hp_delay_bar.anchor_left = 0.059
+	_hp_delay_bar.anchor_right = 0.941
+	_hp_delay_bar.anchor_top = 0.29
+	_hp_delay_bar.anchor_bottom = 0.70
+	_hp_delay_bar.offset_left = 0.0
+	_hp_delay_bar.offset_right = 0.0
+	_hp_delay_bar.offset_top = 0.0
+	_hp_delay_bar.offset_bottom = 0.0
+	_hp_delay_bar.fill_mode = TextureProgressBar.FILL_LEFT_TO_RIGHT
+	_hp_delay_bar.nine_patch_stretch = true
+	_hp_delay_bar.texture_progress = fill_tex
+	_hp_delay_bar.tint_progress = Color.WHITE
+	if _delay_fill_shader_cache == null:
+		_delay_fill_shader_cache = Shader.new()
+		_delay_fill_shader_cache.code = DELAY_FILL_RECOLOR_SHADER_CODE
+	var delay_mat: ShaderMaterial = ShaderMaterial.new()
+	delay_mat.shader = _delay_fill_shader_cache
+	delay_mat.set_shader_parameter("tint_color", HP_DELAY_TINT)
+	_hp_delay_bar.material = delay_mat
+	_hp_delay_bar.min_value = 0.0
+	_hp_delay_bar.max_value = 1.0
+	_hp_delay_bar.step = 0.0001
+	_hp_delay_bar.value = 1.0
+	_hp_bar_root.add_child(_hp_delay_bar)
+
+	# 顶层：朱砂暗红主血条（与中层像素级重合，直接使用 hp_bar_fill.png 原色）
+	_hp_main_bar = TextureProgressBar.new()
+	_hp_main_bar.name = "MainFillBar"
+	_hp_main_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hp_main_bar.anchor_left = 0.059
+	_hp_main_bar.anchor_right = 0.941
+	_hp_main_bar.anchor_top = 0.29
+	_hp_main_bar.anchor_bottom = 0.70
+	_hp_main_bar.offset_left = 0.0
+	_hp_main_bar.offset_right = 0.0
+	_hp_main_bar.offset_top = 0.0
+	_hp_main_bar.offset_bottom = 0.0
+	_hp_main_bar.fill_mode = TextureProgressBar.FILL_LEFT_TO_RIGHT
+	_hp_main_bar.nine_patch_stretch = true
+	_hp_main_bar.texture_progress = fill_tex
+	_hp_main_bar.tint_progress = Color.WHITE
+	_hp_main_bar.min_value = 0.0
+	_hp_main_bar.max_value = 1.0
+	_hp_main_bar.step = 0.0001
+	_hp_main_bar.value = 1.0
+	_hp_bar_root.add_child(_hp_main_bar)
+
+	# 弹反霸体免伤白金提亮层（复用 hp_bar_bg.png 加法柔辉，绝不用代码画框）
+	var add_mat: CanvasItemMaterial = CanvasItemMaterial.new()
+	add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_hp_parry_glow_rect = TextureRect.new()
+	_hp_parry_glow_rect.name = "ParryArmorGlow"
+	_hp_parry_glow_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hp_parry_glow_rect.texture = bg_tex
+	_hp_parry_glow_rect.material = add_mat
+	_hp_parry_glow_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_hp_parry_glow_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	_hp_parry_glow_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hp_parry_glow_rect.modulate = Color(HP_PARRY_GLOW_COLOR.r, HP_PARRY_GLOW_COLOR.g, HP_PARRY_GLOW_COLOR.b, 0.0)
+	_hp_bar_root.add_child(_hp_parry_glow_rect)
+
+
+# ==============================================================================
+# 1.5 Buff / 状态栏位标准预留接口（空状态完全隐藏）
+# ==============================================================================
+
+func set_status_icon(status_id: String, icon: Texture2D, stacks: int = 0, duration_ratio: float = 1.0) -> void:
+	if status_id.is_empty() or not is_instance_valid(_status_effect_bar):
+		return
+	var entry: Dictionary = _status_items.get(status_id, {}) as Dictionary
+	var item_root: Control = entry.get("root", null) as Control
+	var icon_rect: TextureRect = entry.get("icon", null) as TextureRect
+	var cd_mask: TextureProgressBar = entry.get("mask", null) as TextureProgressBar
+	var stack_lbl: Label = entry.get("stacks", null) as Label
+
+	if not is_instance_valid(item_root):
+		item_root = Control.new()
+		item_root.name = "StatusIcon_" + status_id
+		item_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		item_root.custom_minimum_size = Vector2(28.0, 28.0)
+		_status_effect_bar.add_child(item_root)
+
+		var base_rect: TextureRect = TextureRect.new()
+		base_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		base_rect.texture = UIStyle.get_slot_base_texture()
+		base_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		base_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		base_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		item_root.add_child(base_rect)
+
+		icon_rect = TextureRect.new()
+		icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		icon_rect.offset_left = 4.0
+		icon_rect.offset_top = 4.0
+		icon_rect.offset_right = -4.0
+		icon_rect.offset_bottom = -4.0
+		item_root.add_child(icon_rect)
+
+		cd_mask = TextureProgressBar.new()
+		cd_mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cd_mask.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		cd_mask.offset_left = 3.0
+		cd_mask.offset_top = 3.0
+		cd_mask.offset_right = -3.0
+		cd_mask.offset_bottom = -3.0
+		cd_mask.fill_mode = TextureProgressBar.FILL_COUNTER_CLOCKWISE
+		cd_mask.nine_patch_stretch = true
+		cd_mask.texture_progress = UIStyle.get_radial_mask_texture(UIStyle.SHAPE_OCTAGON, 48)
+		cd_mask.tint_progress = Color(0.039, 0.047, 0.063, 0.68)
+		cd_mask.min_value = 0.0
+		cd_mask.max_value = 1.0
+		cd_mask.step = 0.01
+		cd_mask.value = 0.0
+		cd_mask.visible = false
+		item_root.add_child(cd_mask)
+
+		stack_lbl = UIStyle.make_label("", 11, UIStyle.COL_IVORY_TEXT, 2)
+		stack_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		stack_lbl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		stack_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		stack_lbl.offset_right = -2.0
+		stack_lbl.offset_bottom = -1.0
+		stack_lbl.visible = false
+		item_root.add_child(stack_lbl)
+
+		_status_items[status_id] = {
+			"root": item_root,
+			"icon": icon_rect,
+			"mask": cd_mask,
+			"stacks": stack_lbl,
+		}
+
+	if is_instance_valid(icon_rect):
+		icon_rect.texture = icon
+	if is_instance_valid(cd_mask):
+		var clamped_ratio: float = clampf(duration_ratio, 0.0, 1.0)
+		var elapsed_ratio: float = 1.0 - clamped_ratio
+		cd_mask.visible = elapsed_ratio > 0.01
+		cd_mask.value = elapsed_ratio
+	if is_instance_valid(stack_lbl):
+		stack_lbl.visible = stacks > 1
+		stack_lbl.text = str(stacks) if stacks > 1 else ""
+	_refresh_status_bar_visibility()
+
+
+func remove_status_icon(status_id: String) -> void:
+	if not _status_items.has(status_id):
+		return
+	var entry: Dictionary = _status_items[status_id] as Dictionary
+	var item_root: Control = entry.get("root", null) as Control
+	if is_instance_valid(item_root):
+		item_root.queue_free()
+	_status_items.erase(status_id)
+	_refresh_status_bar_visibility()
+
+
+func clear_status_icons() -> void:
+	for status_id: String in _status_items.keys():
+		var entry: Dictionary = _status_items[status_id] as Dictionary
+		var item_root: Control = entry.get("root", null) as Control
+		if is_instance_valid(item_root):
+			item_root.queue_free()
+	_status_items.clear()
+	_refresh_status_bar_visibility()
+
+
+func _refresh_status_bar_visibility() -> void:
+	var has_any: bool = not _status_items.is_empty()
+	if is_instance_valid(_status_effect_bar):
+		_status_effect_bar.visible = has_any
+	if is_instance_valid(_status_bar_spacer):
+		_status_bar_spacer.visible = has_any
+
+
+# ==============================================================================
+# 1.6 玩家血条反馈：瞬时扣血微震、暖骨白延时缓冲条、弹反霸体高亮、低血危机暗角与重置
+# ==============================================================================
+
+func reset_hud_state(current_hp: float = -1.0, max_hp: float = -1.0) -> void:
+	_kill_hp_tweens()
+	if max_hp > 0.0:
+		_max_hp_cached = max_hp
+	if current_hp >= 0.0:
+		_current_hp_cached = clampf(current_hp, 0.0, _max_hp_cached)
+	else:
+		_current_hp_cached = _max_hp_cached
+	_current_hp_ratio = clampf(_current_hp_cached / maxf(_max_hp_cached, 0.001), 0.0, 1.0)
+	if is_instance_valid(_hp_main_bar):
+		_hp_main_bar.value = _current_hp_ratio
+		_hp_main_bar.modulate = Color.WHITE
+	if is_instance_valid(_hp_delay_bar):
+		_hp_delay_bar.value = _current_hp_ratio
+	if is_instance_valid(_hp_bar_root):
+		_hp_bar_root.position.x = 0.0
+	_set_parry_armor_highlight(false, true)
+	_low_hp_vignette_alpha = 0.0
+	if is_instance_valid(_low_hp_vignette):
+		_low_hp_vignette.modulate.a = 0.0
+		_low_hp_vignette.visible = false
+	clear_status_icons()
+
+
+func update_player_health(current_hp: float, max_hp: float, is_damage: bool) -> void:
+	_max_hp_cached = maxf(max_hp, 0.001)
+	_current_hp_cached = clampf(current_hp, 0.0, _max_hp_cached)
+	var new_ratio: float = clampf(_current_hp_cached / _max_hp_cached, 0.0, 1.0)
+	var prev_ratio: float = _current_hp_ratio
+	_current_hp_ratio = new_ratio
+
+	if is_damage or new_ratio < prev_ratio - 0.0001:
+		if is_instance_valid(_hp_heal_tween):
+			_hp_heal_tween.kill()
+		if is_instance_valid(_hp_main_bar):
+			_hp_main_bar.value = new_ratio
+		_play_hp_damage_shake()
+		if is_instance_valid(_hp_delay_bar):
+			var start_delay: float = maxf(_hp_delay_bar.value, prev_ratio)
+			_hp_delay_bar.value = start_delay
+			if is_instance_valid(_hp_delay_tween):
+				_hp_delay_tween.kill()
+			_hp_delay_tween = create_tween()
+			_hp_delay_tween.set_ignore_time_scale(true)
+			_hp_delay_tween.tween_interval(HP_DELAY_HOLD_SEC)
+			_hp_delay_tween.tween_property(_hp_delay_bar, "value", new_ratio, HP_DELAY_SHRINK_SEC).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	elif new_ratio > prev_ratio + 0.0001:
+		if is_instance_valid(_hp_delay_tween):
+			_hp_delay_tween.kill()
+		if is_instance_valid(_hp_heal_tween):
+			_hp_heal_tween.kill()
+		_hp_heal_tween = create_tween().set_parallel(true)
+		_hp_heal_tween.set_ignore_time_scale(true)
+		if is_instance_valid(_hp_main_bar):
+			_hp_heal_tween.tween_property(_hp_main_bar, "value", new_ratio, HP_HEAL_TWEEN_SEC).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		if is_instance_valid(_hp_delay_bar):
+			_hp_heal_tween.tween_property(_hp_delay_bar, "value", new_ratio, HP_HEAL_TWEEN_SEC).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	else:
+		if is_instance_valid(_hp_main_bar):
+			_hp_main_bar.value = new_ratio
+		if is_instance_valid(_hp_delay_bar):
+			_hp_delay_bar.value = new_ratio
+
+
+func _play_hp_damage_shake() -> void:
+	if not is_instance_valid(_hp_bar_root):
+		return
+	if is_instance_valid(_hp_shake_tween):
+		_hp_shake_tween.kill()
+	_hp_bar_root.position.x = 0.0
+	_hp_shake_tween = create_tween()
+	_hp_shake_tween.set_ignore_time_scale(true)
+	_hp_shake_tween.tween_property(_hp_bar_root, "position:x", 4.0, 0.03).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_hp_shake_tween.tween_property(_hp_bar_root, "position:x", -3.0, 0.035).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	_hp_shake_tween.tween_property(_hp_bar_root, "position:x", 1.5, 0.025).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	_hp_shake_tween.tween_property(_hp_bar_root, "position:x", 0.0, 0.03).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func _set_parry_armor_highlight(active: bool, fast_cut: bool = false) -> void:
+	_parry_armor_visual_active = active
+	if is_instance_valid(_hp_parry_tween):
+		_hp_parry_tween.kill()
+	var dur: float = 0.05 if fast_cut else (0.06 if active else 0.07)
+	var target_bg: Color = HP_PARRY_BG_BOOST if active else Color.WHITE
+	var target_glow_a: float = 0.65 if active else 0.0
+	if fast_cut and not active:
+		_hp_parry_tween = create_tween().set_parallel(true)
+		_hp_parry_tween.set_ignore_time_scale(true)
+		if is_instance_valid(_hp_bg_rect):
+			_hp_parry_tween.tween_property(_hp_bg_rect, "modulate", Color.WHITE, 0.05).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		if is_instance_valid(_hp_parry_glow_rect):
+			_hp_parry_tween.tween_property(_hp_parry_glow_rect, "modulate:a", 0.0, 0.05).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		return
+	_hp_parry_tween = create_tween().set_parallel(true)
+	_hp_parry_tween.set_ignore_time_scale(true)
+	if is_instance_valid(_hp_bg_rect):
+		_hp_parry_tween.tween_property(_hp_bg_rect, "modulate", target_bg, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if is_instance_valid(_hp_parry_glow_rect):
+		_hp_parry_tween.tween_property(_hp_parry_glow_rect, "modulate:a", target_glow_a, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func _kill_hp_tweens() -> void:
+	if is_instance_valid(_hp_delay_tween):
+		_hp_delay_tween.kill()
+	if is_instance_valid(_hp_heal_tween):
+		_hp_heal_tween.kill()
+	if is_instance_valid(_hp_shake_tween):
+		_hp_shake_tween.kill()
+	if is_instance_valid(_hp_parry_tween):
+		_hp_parry_tween.kill()
+
+
+func _on_player_health_changed(current_hp: float, max_hp: float, is_damage: bool) -> void:
+	update_player_health(current_hp, max_hp, is_damage)
+
+
+func _on_player_damaged_legacy(_amount: float, current_hp: float, max_hp: float) -> void:
+	update_player_health(current_hp, max_hp, true)
+
+
+func _on_player_health_reset(current_hp: float, max_hp: float) -> void:
+	reset_hud_state(current_hp, max_hp)
+
+
+func _on_player_died() -> void:
+	update_player_health(0.0, _max_hp_cached, true)
+	_set_parry_armor_highlight(false, true)
+
+
+func _on_parry_armor_changed(active: bool, fast_cut: bool) -> void:
+	_set_parry_armor_highlight(active, fast_cut)
 
 
 func _build_skill_slot(parent: Node, slot: String, slot_idx: int) -> void:
@@ -666,7 +1152,16 @@ func _process(delta: float) -> void:
 				fx_rect.modulate = Color(0.92, 0.95, 0.98, wash)
 
 	if not is_instance_valid(_combat):
+		_update_low_hp_feedback(delta)
 		return
+
+	# 兜底同步弹反霸体免伤高亮（防止极端时序漏信号）
+	if "parry_armor_active" in _combat:
+		var armor_now: bool = bool(_combat.get("parry_armor_active"))
+		if armor_now != _parry_armor_visual_active:
+			_set_parry_armor_highlight(armor_now, not armor_now)
+
+	_update_low_hp_feedback(delta)
 
 	# 1. 更新右键强化闪避圆形玄玉槽
 	var cd: float = float(_combat.get("enhanced_dodge_cooldown_remaining")) if "enhanced_dodge_cooldown_remaining" in _combat else 0.0
@@ -729,3 +1224,33 @@ func _process(delta: float) -> void:
 			cd_mask.visible = false
 			if is_instance_valid(cd_lbl):
 				cd_lbl.visible = false
+
+
+func _update_low_hp_feedback(delta: float) -> void:
+	var hud_active: bool = visible and (not is_instance_valid(_bottom_center_bar) or _bottom_center_bar.visible)
+	var is_low_hp: bool = hud_active and _current_hp_ratio > 0.0001 and _current_hp_ratio < HP_LOW_THRESHOLD
+	if is_low_hp:
+		var pulse_wave: float = 0.5 + 0.5 * sin(_fx_time * 3.2)
+		if is_instance_valid(_hp_main_bar):
+			var bright: float = lerpf(0.86, 1.16, pulse_wave)
+			_hp_main_bar.modulate = Color(bright, lerpf(0.82, 0.96, pulse_wave), lerpf(0.82, 0.94, pulse_wave), 1.0)
+		var target_vignette_a: float = lerpf(0.18, 0.32, pulse_wave)
+		_low_hp_vignette_alpha = move_toward(_low_hp_vignette_alpha, target_vignette_a, delta * 1.4)
+		if is_instance_valid(_low_hp_vignette):
+			_low_hp_vignette.visible = true
+			_low_hp_vignette.modulate = Color(1.0, 1.0, 1.0, _low_hp_vignette_alpha)
+	else:
+		if is_instance_valid(_hp_main_bar) and _hp_main_bar.modulate != Color.WHITE:
+			_hp_main_bar.modulate = _hp_main_bar.modulate.lerp(Color.WHITE, clampf(delta * 10.0, 0.0, 1.0))
+		if _low_hp_vignette_alpha > 0.001:
+			_low_hp_vignette_alpha = move_toward(_low_hp_vignette_alpha, 0.0, delta * 1.8)
+			if is_instance_valid(_low_hp_vignette):
+				_low_hp_vignette.modulate = Color(1.0, 1.0, 1.0, _low_hp_vignette_alpha)
+				if _low_hp_vignette_alpha <= 0.001:
+					_low_hp_vignette.visible = false
+		elif is_instance_valid(_low_hp_vignette) and _low_hp_vignette.visible:
+			_low_hp_vignette.visible = false
+
+
+func _exit_tree() -> void:
+	_kill_hp_tweens()

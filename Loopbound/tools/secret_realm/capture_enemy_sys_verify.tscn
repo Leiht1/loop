@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tools/secret_realm/capture_enemy_sys_verify.gd" id="1"]
+
+[node name="EnemySysVerifyRoot" type="Node"]
+script = ExtResource("1")

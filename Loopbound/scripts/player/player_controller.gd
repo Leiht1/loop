@@ -1,6 +1,8 @@
 extends CharacterBody3D
 
 signal player_damaged(amount: float, current_hp: float, max_hp: float)
+signal player_health_changed(current_hp: float, max_hp: float, is_damage: bool)
+signal player_health_reset(current_hp: float, max_hp: float)
 signal player_died()
 
 @export var walk_speed := 3.1
@@ -72,24 +74,50 @@ func combat_locked() -> bool:
 
 ## 玩家受击框（Hurtbox）伤害结算最前端拦截入口：
 ## 供敌方近战 Hitbox 与远程飞行道具命中玩家瞬间调用；返回 true 表示已被弹反或无敌帧阻断，本次伤害失效。
+## 当 unparryable = true 时，严格禁止 F 键弹反，只能靠走位或闪避无敌帧躲避。
 func receive_incoming_hit(attacker: Node = null, impact_point: Vector3 = Vector3(INF, INF, INF),
-		attack_dir: Vector3 = Vector3.ZERO, damage: float = 0.0, is_projectile: bool = false) -> bool:
+		attack_dir: Vector3 = Vector3.ZERO, damage: float = 0.0, is_projectile: bool = false,
+		unparryable: bool = false) -> bool:
 	if is_dead:
 		return true
+	# 滞空判定（如斩马刀 4 技能断空霸斩腾空期间）：在天上只受远程攻击伤害，不受地面敌人近战伤害
+	if not is_projectile and attacker is Node3D and is_instance_valid(attacker):
+		var height_above_attacker: float = global_position.y - (attacker as Node3D).global_position.y
+		if height_above_attacker > 0.90:
+			return true
 	var combat := get_node_or_null("Combat")
 	if combat != null and combat.has_method("try_intercept_incoming_hit"):
-		if bool(combat.try_intercept_incoming_hit(attacker, impact_point, attack_dir, damage, is_projectile)):
+		if bool(combat.try_intercept_incoming_hit(attacker, impact_point, attack_dir, damage, is_projectile, unparryable)):
 			return true
 	if dodging:
 		return true
 	if enable_player_health and damage > 0.0:
 		current_hp = maxf(0.0, current_hp - damage)
 		player_damaged.emit(damage, current_hp, max_hp)
+		player_health_changed.emit(current_hp, max_hp, true)
 		if current_hp <= 0.0:
 			is_dead = true
 			ui_input_blocked = true
 			player_died.emit()
 	return false
+
+func heal_player(amount: float) -> void:
+	if is_dead or amount <= 0.0:
+		return
+	var prev_hp: float = current_hp
+	current_hp = minf(max_hp, current_hp + amount)
+	if not is_equal_approx(current_hp, prev_hp):
+		player_health_changed.emit(current_hp, max_hp, false)
+
+func set_health(new_hp: float, new_max_hp: float = -1.0, instant: bool = true) -> void:
+	if new_max_hp > 0.0:
+		max_hp = new_max_hp
+	current_hp = clampf(new_hp, 0.0, max_hp)
+	is_dead = current_hp <= 0.0
+	if instant:
+		player_health_reset.emit(current_hp, max_hp)
+	else:
+		player_health_changed.emit(current_hp, max_hp, false)
 
 func get_model_socket() -> Node3D:
 	return visual.get_node_or_null("ModelSocket") as Node3D if visual != null else null

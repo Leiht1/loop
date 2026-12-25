@@ -84,43 +84,66 @@ func impulse_fov(delta_fov: float, in_time := 0.06, out_time := 0.22) -> void:
 	fov_tween.tween_property(self, "fov_offset", delta_fov, maxf(in_time, 0.01)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	fov_tween.tween_property(self, "fov_offset", 0.0, maxf(out_time, 0.02)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
-## 弹反高潮专属独立微推近通道（真实时间驱动，FOV 收窄 + 弹簧臂微缩，全出口可强制归位）
-func impulse_parry_zoom(delta_fov: float = -6.5, dist_pull: float = -0.38, in_time: float = 0.04, hold_time: float = 0.16, out_time: float = 0.24) -> void:
-	if is_instance_valid(parry_fov_tween):
-		parry_fov_tween.kill()
-	parry_fov_tween = create_tween()
-	parry_fov_tween.set_ignore_time_scale(true)
-	parry_fov_tween.tween_property(self, "parry_fov_offset", delta_fov, maxf(in_time, 0.01)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	if hold_time > 0.0:
-		parry_fov_tween.tween_interval(hold_time)
-	parry_fov_tween.tween_property(self, "parry_fov_offset", 0.0, maxf(out_time, 0.03)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-
-	if is_instance_valid(parry_dist_tween):
-		parry_dist_tween.kill()
-	parry_dist_tween = create_tween()
-	parry_dist_tween.set_ignore_time_scale(true)
-	parry_dist_tween.tween_property(self, "parry_dist_offset", dist_pull, maxf(in_time, 0.01)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	if hold_time > 0.0:
-		parry_dist_tween.tween_interval(hold_time)
-	parry_dist_tween.tween_property(self, "parry_dist_offset", 0.0, maxf(out_time, 0.03)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-
-func reset_parry_camera_feedback(immediate: bool = true) -> void:
+## 弹反聚焦推入：仅平滑收窄 FOV（移除弹簧臂突跳），到达目标后稳态保持直至动作/慢放结束再缓放
+func begin_parry_fov_focus(delta_fov: float = -3.0, in_time: float = 0.16) -> void:
 	if is_instance_valid(parry_fov_tween):
 		parry_fov_tween.kill()
 		parry_fov_tween = null
 	if is_instance_valid(parry_dist_tween):
 		parry_dist_tween.kill()
 		parry_dist_tween = null
+	parry_dist_offset = 0.0
+	parry_fov_tween = create_tween()
+	parry_fov_tween.set_ignore_time_scale(true)
+	parry_fov_tween.tween_property(self, "parry_fov_offset", delta_fov, maxf(in_time, 0.02)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+## 弹反聚焦柔和放回默认 FOV（真实时间驱动，用于自然回正 / 反击终结 / 闪避退出）
+func release_parry_fov(out_time: float = 0.30) -> void:
+	if is_instance_valid(parry_fov_tween):
+		parry_fov_tween.kill()
+		parry_fov_tween = null
+	if is_instance_valid(parry_dist_tween):
+		parry_dist_tween.kill()
+		parry_dist_tween = null
+	parry_dist_offset = 0.0
+	if absf(parry_fov_offset) <= 0.001 or out_time <= 0.005:
+		parry_fov_offset = 0.0
+		return
+	parry_fov_tween = create_tween()
+	parry_fov_tween.set_ignore_time_scale(true)
+	parry_fov_tween.tween_property(self, "parry_fov_offset", 0.0, maxf(out_time, 0.02)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+## 兼容旧接口：弹反高潮微推近通道（已移除弹簧臂缩短，仅做平滑 FOV 聚焦与可选自动回正）
+func impulse_parry_zoom(delta_fov: float = -3.0, _dist_pull: float = 0.0, in_time: float = 0.16, hold_time: float = -1.0, out_time: float = 0.30) -> void:
+	if hold_time < 0.0:
+		begin_parry_fov_focus(delta_fov, in_time)
+		return
+	if is_instance_valid(parry_fov_tween):
+		parry_fov_tween.kill()
+		parry_fov_tween = null
+	if is_instance_valid(parry_dist_tween):
+		parry_dist_tween.kill()
+		parry_dist_tween = null
+	parry_dist_offset = 0.0
+	parry_fov_tween = create_tween()
+	parry_fov_tween.set_ignore_time_scale(true)
+	parry_fov_tween.tween_property(self, "parry_fov_offset", delta_fov, maxf(in_time, 0.02)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if hold_time > 0.0:
+		parry_fov_tween.tween_interval(hold_time)
+	parry_fov_tween.tween_property(self, "parry_fov_offset", 0.0, maxf(out_time, 0.03)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+func reset_parry_camera_feedback(immediate: bool = true, out_time: float = 0.18) -> void:
 	if immediate:
+		if is_instance_valid(parry_fov_tween):
+			parry_fov_tween.kill()
+			parry_fov_tween = null
+		if is_instance_valid(parry_dist_tween):
+			parry_dist_tween.kill()
+			parry_dist_tween = null
 		parry_fov_offset = 0.0
 		parry_dist_offset = 0.0
 	else:
-		parry_fov_tween = create_tween()
-		parry_fov_tween.set_ignore_time_scale(true)
-		parry_fov_tween.tween_property(self, "parry_fov_offset", 0.0, 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		parry_dist_tween = create_tween()
-		parry_dist_tween.set_ignore_time_scale(true)
-		parry_dist_tween.tween_property(self, "parry_dist_offset", 0.0, 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		release_parry_fov(out_time)
 
 ## 强化闪避专属独立微 FOV 拉伸通道（+2.8°~+3.5°，0.16s 平滑回弹，与现有震屏及受击 FOV 互不冲突）
 func impulse_dodge_fov(delta_fov: float = 3.2, total_duration: float = 0.16) -> void:

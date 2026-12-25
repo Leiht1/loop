@@ -3,13 +3,22 @@ extends CharacterBody3D
 signal attack_resolved(landed: bool, dodged: bool)
 signal health_changed
 signal defeated
+signal posture_broken
+signal weakened_recovered
 
-enum State { IDLE, CHASE, ATTACK, HURT, DEAD }
+enum EnemyRole { MELEE_MOB, RANGED_ARCHER, ELITE, BOSS }
+enum State { IDLE, CHASE, ATTACK, HURT, WEAKENED, DEAD }
 
 const IDLE := &"Idle"
 const RUN := &"Running_A"
 const ATTACK := &"1H_Melee_Attack_Chop"
+const HEAVY_SLAM_ANIM := &"1H_Melee_Attack_Jump_Chop"
+const HEAVY_CLEAVE_ANIM := &"2H_Melee_Attack_Chop"
+const RANGED_AIM_ANIM := &"2H_Ranged_Aiming"
+const RANGED_SHOOT_ANIM := &"2H_Ranged_Shoot"
 const HURT := &"Hit_A"
+const HURT_HEAVY := &"Hit_B"
+const WEAKENED_POSE_ANIM := &"Skeleton_Inactive_Standing_Pose"
 const DEATH := &"Death_A"
 # 1H_Melee_Attack_Chop 动作轨迹：0.00..0.64s 高举蓄力，0.70..0.77s 刀锋劈落至玩家胸腹受击点（z=+1.13..1.24m）
 const WINDUP := 0.75
@@ -22,6 +31,15 @@ const HP_TRAIL_HOLD_SEC: float = 0.25
 const HP_TRAIL_DECAY_SPEED: float = 1.65
 const UIStyle: GDScript = preload("res://assets/ui/theme/loopbound_ui_style.gd")
 const VFXFactoryScript: GDScript = preload("res://scripts/vfx/vfx_factory.gd")
+const CombatSFXScript: GDScript = preload("res://scripts/audio/combat_sfx.gd")
+const ArrowRainStrikeScript: GDScript = preload("res://scripts/enemies/arrow_rain_strike.gd")
+const ROLE_TINT_SHADER: Shader = preload("res://assets/vfx/combat/enemy_role_tint.gdshader")
+const ARROW_RING_SHADER: Shader = preload("res://assets/vfx/combat/arrow_warning_ring.gdshader")
+const HP_BAR_BG_PATH: String = "res://assets/ui/hud/hp_bar_bg.png"
+const HP_BAR_FILL_PATH: String = "res://assets/ui/hud/hp_bar_fill.png"
+const ICON_WEAKENED_PATH: String = "res://assets/ui/hud/icon_status_weakened.png"
+const ARROW_RING_TEX_PATH: String = "res://assets/vfx/combat/vfx_arrow_warning_ring.png"
+const POSTURE_FILL_COLOR: Color = Color(0.902, 0.843, 0.722, 0.98) # 素骨淡金色 #E6D7B8
 const MAIN_FONT_PATH: String = "res://assets/fonts/SourceHanSerifCN-SemiBold.otf"
 const CALLIGRAPHY_FONT_PATH: String = "res://assets/fonts/MaShanZheng-Regular.ttf"
 const MARK_FIRE_CHAR_COLOR: Color = Color(1.0, 0.93, 0.74, 1.0)
@@ -32,10 +50,89 @@ const MARK_MERGE_SPLIT_OFFSET: float = 0.32
 const MARK_MERGE_IMPACT_TIME: float = 0.08
 const MARK_IMMUNITY_REVEAL_DELAY: float = 0.30
 
+@export_group("Role & Base Stats")
+@export var enemy_role: EnemyRole = EnemyRole.MELEE_MOB
+@export var display_name: String = "荒墟守卫"
 @export var max_health: float = 3000.0
 @export var awareness := 10.0
 @export var speed := 2.35
+@export var role_scale_melee: float = 1.0
+@export var role_scale_archer: float = 0.92
+@export var role_scale_elite: float = 1.28
+@export var role_scale_boss: float = 1.55
+
+@export_group("Role Visual Colors")
+@export var archer_body_tint: Color = Color(0.16, 0.30, 0.34, 1.0)
+@export var archer_rim_color: Color = Color(0.36, 0.62, 0.68, 1.0)
+@export var elite_armor_body_tint: Color = Color(0.24, 0.19, 0.14, 1.0)
+@export var elite_armor_rim_color: Color = Color(0.82, 0.68, 0.38, 1.0)
+@export var boss_armor_body_tint: Color = Color(0.08, 0.06, 0.08, 1.0)
+@export var boss_armor_rim_color: Color = Color(0.88, 0.20, 0.14, 1.0)
+@export var weakened_body_tint: Color = Color(0.74, 0.66, 0.64, 1.0)
+@export var weakened_rim_color: Color = Color(0.92, 0.34, 0.28, 1.0)
+
+@export_group("Posture & Weakened")
+@export var elite_max_posture: float = 100.0
+@export var boss_max_posture: float = 180.0
+@export_range(0.15, 1.0, 0.05) var armored_damage_taken_mult: float = 0.45
+@export_range(1.0, 2.5, 0.05) var weakened_damage_taken_mult: float = 1.55
+@export_range(2.0, 12.0, 0.1) var weakened_duration: float = 6.5
+@export_range(0.5, 3.0, 0.1) var weakened_blink_threshold: float = 1.5
+@export_range(0.0, 3.0, 0.1) var weakened_knockback_cap: float = 1.1
+@export_range(0.005, 0.10, 0.005) var posture_chip_light_ratio: float = 0.025
+@export_range(0.01, 0.20, 0.005) var posture_chip_skill_ratio: float = 0.065
+@export_range(0.10, 0.60, 0.01) var posture_parry_elite_ratio: float = 0.32
+@export_range(0.08, 0.50, 0.01) var posture_parry_boss_ratio: float = 0.20
+@export_range(0.05, 0.30, 0.01) var posture_counter_ratio: float = 0.11
+
+@export_group("Boss Unparryable Attacks")
+@export_range(3.0, 15.0, 0.5) var boss_unparryable_cooldown: float = 7.2
+@export_range(0.55, 1.00, 0.02) var boss_unparryable_windup: float = 0.72
+@export_range(2.5, 8.0, 0.2) var boss_unparryable_slam_radius: float = 4.4
+@export_range(10.0, 60.0, 2.0) var boss_unparryable_damage: float = 28.0
+
+@export_group("Ranged Archer")
+@export_range(1.5, 6.0, 0.1) var archer_attack_interval: float = 3.2
+@export_range(0.8, 2.0, 0.05) var archer_warning_duration: float = 1.20
+@export_range(0.15, 0.45, 0.02) var archer_impact_lead_time: float = 0.25
+@export_range(0.8, 3.5, 0.05) var archer_ring_radius: float = 1.50
+@export_range(5.0, 40.0, 1.0) var archer_damage: float = 16.0
+@export_range(1, 5, 1) var archer_volley_count: int = 3
+@export_range(12.0, 40.0, 1.0) var archer_attack_range: float = 30.0
+
 var health: float
+var max_posture: float = 0.0
+var current_posture: float = 0.0
+var weakened_timer: float = 0.0
+var _weakened_time_accum: float = 0.0
+var _attack_is_unparryable: bool = false
+var _attack_is_boss_slam: bool = false
+var _attack_windup_current: float = WINDUP
+var _attack_end_current: float = ATTACK_END
+var _boss_unparryable_cd: float = 4.2
+var _boss_unparryable_toggle: int = 0
+var _boss_warn_ring: MeshInstance3D = null
+var _boss_warn_ring_mat: ShaderMaterial = null
+var _archer_phase: int = 0 # 0=idle, 1=aiming, 2=shoot_recovery
+var _archer_aim_timer: float = 0.0
+var _role_overlay_mat: ShaderMaterial = null
+var _weapon_grip_node: BoneAttachment3D = null
+var _weakened_icon_sprite: Sprite3D = null
+var _posture_bar_root: Node3D = null
+var _posture_bg_sprite: Sprite3D = null
+var _posture_fill_sprite: Sprite3D = null
+var _posture_fill_full_w: float = 0.0
+var _posture_fill_tex_w: int = 1
+var _posture_fill_tex_h: int = 1
+var _armored_spark_proc: ParticleProcessMaterial = null
+var _armored_spark_mesh: BoxMesh = null
+var _shatter_ink_proc: ParticleProcessMaterial = null
+var _shatter_ink_mesh: BoxMesh = null
+
+static var _posture_bg_tex_cache: Texture2D = null
+static var _posture_fill_tex_cache: Texture2D = null
+static var _weakened_icon_tex_cache: Texture2D = null
+static var _arrow_ring_tex_cache: Texture2D = null
 var target: CharacterBody3D
 var state := State.IDLE
 var timer := 0.0
@@ -111,24 +208,267 @@ static var _merge_spark_meshes: Array[BoxMesh] = []
 func _ready() -> void:
 	add_to_group("enemies")
 	health = max_health
+	_init_role_stats_and_scale()
 	rig_base_pos = rig.position
 	_rig_base_rot_x = rig.rotation.x
 	flash_material.shader = preload("res://assets/vfx/common/hit_flash.gdshader")
 	flash_material.set_shader_parameter("flash_color", Color(1.0, 0.85, 0.65))
 	flash_material.set_shader_parameter("strength", 0.0)
+	_role_overlay_mat = ShaderMaterial.new()
+	_role_overlay_mat.shader = ROLE_TINT_SHADER
 	var skeleton := rig.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
-	var grip := BoneAttachment3D.new()
-	grip.bone_name = "handslot.r"
-	skeleton.add_child(grip)
-	grip.add_child(preload("res://assets/enemies/skeleton/Skeleton_Blade.gltf").instantiate())
+	_weapon_grip_node = BoneAttachment3D.new()
+	if enemy_role == EnemyRole.RANGED_ARCHER:
+		_weapon_grip_node.bone_name = "handslot.l"
+		skeleton.add_child(_weapon_grip_node)
+		_weapon_grip_node.add_child(_build_archer_bow_visual())
+	else:
+		_weapon_grip_node.bone_name = "handslot.r"
+		skeleton.add_child(_weapon_grip_node)
+		_weapon_grip_node.add_child(preload("res://assets/enemies/skeleton/Skeleton_Blade.gltf").instantiate())
 	meshes = rig.find_children("*", "MeshInstance3D", true, false)
-	for name in [IDLE, RUN]:
-		var animation := clips.get_animation(name)
-		animation.loop_mode = Animation.LOOP_LINEAR
+	for anim_name in [IDLE, RUN]:
+		if clips.has_animation(anim_name):
+			var animation := clips.get_animation(anim_name)
+			animation.loop_mode = Animation.LOOP_LINEAR
+	if clips.has_animation(RANGED_AIM_ANIM):
+		clips.get_animation(RANGED_AIM_ANIM).loop_mode = Animation.LOOP_LINEAR
+	if clips.has_animation(WEAKENED_POSE_ANIM):
+		clips.get_animation(WEAKENED_POSE_ANIM).loop_mode = Animation.LOOP_LINEAR
+	_apply_role_visual_state()
 	_build_overhead_status_ui()
-	_refresh_overhead_hp_bar()
+	_refresh_overhead_hp_bar(true)
+	_refresh_posture_bar()
+	_refresh_weakened_icon()
 	_refresh_element_mark_visual()
 	play(IDLE)
+
+func has_posture_system() -> bool:
+	return enemy_role == EnemyRole.ELITE or enemy_role == EnemyRole.BOSS
+
+func is_armored() -> bool:
+	return has_posture_system() and state != State.WEAKENED and state != State.DEAD and current_posture > 0.0
+
+func is_weakened() -> bool:
+	return state == State.WEAKENED
+
+func configure_role(role: EnemyRole, custom_hp: float = -1.0, custom_name: String = "", custom_scale: float = -1.0) -> void:
+	enemy_role = role
+	if custom_hp > 0.0:
+		max_health = custom_hp
+	if not custom_name.is_empty():
+		display_name = custom_name
+	if custom_scale > 0.0:
+		match role:
+			EnemyRole.MELEE_MOB:
+				role_scale_melee = custom_scale
+			EnemyRole.RANGED_ARCHER:
+				role_scale_archer = custom_scale
+			EnemyRole.ELITE:
+				role_scale_elite = custom_scale
+			EnemyRole.BOSS:
+				role_scale_boss = custom_scale
+
+func _init_role_stats_and_scale() -> void:
+	var target_scale: float = role_scale_melee
+	match enemy_role:
+		EnemyRole.RANGED_ARCHER:
+			target_scale = role_scale_archer
+			max_posture = 0.0
+			current_posture = 0.0
+			awareness = maxf(awareness, archer_attack_range)
+			cooldown = randf_range(0.85, 1.55)
+		EnemyRole.ELITE:
+			target_scale = role_scale_elite
+			max_posture = elite_max_posture
+			current_posture = max_posture
+			awareness = maxf(awareness, 16.0)
+			speed = maxf(speed, 2.55)
+		EnemyRole.BOSS:
+			target_scale = role_scale_boss
+			max_posture = boss_max_posture
+			current_posture = max_posture
+			awareness = maxf(awareness, 24.0)
+			speed = maxf(speed, 2.65)
+		_:
+			target_scale = role_scale_melee
+			max_posture = 0.0
+			current_posture = 0.0
+			awareness = maxf(awareness, 14.0)
+	scale = Vector3(target_scale, target_scale, target_scale)
+
+func _build_archer_bow_visual() -> Node3D:
+	# 无独立弓兵 3D 模型时的轻量高可读游侠长弓（弯弓弧臂 + 弓把 + 弦 + 搭箭）
+	var bow_root: Node3D = Node3D.new()
+	bow_root.name = "RangerBow"
+	bow_root.rotation_degrees = Vector3(0.0, 90.0, 0.0)
+
+	var wood_mat: StandardMaterial3D = StandardMaterial3D.new()
+	wood_mat.albedo_color = Color(0.24, 0.16, 0.11, 1.0)
+	wood_mat.roughness = 0.65
+
+	var bronze_mat: StandardMaterial3D = StandardMaterial3D.new()
+	bronze_mat.albedo_color = Color(0.56, 0.44, 0.24, 1.0)
+	bronze_mat.metallic = 0.72
+	bronze_mat.roughness = 0.35
+
+	var string_mat: StandardMaterial3D = StandardMaterial3D.new()
+	string_mat.albedo_color = Color(0.88, 0.85, 0.78, 0.92)
+	string_mat.roughness = 0.5
+
+	# 弓把（中心古铜护握）
+	var riser_mesh: CylinderMesh = CylinderMesh.new()
+	riser_mesh.top_radius = 0.032
+	riser_mesh.bottom_radius = 0.032
+	riser_mesh.height = 0.28
+	riser_mesh.radial_segments = 8
+	riser_mesh.material = bronze_mat
+	var riser: MeshInstance3D = MeshInstance3D.new()
+	riser.mesh = riser_mesh
+	bow_root.add_child(riser)
+
+	# 上下弧形弓臂（分节微弯，呈现经典反曲弓剪影）
+	for sign_y: float in [-1.0, 1.0]:
+		var seg1_mesh: CylinderMesh = CylinderMesh.new()
+		seg1_mesh.top_radius = 0.022
+		seg1_mesh.bottom_radius = 0.028
+		seg1_mesh.height = 0.46
+		seg1_mesh.radial_segments = 7
+		seg1_mesh.material = wood_mat
+		var seg1: MeshInstance3D = MeshInstance3D.new()
+		seg1.mesh = seg1_mesh
+		seg1.position = Vector3(0.0, sign_y * 0.34, -0.07)
+		seg1.rotation_degrees.x = sign_y * 18.0
+		bow_root.add_child(seg1)
+
+		var seg2_mesh: CylinderMesh = CylinderMesh.new()
+		seg2_mesh.top_radius = 0.014
+		seg2_mesh.bottom_radius = 0.021
+		seg2_mesh.height = 0.40
+		seg2_mesh.radial_segments = 7
+		seg2_mesh.material = wood_mat
+		var seg2: MeshInstance3D = MeshInstance3D.new()
+		seg2.mesh = seg2_mesh
+		seg2.position = Vector3(0.0, sign_y * 0.70, -0.24)
+		seg2.rotation_degrees.x = sign_y * 36.0
+		bow_root.add_child(seg2)
+
+	# 弓弦
+	var str_mesh: CylinderMesh = CylinderMesh.new()
+	str_mesh.top_radius = 0.006
+	str_mesh.bottom_radius = 0.006
+	str_mesh.height = 1.68
+	str_mesh.radial_segments = 5
+	str_mesh.material = string_mat
+	var bow_str: MeshInstance3D = MeshInstance3D.new()
+	bow_str.mesh = str_mesh
+	bow_str.position = Vector3(0.0, 0.0, -0.35)
+	bow_root.add_child(bow_str)
+
+	return bow_root
+
+func _apply_role_visual_state() -> void:
+	if DisplayServer.get_name() == "headless" or _role_overlay_mat == null:
+		return
+	var use_overlay: bool = false
+	if state == State.WEAKENED:
+		use_overlay = true
+		_role_overlay_mat.set_shader_parameter("body_tint", weakened_body_tint)
+		_role_overlay_mat.set_shader_parameter("body_opacity", 0.36)
+		_role_overlay_mat.set_shader_parameter("rim_color", weakened_rim_color)
+		_role_overlay_mat.set_shader_parameter("rim_power", 2.2)
+		_role_overlay_mat.set_shader_parameter("rim_strength", 1.55)
+		_role_overlay_mat.set_shader_parameter("rim_opacity", 0.85)
+		_role_overlay_mat.set_shader_parameter("pulse_speed", 7.5)
+		_role_overlay_mat.set_shader_parameter("pulse_amount", 0.25)
+	elif state == State.ATTACK and _attack_is_unparryable and strike_pending:
+		use_overlay = true
+		_role_overlay_mat.set_shader_parameter("body_tint", Color(0.62, 0.08, 0.06, 1.0))
+		_role_overlay_mat.set_shader_parameter("body_opacity", 0.42)
+		_role_overlay_mat.set_shader_parameter("rim_color", Color(1.0, 0.18, 0.10, 1.0))
+		_role_overlay_mat.set_shader_parameter("rim_power", 1.9)
+		_role_overlay_mat.set_shader_parameter("rim_strength", 2.45)
+		_role_overlay_mat.set_shader_parameter("rim_opacity", 0.95)
+		_role_overlay_mat.set_shader_parameter("pulse_speed", 14.0)
+		_role_overlay_mat.set_shader_parameter("pulse_amount", 0.28)
+	else:
+		match enemy_role:
+			EnemyRole.RANGED_ARCHER:
+				use_overlay = true
+				_role_overlay_mat.set_shader_parameter("body_tint", archer_body_tint)
+				_role_overlay_mat.set_shader_parameter("body_opacity", 0.34)
+				_role_overlay_mat.set_shader_parameter("rim_color", archer_rim_color)
+				_role_overlay_mat.set_shader_parameter("rim_power", 2.8)
+				_role_overlay_mat.set_shader_parameter("rim_strength", 1.10)
+				_role_overlay_mat.set_shader_parameter("rim_opacity", 0.62)
+				_role_overlay_mat.set_shader_parameter("pulse_speed", 0.0)
+				_role_overlay_mat.set_shader_parameter("pulse_amount", 0.0)
+			EnemyRole.ELITE:
+				use_overlay = true
+				_role_overlay_mat.set_shader_parameter("body_tint", elite_armor_body_tint)
+				_role_overlay_mat.set_shader_parameter("body_opacity", 0.32)
+				_role_overlay_mat.set_shader_parameter("rim_color", elite_armor_rim_color)
+				_role_overlay_mat.set_shader_parameter("rim_power", 2.6)
+				_role_overlay_mat.set_shader_parameter("rim_strength", 1.35)
+				_role_overlay_mat.set_shader_parameter("rim_opacity", 0.78)
+				_role_overlay_mat.set_shader_parameter("pulse_speed", 2.2)
+				_role_overlay_mat.set_shader_parameter("pulse_amount", 0.08)
+			EnemyRole.BOSS:
+				use_overlay = true
+				_role_overlay_mat.set_shader_parameter("body_tint", boss_armor_body_tint)
+				_role_overlay_mat.set_shader_parameter("body_opacity", 0.42)
+				_role_overlay_mat.set_shader_parameter("rim_color", boss_armor_rim_color)
+				_role_overlay_mat.set_shader_parameter("rim_power", 2.4)
+				_role_overlay_mat.set_shader_parameter("rim_strength", 1.65)
+				_role_overlay_mat.set_shader_parameter("rim_opacity", 0.86)
+				_role_overlay_mat.set_shader_parameter("pulse_speed", 3.0)
+				_role_overlay_mat.set_shader_parameter("pulse_amount", 0.12)
+			_:
+				use_overlay = false
+
+	for mesh: Node in meshes:
+		if mesh is GeometryInstance3D:
+			var gi: GeometryInstance3D = mesh as GeometryInstance3D
+			if use_overlay:
+				gi.material_overlay = _role_overlay_mat
+			elif flash_timer <= 0.0:
+				gi.material_overlay = null
+
+func play_portal_spawn_entrance() -> void:
+	var target_s: Vector3 = scale
+	scale = target_s * 0.86
+	# 敌人从传送门现身时平滑渐入（transparency 1.0 -> 0.0），不直接硬显示
+	for mesh: Node in meshes:
+		if mesh is GeometryInstance3D:
+			(mesh as GeometryInstance3D).transparency = 1.0
+	if is_instance_valid(_hp_bar_sprite):
+		_hp_bar_sprite.modulate.a = 0.0
+	if is_instance_valid(_hp_name_label):
+		_hp_name_label.modulate.a = 0.0
+	if is_instance_valid(_hp_text_label):
+		_hp_text_label.modulate.a = 0.0
+	if is_instance_valid(_posture_bar_root):
+		_posture_bar_root.visible = false
+	var tw: Tween = create_tween().set_parallel(true)
+	tw.tween_property(self, "scale", target_s, 0.46).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_method(func(alpha_t: float) -> void:
+		var transp: float = clampf(1.0 - alpha_t, 0.0, 1.0)
+		for mesh: Node in meshes:
+			if is_instance_valid(mesh) and mesh is GeometryInstance3D:
+				(mesh as GeometryInstance3D).transparency = transp
+		if is_instance_valid(_hp_bar_sprite):
+			_hp_bar_sprite.modulate.a = alpha_t
+		if is_instance_valid(_hp_name_label):
+			_hp_name_label.modulate.a = 0.96 * alpha_t
+		if is_instance_valid(_hp_text_label):
+			_hp_text_label.modulate.a = 0.92 * alpha_t
+	, 0.0, 1.0, 0.48).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_callback(func() -> void:
+		for mesh: Node in meshes:
+			if is_instance_valid(mesh) and mesh is GeometryInstance3D:
+				(mesh as GeometryInstance3D).transparency = 0.0
+		_refresh_posture_bar()
+	)
 
 func _build_overhead_status_ui() -> void:
 	if DisplayServer.get_name() == "headless":
@@ -138,7 +478,7 @@ func _build_overhead_status_ui() -> void:
 	var main_font: Font = _get_overhead_font(MAIN_FONT_PATH, false)
 	var seal_font: Font = _get_overhead_font(CALLIGRAPHY_FONT_PATH, true)
 
-	# 1. 头顶血量数字（y = 2.04，紧贴水墨血条下方）
+	# 1. 头顶血量数字（有架势条时下移至 y = 1.97 给极细架势条腾出干净间距）
 	_hp_text_label = Label3D.new()
 	_hp_text_label.name = "OverheadHPText"
 	_hp_text_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -150,11 +490,11 @@ func _build_overhead_status_ui() -> void:
 	_hp_text_label.outline_size = 6
 	_hp_text_label.modulate = Color(0.9255, 0.9059, 0.8627, 0.92)
 	_hp_text_label.outline_modulate = Color(0.0392, 0.0471, 0.0627, 0.94)
-	_hp_text_label.position = Vector3(0.0, 2.04, 0.0)
+	_hp_text_label.position = Vector3(0.0, 2.01 if has_posture_system() else 2.04, 0.0)
 	_hp_text_label.render_priority = 10
 	add_child(_hp_text_label)
 
-	# 2. 成品古铜端饰暗朱砂水墨血条 + 0.25s 暖白延迟残影（y = 2.18）
+	# 2. 成品古铜端饰暗朱砂水墨血条 + 0.25s 暖白延迟残影（y = 2.21 / 2.18）
 	_hp_bar_image = Image.create(HP_BAR_TEX_W, HP_BAR_TEX_H, false, Image.FORMAT_RGBA8)
 	_hp_bar_texture = ImageTexture.create_from_image(_hp_bar_image)
 	_hp_bar_sprite = Sprite3D.new()
@@ -163,14 +503,73 @@ func _build_overhead_status_ui() -> void:
 	_hp_bar_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_hp_bar_sprite.shaded = false
 	_hp_bar_sprite.pixel_size = 0.0025
-	_hp_bar_sprite.position = Vector3(0.0, 2.18, 0.0)
+	_hp_bar_sprite.position = Vector3(0.0, 2.21 if has_posture_system() else 2.18, 0.0)
 	_hp_bar_sprite.render_priority = 11
 	add_child(_hp_bar_sprite)
+
+	# 2.5 精英怪 & Boss 专属极细架势条（紧贴血条正下方，复用 hp_bar_bg.png / hp_bar_fill.png，素骨淡金 #E6D7B8）
+	if has_posture_system():
+		_posture_bar_root = Node3D.new()
+		_posture_bar_root.name = "OverheadPostureBar"
+		_posture_bar_root.position = Vector3(0.0, 2.115, 0.0)
+		add_child(_posture_bar_root)
+
+		var target_w: float = 1.06
+		var target_h: float = 0.048
+		if _posture_bg_tex_cache != null:
+			var bg_w: float = maxf(float(_posture_bg_tex_cache.get_width()), 1.0)
+			var bg_h: float = maxf(float(_posture_bg_tex_cache.get_height()), 1.0)
+			_posture_bg_sprite = Sprite3D.new()
+			_posture_bg_sprite.name = "PostureBarBg"
+			_posture_bg_sprite.texture = _posture_bg_tex_cache
+			_posture_bg_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			_posture_bg_sprite.shaded = false
+			_posture_bg_sprite.pixel_size = target_w / bg_w
+			_posture_bg_sprite.scale = Vector3(1.0, (target_h / ((target_w / bg_w) * bg_h)), 1.0)
+			_posture_bg_sprite.modulate = Color(0.92, 0.88, 0.80, 0.94)
+			_posture_bg_sprite.render_priority = 11
+			_posture_bar_root.add_child(_posture_bg_sprite)
+
+		if _posture_fill_tex_cache != null:
+			_posture_fill_tex_w = maxi(_posture_fill_tex_cache.get_width(), 1)
+			_posture_fill_tex_h = maxi(_posture_fill_tex_cache.get_height(), 1)
+			var fill_w: float = target_w * 0.96
+			var fill_h: float = target_h * 0.72
+			var px_s: float = fill_w / float(_posture_fill_tex_w)
+			_posture_fill_full_w = fill_w
+			_posture_fill_sprite = Sprite3D.new()
+			_posture_fill_sprite.name = "PostureBarFill"
+			_posture_fill_sprite.texture = _posture_fill_tex_cache
+			_posture_fill_sprite.region_enabled = true
+			_posture_fill_sprite.region_rect = Rect2(0.0, 0.0, float(_posture_fill_tex_w), float(_posture_fill_tex_h))
+			_posture_fill_sprite.centered = false
+			_posture_fill_sprite.offset = Vector2(-float(_posture_fill_tex_w) * 0.5, -float(_posture_fill_tex_h) * 0.5)
+			_posture_fill_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			_posture_fill_sprite.shaded = false
+			_posture_fill_sprite.pixel_size = px_s
+			_posture_fill_sprite.scale = Vector3(1.0, fill_h / (px_s * float(_posture_fill_tex_h)), 1.0)
+			_posture_fill_sprite.modulate = POSTURE_FILL_COLOR
+			_posture_fill_sprite.render_priority = 12
+			_posture_bar_root.add_child(_posture_fill_sprite)
+
+		# 破招虚弱头顶标记（严格绑定 icon_status_weakened.png，破招期间亮起，最后 1.5s 明显闪烁）
+		if _weakened_icon_tex_cache != null:
+			_weakened_icon_sprite = Sprite3D.new()
+			_weakened_icon_sprite.name = "OverheadWeakenedIcon"
+			_weakened_icon_sprite.texture = _weakened_icon_tex_cache
+			_weakened_icon_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			_weakened_icon_sprite.shaded = false
+			_weakened_icon_sprite.no_depth_test = true
+			_weakened_icon_sprite.pixel_size = 0.00038
+			_weakened_icon_sprite.position = Vector3(0.0, 2.66, 0.0)
+			_weakened_icon_sprite.render_priority = 19
+			_weakened_icon_sprite.visible = false
+			add_child(_weakened_icon_sprite)
 
 	# 3. 敌人名称（y = 2.31，象牙白字，思源宋体）
 	_hp_name_label = Label3D.new()
 	_hp_name_label.name = "OverheadEnemyName"
-	_hp_name_label.text = "荒墟守卫"
+	_hp_name_label.text = display_name
 	_hp_name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_hp_name_label.shaded = false
 	_hp_name_label.pixel_size = 0.0038
@@ -180,7 +579,7 @@ func _build_overhead_status_ui() -> void:
 	_hp_name_label.outline_size = 8
 	_hp_name_label.modulate = Color(0.9255, 0.9059, 0.8627, 0.96)
 	_hp_name_label.outline_modulate = Color(0.0392, 0.0471, 0.0627, 0.94)
-	_hp_name_label.position = Vector3(0.0, 2.31, 0.0)
+	_hp_name_label.position = Vector3(0.0, 2.34 if has_posture_system() else 2.31, 0.0)
 	_hp_name_label.render_priority = 12
 	add_child(_hp_name_label)
 
@@ -327,7 +726,49 @@ static func _build_recolored_seal_texture(source_tex: Texture2D, rim_tint: Color
 			img.set_pixel(x, y, tinted)
 	return ImageTexture.create_from_image(img)
 
+static func _load_tex_safe(res_path: String) -> Texture2D:
+	if ResourceLoader.exists(res_path):
+		var loaded: Resource = load(res_path)
+		if loaded is Texture2D:
+			return loaded as Texture2D
+	var abs_p: String = ProjectSettings.globalize_path(res_path)
+	if FileAccess.file_exists(abs_p):
+		var img: Image = Image.load_from_file(abs_p)
+		if img != null and not img.is_empty():
+			return ImageTexture.create_from_image(img)
+	return null
+
+static func _build_grayscale_posture_fill(source_tex: Texture2D) -> Texture2D:
+	if source_tex == null:
+		return null
+	var src_img: Image = source_tex.get_image()
+	if src_img == null or src_img.is_empty():
+		return source_tex
+	var img: Image = src_img.duplicate() as Image
+	if img.get_format() != Image.FORMAT_RGBA8:
+		img.convert(Image.FORMAT_RGBA8)
+	# 将 hp_bar_fill.png 的笔触纹理保留并提亮去色，便于 modulate 精准呈现素骨淡金色 #E6D7B8
+	var w: int = img.get_width()
+	var h: int = img.get_height()
+	for y: int in range(h):
+		for x: int in range(w):
+			var px: Color = img.get_pixel(x, y)
+			if px.a < 0.01:
+				continue
+			var lum: float = clampf(maxf(px.r, maxf(px.g, px.b)) * 0.65 + (px.r * 0.299 + px.g * 0.587 + px.b * 0.114) * 0.35, 0.0, 1.0)
+			var v: float = clampf(0.72 + lum * 0.35, 0.0, 1.0)
+			img.set_pixel(x, y, Color(v, v, v, px.a))
+	return ImageTexture.create_from_image(img)
+
 static func _ensure_overhead_art_assets() -> void:
+	if _posture_bg_tex_cache == null:
+		_posture_bg_tex_cache = _load_tex_safe(HP_BAR_BG_PATH)
+	if _posture_fill_tex_cache == null:
+		_posture_fill_tex_cache = _build_grayscale_posture_fill(_load_tex_safe(HP_BAR_FILL_PATH))
+	if _weakened_icon_tex_cache == null:
+		_weakened_icon_tex_cache = _load_tex_safe(ICON_WEAKENED_PATH)
+	if _arrow_ring_tex_cache == null:
+		_arrow_ring_tex_cache = _load_tex_safe(ARROW_RING_TEX_PATH)
 	if _seal_tex_fire == null:
 		_seal_tex_fire = _build_seal_medallion_texture(UIStyle.get_ui_texture("seal_fire.png"), Color(0.18, 0.08, 0.04, 1.0), false)
 	if _seal_tex_lightning == null:
@@ -357,6 +798,10 @@ func _refresh_overhead_hp_bar(force_redraw: bool = false) -> void:
 			_hp_name_label.visible = false
 		if is_instance_valid(_hp_text_label):
 			_hp_text_label.visible = false
+		if is_instance_valid(_posture_bar_root):
+			_posture_bar_root.visible = false
+		if is_instance_valid(_weakened_icon_sprite):
+			_weakened_icon_sprite.visible = false
 		return
 	var ratio: float = clampf(health / maxf(max_health, 1.0), 0.0, 1.0)
 	if _hp_trail_ratio < ratio:
@@ -807,6 +1252,285 @@ func apply_element_hit(element_type: StringName, source_cast_id: int) -> Diction
 		return {"triggered_resonance": true, "combo_key": combo_key}
 	return {"triggered_resonance": false, "combo_key": &""}
 
+func _refresh_posture_bar() -> void:
+	if not has_posture_system():
+		return
+	if not is_instance_valid(_posture_bar_root):
+		return
+	if state == State.DEAD:
+		_posture_bar_root.visible = false
+		return
+	_posture_bar_root.visible = true
+	var ratio: float = clampf(current_posture / maxf(max_posture, 1.0), 0.0, 1.0)
+	if is_instance_valid(_posture_fill_sprite):
+		_posture_fill_sprite.visible = ratio > 0.002
+		var rw: float = maxf(1.0, float(_posture_fill_tex_w) * ratio)
+		_posture_fill_sprite.region_rect = Rect2(0.0, 0.0, rw, float(_posture_fill_tex_h))
+		_posture_fill_sprite.modulate = Color(0.86, 0.28, 0.24, 0.92) if state == State.WEAKENED else POSTURE_FILL_COLOR
+
+func _refresh_weakened_icon() -> void:
+	if not is_instance_valid(_weakened_icon_sprite):
+		return
+	if state == State.WEAKENED and health > 0.0:
+		_weakened_icon_sprite.visible = true
+		if weakened_timer <= weakened_blink_threshold:
+			var blink: float = 0.5 + 0.5 * sin(_weakened_time_accum * 22.0)
+			_weakened_icon_sprite.modulate = Color(1.0, 0.85, 0.80, lerpf(0.22, 1.0, blink))
+		else:
+			var pulse: float = 0.94 + 0.06 * sin(_weakened_time_accum * 6.0)
+			_weakened_icon_sprite.modulate = Color(1.0, 1.0, 1.0, pulse)
+	else:
+		_weakened_icon_sprite.visible = false
+
+func _set_hit_flash(col: Color, strength: float, duration: float) -> void:
+	flash_duration = maxf(duration, 0.05)
+	flash_timer = maxf(flash_timer, flash_duration)
+	if enemy_role != EnemyRole.MELEE_MOB or state == State.WEAKENED:
+		if _role_overlay_mat != null:
+			_role_overlay_mat.set_shader_parameter("hit_flash_color", col)
+			_role_overlay_mat.set_shader_parameter("hit_flash_strength", clampf(strength, 0.0, 1.5))
+	else:
+		flash_material.set_shader_parameter("flash_color", col)
+		flash_material.set_shader_parameter("strength", clampf(strength, 0.0, 1.5))
+		for mesh: Node in meshes:
+			if mesh is GeometryInstance3D:
+				(mesh as GeometryInstance3D).material_overlay = flash_material
+
+func _spawn_armored_clank_sparks() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if _armored_spark_proc == null:
+		_armored_spark_proc = ParticleProcessMaterial.new()
+		_armored_spark_proc.set_particle_flag(ParticleProcessMaterial.PARTICLE_FLAG_ALIGN_Y_TO_VELOCITY, true)
+		_armored_spark_proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+		_armored_spark_proc.emission_sphere_radius = 0.16
+		_armored_spark_proc.direction = Vector3.UP
+		_armored_spark_proc.spread = 165.0
+		_armored_spark_proc.initial_velocity_min = 2.4
+		_armored_spark_proc.initial_velocity_max = 5.0
+		_armored_spark_proc.gravity = Vector3(0.0, -10.0, 0.0)
+		_armored_spark_proc.color = Color(0.84, 0.72, 0.48, 0.95)
+		_armored_spark_mesh = BoxMesh.new()
+		_armored_spark_mesh.size = Vector3(0.016, 0.085, 0.016)
+		var smat: StandardMaterial3D = StandardMaterial3D.new()
+		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		smat.albedo_color = Color(0.88, 0.74, 0.46, 0.95)
+		smat.emission_enabled = true
+		smat.emission = Color(0.95, 0.78, 0.44, 1.0)
+		smat.emission_energy_multiplier = 1.65
+		_armored_spark_mesh.material = smat
+	var host: Node = get_parent()
+	if not is_instance_valid(host):
+		return
+	var sparks: GPUParticles3D = GPUParticles3D.new()
+	sparks.emitting = false
+	sparks.amount = 10
+	sparks.lifetime = 0.22
+	sparks.one_shot = true
+	sparks.explosiveness = 0.98
+	sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sparks.process_material = _armored_spark_proc
+	sparks.draw_pass_1 = _armored_spark_mesh
+	sparks.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Y_TO_VELOCITY
+	host.add_child(sparks)
+	sparks.global_position = global_position + Vector3.UP * (1.1 * scale.y)
+	sparks.restart()
+	sparks.emitting = true
+	var tw: Tween = sparks.create_tween()
+	tw.tween_interval(0.28)
+	tw.tween_callback(sparks.queue_free)
+
+func _spawn_posture_shatter_vfx() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if _shatter_ink_proc == null:
+		_shatter_ink_proc = ParticleProcessMaterial.new()
+		_shatter_ink_proc.set_particle_flag(ParticleProcessMaterial.PARTICLE_FLAG_ALIGN_Y_TO_VELOCITY, true)
+		_shatter_ink_proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+		_shatter_ink_proc.emission_sphere_radius = 0.42
+		_shatter_ink_proc.direction = Vector3.UP
+		_shatter_ink_proc.spread = 180.0
+		_shatter_ink_proc.initial_velocity_min = 3.6
+		_shatter_ink_proc.initial_velocity_max = 7.4
+		_shatter_ink_proc.gravity = Vector3(0.0, -5.0, 0.0)
+		_shatter_ink_proc.damping_min = 4.5
+		_shatter_ink_proc.damping_max = 7.5
+		_shatter_ink_proc.color = Color(0.92, 0.90, 0.86, 0.95)
+		_shatter_ink_mesh = BoxMesh.new()
+		_shatter_ink_mesh.size = Vector3(0.024, 0.145, 0.024)
+		var m: StandardMaterial3D = StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color(0.10, 0.09, 0.11, 0.94)
+		m.emission_enabled = true
+		m.emission = Color(0.88, 0.82, 0.72, 1.0)
+		m.emission_energy_multiplier = 0.85
+		_shatter_ink_mesh.material = m
+	var host: Node = get_parent()
+	if not is_instance_valid(host):
+		return
+	var burst: GPUParticles3D = GPUParticles3D.new()
+	burst.emitting = false
+	burst.amount = 28
+	burst.lifetime = 0.48
+	burst.one_shot = true
+	burst.explosiveness = 0.96
+	burst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	burst.process_material = _shatter_ink_proc
+	burst.draw_pass_1 = _shatter_ink_mesh
+	burst.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Y_TO_VELOCITY
+	host.add_child(burst)
+	burst.global_position = global_position + Vector3.UP * (1.15 * scale.y)
+	burst.restart()
+	burst.emitting = true
+	var tw: Tween = burst.create_tween()
+	tw.tween_interval(0.55)
+	tw.tween_callback(burst.queue_free)
+
+func _spawn_recovery_wave_vfx() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var host: Node = get_parent()
+	if not is_instance_valid(host):
+		return
+	var ring: MeshInstance3D = MeshInstance3D.new()
+	var torus: TorusMesh = TorusMesh.new()
+	torus.inner_radius = 0.45
+	torus.outer_radius = 0.56
+	torus.rings = 24
+	torus.ring_segments = 8
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.88, 0.78, 0.56, 0.78)
+	torus.material = mat
+	ring.mesh = torus
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	host.add_child(ring)
+	ring.global_position = global_position + Vector3.UP * 0.14
+	ring.scale = Vector3.ONE * 0.6
+	var tw: Tween = ring.create_tween().set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3.ONE * 4.2, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.34).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(ring.queue_free)
+
+## 玩家普攻 / 主动技能命中时触发的差异化架势削减与霸体/虚弱受击反馈
+func on_player_attack_hit(is_skill: bool, _skill_id: StringName = &"") -> void:
+	if state == State.DEAD or finished_round:
+		return
+	if is_armored():
+		var chip_ratio: float = posture_chip_skill_ratio if is_skill else posture_chip_light_ratio
+		apply_posture_damage_from_source(max_posture * chip_ratio, &"skill" if is_skill else &"light")
+		if state != State.WEAKENED:
+			CombatSFXScript.play(self, &"sfx_deflect_gold", 0.58, -6.8, 0.03)
+			_spawn_armored_clank_sparks()
+	elif state == State.WEAKENED and is_skill:
+		# 虚弱态受到主动技能命中时给出清晰受击抽搐打断反馈（不解除虚弱、不打飞）
+		hit_shake_timer = maxf(hit_shake_timer, 0.18)
+		if clips.has_animation(HURT):
+			play(HURT, 1.15)
+
+func apply_posture_damage(amount: float) -> void:
+	apply_posture_damage_from_source(amount, &"generic")
+
+func apply_posture_damage_from_source(amount: float, source: StringName = &"generic") -> void:
+	if not is_armored():
+		return
+	var actual: float = amount
+	match source:
+		&"parry":
+			var ratio: float = posture_parry_boss_ratio if enemy_role == EnemyRole.BOSS else posture_parry_elite_ratio
+			actual = max_posture * ratio
+		&"counter":
+			actual = max_posture * posture_counter_ratio
+		&"light", &"skill":
+			actual = amount
+		_:
+			actual = amount
+	if actual <= 0.0:
+		return
+	current_posture = maxf(0.0, current_posture - actual)
+	_refresh_posture_bar()
+	if current_posture <= 0.0:
+		_enter_weakened_state()
+
+func _enter_weakened_state() -> void:
+	if state == State.DEAD or state == State.WEAKENED:
+		return
+	tell.hide()
+	_clear_boss_warn_ring()
+	strike_pending = false
+	_attack_is_unparryable = false
+	_attack_is_boss_slam = false
+	state = State.WEAKENED
+	weakened_timer = weakened_duration
+	_weakened_time_accum = 0.0
+	velocity.x = 0.0
+	velocity.z = 0.0
+	knockback_velocity = Vector3.ZERO
+	_apply_role_visual_state()
+	_refresh_posture_bar()
+	_refresh_weakened_icon()
+	if is_instance_valid(_weakened_icon_sprite):
+		_weakened_icon_sprite.scale = Vector3.ONE * 0.45
+		var pop_tw: Tween = create_tween()
+		pop_tw.tween_property(_weakened_icon_sprite, "scale", Vector3.ONE * 1.18, 0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		pop_tw.tween_property(_weakened_icon_sprite, "scale", Vector3.ONE, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if clips.has_animation(HURT_HEAVY):
+		play(HURT_HEAVY, 0.72)
+	else:
+		play(HURT, 0.72)
+	_spawn_posture_shatter_vfx()
+	CombatSFXScript.play(self, &"sfx_res_ice_ink_shatter", 0.92, -3.5, 0.02)
+	CombatSFXScript.play(self, &"sfx_deflect_gold", 0.74, -4.5, 0.02)
+	posture_broken.emit()
+
+func _recover_from_weakened_state() -> void:
+	if state != State.WEAKENED:
+		return
+	current_posture = max_posture
+	weakened_timer = 0.0
+	state = State.IDLE
+	cooldown = 0.85
+	_apply_role_visual_state()
+	_refresh_posture_bar()
+	_refresh_weakened_icon()
+	_spawn_recovery_wave_vfx()
+	CombatSFXScript.play(self, &"sfx_elem_ink_cast", 0.86, -5.8, 0.03)
+	play(IDLE)
+	weakened_recovered.emit()
+
+func _clear_boss_warn_ring() -> void:
+	if is_instance_valid(_boss_warn_ring):
+		_boss_warn_ring.queue_free()
+	_boss_warn_ring = null
+	_boss_warn_ring_mat = null
+
+func _spawn_boss_slam_ring() -> void:
+	_clear_boss_warn_ring()
+	if DisplayServer.get_name() == "headless":
+		return
+	_ensure_overhead_art_assets()
+	_boss_warn_ring_mat = ShaderMaterial.new()
+	_boss_warn_ring_mat.shader = ARROW_RING_SHADER
+	if _arrow_ring_tex_cache != null:
+		_boss_warn_ring_mat.set_shader_parameter("ring_tex", _arrow_ring_tex_cache)
+	_boss_warn_ring_mat.set_shader_parameter("progress", 0.0)
+	_boss_warn_ring_mat.set_shader_parameter("fade_alpha", 1.0)
+	_boss_warn_ring_mat.set_shader_parameter("tint_color", Color(1.0, 0.16, 0.10, 1.0))
+	_boss_warn_ring_mat.set_shader_parameter("hdr_boost", 1.75)
+
+	var quad: QuadMesh = QuadMesh.new()
+	var local_d: float = (boss_unparryable_slam_radius * 2.0) / maxf(scale.x, 0.1)
+	quad.size = Vector2(local_d, local_d)
+	quad.orientation = PlaneMesh.FACE_Y
+	_boss_warn_ring = MeshInstance3D.new()
+	_boss_warn_ring.name = "BossUnparryableWarnRing"
+	_boss_warn_ring.mesh = quad
+	_boss_warn_ring.material_override = _boss_warn_ring_mat
+	_boss_warn_ring.position = Vector3(0.0, 0.05 / maxf(scale.y, 0.1), 0.0)
+	_boss_warn_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_boss_warn_ring)
+
 ## 寒雷碎甲状态：施加持续碎甲易伤，敌身挂极克制冷白/电蓝细碎冰电微粒环绕（无飘字）
 func apply_armor_shatter(duration: float = 5.5, mult: float = 1.25) -> void:
 	if state == State.DEAD or finished_round:
@@ -821,18 +1545,14 @@ func apply_armor_shatter(duration: float = 5.5, mult: float = 1.25) -> void:
 func apply_ink_frost_bind(freeze_sec: float = 0.35, slow_duration: float = 3.2, slow_scale: float = 0.45) -> void:
 	if state == State.DEAD or finished_round:
 		return
-	tell.hide()
-	strike_pending = false
-	hitstop_timer = maxf(hitstop_timer, freeze_sec)
+	if not is_armored():
+		tell.hide()
+		_clear_boss_warn_ring()
+		strike_pending = false
+		hitstop_timer = maxf(hitstop_timer, freeze_sec)
 	frost_slow_timer = maxf(frost_slow_timer, slow_duration)
 	frost_slow_scale = clampf(slow_scale, 0.25, 0.85)
-	flash_duration = maxf(0.18, freeze_sec * 0.55)
-	flash_timer = maxf(flash_timer, flash_duration)
-	flash_material.set_shader_parameter("flash_color", Color(0.82, 0.91, 0.96))
-	flash_material.set_shader_parameter("strength", 0.95)
-	for mesh: Node in meshes:
-		if mesh is GeometryInstance3D:
-			(mesh as GeometryInstance3D).material_overlay = flash_material
+	_set_hit_flash(Color(0.82, 0.91, 0.96), 0.95, maxf(0.18, freeze_sec * 0.55))
 	if DisplayServer.get_name() != "headless" and not is_instance_valid(_ink_frost_slow_vfx):
 		_ink_frost_slow_vfx = VFXFactoryScript.create_ink_frost_slow_status_vfx()
 		add_child(_ink_frost_slow_vfx)
@@ -847,38 +1567,50 @@ func apply_burn_ink_dot(duration: float = 4.0, dps: float = 30.0) -> void:
 		_burn_ink_vfx = VFXFactoryScript.create_burn_ink_status_vfx()
 		add_child(_burn_ink_vfx)
 
+func _compute_damage_multiplier() -> float:
+	var mult: float = 1.0
+	if armor_shatter_timer > 0.0:
+		mult *= armor_shatter_damage_mult
+	if is_armored():
+		mult *= armored_damage_taken_mult
+	elif state == State.WEAKENED:
+		mult *= weakened_damage_taken_mult
+	return mult
+
 func _apply_burn_dot_tick(tick_damage: float) -> void:
 	if state == State.DEAD or finished_round or tick_damage <= 0.0:
 		return
-	var final_damage: float = tick_damage * (armor_shatter_damage_mult if armor_shatter_timer > 0.0 else 1.0)
+	var final_damage: float = tick_damage * _compute_damage_multiplier()
 	health = maxf(0.0, health - final_damage)
 	_hp_trail_hold_timer = maxf(_hp_trail_hold_timer, 0.16)
 	if flash_timer <= 0.0:
-		flash_duration = 0.08
-		flash_timer = flash_duration
-		flash_material.set_shader_parameter("flash_color", Color(1.0, 0.42, 0.10))
-		flash_material.set_shader_parameter("strength", 0.42)
-		for mesh: Node in meshes:
-			if mesh is GeometryInstance3D:
-				(mesh as GeometryInstance3D).material_overlay = flash_material
+		_set_hit_flash(Color(1.0, 0.42, 0.10), 0.42, 0.08)
 	if health == 0.0:
-		state = State.DEAD
-		collision_layer = 0
-		velocity = Vector3.ZERO
-		_elec_stun_shake_timer = 0.0
-		if is_instance_valid(_recoil_tilt_tween):
-			_recoil_tilt_tween.kill()
-			_recoil_tilt_tween = null
-		rig.rotation.x = _rig_base_rot_x
-		active_element_mark = &""
-		mark_source_cast_id = 0
-		resonance_immunity_timer = 0.0
-		_clear_resonance_status_effects()
-		_refresh_element_mark_visual(false)
-		play(DEATH)
-		defeated.emit()
+		_handle_death()
 	_refresh_overhead_hp_bar()
 	health_changed.emit()
+
+func _handle_death() -> void:
+	state = State.DEAD
+	collision_layer = 0
+	velocity = Vector3.ZERO
+	_elec_stun_shake_timer = 0.0
+	_clear_boss_warn_ring()
+	tell.hide()
+	strike_pending = false
+	if is_instance_valid(_recoil_tilt_tween):
+		_recoil_tilt_tween.kill()
+		_recoil_tilt_tween = null
+	rig.rotation.x = _rig_base_rot_x
+	active_element_mark = &""
+	mark_source_cast_id = 0
+	resonance_immunity_timer = 0.0
+	_clear_resonance_status_effects()
+	_refresh_element_mark_visual(false)
+	_refresh_posture_bar()
+	_refresh_weakened_icon()
+	play(DEATH)
+	defeated.emit()
 
 func _clear_resonance_status_effects() -> void:
 	armor_shatter_timer = 0.0
@@ -906,6 +1638,8 @@ func clear_element_mark_by_source(source_cast_id: int) -> void:
 		_refresh_element_mark_visual(false)
 
 func play(clip: StringName, rate := 1.0) -> void:
+	if not clips.has_animation(clip):
+		return
 	if clips.current_animation == clip:
 		clips.stop(true)
 	clips.play(clip, 0.10, rate)
@@ -962,10 +1696,16 @@ func _physics_process(delta: float) -> void:
 					_burn_ink_vfx = null
 	if flash_timer > 0.0:
 		flash_timer = maxf(0.0, flash_timer - delta)
-		flash_material.set_shader_parameter("strength", clampf(flash_timer / maxf(flash_duration, 0.01), 0.0, 1.0))
-		if flash_timer <= 0.0:
-			for mesh in meshes:
-				mesh.material_overlay = null
+		var f_strength: float = clampf(flash_timer / maxf(flash_duration, 0.01), 0.0, 1.0)
+		if enemy_role != EnemyRole.MELEE_MOB or state == State.WEAKENED:
+			if _role_overlay_mat != null:
+				_role_overlay_mat.set_shader_parameter("hit_flash_strength", f_strength if flash_timer > 0.0 else 0.0)
+		else:
+			flash_material.set_shader_parameter("strength", f_strength)
+			if flash_timer <= 0.0:
+				for mesh: Node in meshes:
+					if mesh is GeometryInstance3D:
+						(mesh as GeometryInstance3D).material_overlay = null
 	if _elec_stun_shake_timer > 0.0:
 		_elec_stun_shake_timer = maxf(0.0, _elec_stun_shake_timer - delta)
 		_elec_stun_shake_phase += delta * 295.0
@@ -992,26 +1732,136 @@ func _physics_process(delta: float) -> void:
 		clips.speed_scale = frost_slow_scale
 	if state == State.DEAD:
 		return
+
 	velocity.x = knockback_velocity.x
 	velocity.z = knockback_velocity.z
 	knockback_velocity = knockback_velocity.move_toward(Vector3.ZERO, delta * 14.0)
 	velocity.y = 0.0 if is_on_floor() else velocity.y - 20.0 * delta
 	cooldown = maxf(0.0, cooldown - delta)
 	timer = maxf(0.0, timer - delta)
+	if enemy_role == EnemyRole.BOSS:
+		_boss_unparryable_cd = maxf(0.0, _boss_unparryable_cd - delta)
+
+	if state == State.WEAKENED:
+		_weakened_time_accum += delta
+		weakened_timer = maxf(0.0, weakened_timer - delta)
+		_refresh_weakened_icon()
+		# 低伏喘息姿态（动作播完后定格/慢呼吸，绝不追击也不反击）
+		if not clips.is_playing() and clips.has_animation(WEAKENED_POSE_ANIM):
+			play(WEAKENED_POSE_ANIM, 0.45)
+		rig.rotation.x = lerpf(rig.rotation.x, _rig_base_rot_x + deg_to_rad(14.0) + sin(_weakened_time_accum * 4.2) * 0.035, minf(delta * 6.0, 1.0))
+		if weakened_timer <= 0.0:
+			rig.rotation.x = _rig_base_rot_x
+			_recover_from_weakened_state()
+		move_and_slide()
+		return
+
+	# 非虚弱态时恢复上半身自然俯仰（弓兵瞄准仰角除外）
+	if enemy_role != EnemyRole.RANGED_ARCHER or _archer_phase == 0:
+		if not is_instance_valid(_recoil_tilt_tween):
+			rig.rotation.x = lerpf(rig.rotation.x, _rig_base_rot_x, minf(delta * 8.0, 1.0))
+
 	if state == State.ATTACK:
-		if strike_pending and timer <= ATTACK_END - WINDUP:
+		if _attack_is_unparryable and _attack_is_boss_slam and _boss_warn_ring_mat != null:
+			var elapsed_atk: float = maxf(0.0, _attack_end_current - timer)
+			_boss_warn_ring_mat.set_shader_parameter("progress", clampf(elapsed_atk / maxf(_attack_windup_current, 0.05), 0.0, 1.0))
+		if strike_pending and timer <= _attack_end_current - _attack_windup_current:
 			strike_pending = false
 			tell.hide()
-			resolve_attack()
+			_clear_boss_warn_ring()
+			if _attack_is_unparryable:
+				_resolve_boss_unparryable_attack()
+			else:
+				resolve_attack()
+			_apply_role_visual_state()
 		if timer <= 0.0:
+			_attack_is_unparryable = false
+			_attack_is_boss_slam = false
 			state = State.IDLE
+			_apply_role_visual_state()
 			play(IDLE)
 	elif state == State.HURT and timer <= 0.0:
 		state = State.IDLE
 		play(IDLE)
 	elif (state == State.IDLE or state == State.CHASE) and is_instance_valid(target) and not finished_round:
-		track_target(delta)
+		if enemy_role == EnemyRole.RANGED_ARCHER:
+			_update_archer_ai(delta)
+		else:
+			track_target(delta)
 	move_and_slide()
+
+func _update_archer_ai(delta: float) -> void:
+	var offset: Vector3 = target_offset()
+	var distance: float = offset.length()
+	if distance > 0.01:
+		rotation.y = lerp_angle(rotation.y, atan2(offset.x, offset.z), minf(delta * 10.0, 1.0))
+	if distance > archer_attack_range:
+		_archer_phase = 0
+		if clips.current_animation != IDLE:
+			play(IDLE)
+		return
+	if _archer_phase == 0:
+		if cooldown <= 0.0:
+			_archer_phase = 1
+			_archer_aim_timer = 0.58
+			if clips.has_animation(RANGED_AIM_ANIM):
+				play(RANGED_AIM_ANIM, 1.0)
+			else:
+				play(IDLE)
+			CombatSFXScript.play(self, &"sfx_swing_sword_light", 1.48, -9.5, 0.03)
+	elif _archer_phase == 1:
+		_archer_aim_timer -= delta
+		# 拉弓朝天蓄力：上半身微仰，视觉明确指向天空抛射
+		rig.rotation.x = lerpf(rig.rotation.x, _rig_base_rot_x - deg_to_rad(22.0), minf(delta * 8.0, 1.0))
+		if _archer_aim_timer <= 0.0:
+			_archer_phase = 2
+			_archer_aim_timer = 0.42
+			if clips.has_animation(RANGED_SHOOT_ANIM):
+				play(RANGED_SHOOT_ANIM, 1.15)
+			_fire_archer_volley()
+	elif _archer_phase == 2:
+		_archer_aim_timer -= delta
+		rig.rotation.x = lerpf(rig.rotation.x, _rig_base_rot_x, minf(delta * 8.0, 1.0))
+		if _archer_aim_timer <= 0.0:
+			_archer_phase = 0
+			cooldown = archer_attack_interval
+			play(IDLE)
+
+func _fire_archer_volley() -> void:
+	if not is_instance_valid(target) or finished_round:
+		return
+	var host: Node = get_parent()
+	if not is_instance_valid(host):
+		return
+	# 锁定玩家当前落点（极微弱预判，绝不锁死跟踪，保证走位/闪避可躲开）
+	var lead: Vector3 = Vector3(target.velocity.x, 0.0, target.velocity.z) * 0.14
+	var target_pos: Vector3 = target.global_position + lead
+	var world_3d: World3D = get_world_3d()
+	if world_3d != null:
+		var ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+			Vector3(target_pos.x, target_pos.y + 4.0, target_pos.z),
+			Vector3(target_pos.x, target_pos.y - 4.0, target_pos.z),
+			1
+		)
+		var hit: Dictionary = world_3d.direct_space_state.intersect_ray(ray)
+		if not hit.is_empty():
+			target_pos.y = (hit["position"] as Vector3).y
+	var launch_pos: Vector3 = global_position + Vector3.UP * (1.55 * scale.y) + global_basis.z * 0.45
+	var strike: Node3D = ArrowRainStrikeScript.new() as Node3D
+	strike.call(
+		"configure",
+		self,
+		target,
+		launch_pos,
+		target_pos,
+		archer_warning_duration,
+		archer_impact_lead_time,
+		archer_ring_radius,
+		archer_damage,
+		archer_volley_count
+	)
+	host.add_child(strike)
+	CombatSFXScript.play(self, &"sfx_pierce_thrust", 1.38, -7.2, 0.04)
 
 func target_offset() -> Vector3:
 	var offset := target.global_position - global_position
@@ -1022,6 +1872,56 @@ func can_see_target() -> bool:
 	var query := PhysicsRayQueryParameters3D.create(
 		global_position + Vector3.UP * 0.9, target.global_position + Vector3.UP * 0.9, 1)
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+func _start_boss_unparryable_attack(distance: float) -> void:
+	state = State.ATTACK
+	_attack_is_unparryable = true
+	_attack_is_boss_slam = (_boss_unparryable_toggle % 2 == 0) or distance > 2.8
+	_boss_unparryable_toggle += 1
+	_boss_unparryable_cd = boss_unparryable_cooldown
+	_attack_windup_current = boss_unparryable_windup
+	_attack_end_current = boss_unparryable_windup + 0.62
+	timer = _attack_end_current
+	cooldown = 2.15
+	strike_pending = true
+	_apply_role_visual_state()
+	if _attack_is_boss_slam:
+		_spawn_boss_slam_ring()
+		var anim: StringName = HEAVY_SLAM_ANIM if clips.has_animation(HEAVY_SLAM_ANIM) else ATTACK
+		play(anim, clips.get_animation(anim).length / _attack_end_current)
+	else:
+		tell.show()
+		var anim: StringName = HEAVY_CLEAVE_ANIM if clips.has_animation(HEAVY_CLEAVE_ANIM) else ATTACK
+		play(anim, clips.get_animation(anim).length / _attack_end_current)
+	# 低沉危险红闪警报闷响
+	CombatSFXScript.play(self, &"sfx_heavy_slam_impact", 0.56, -4.8, 0.02)
+
+func _resolve_boss_unparryable_attack() -> void:
+	if not is_instance_valid(target) or finished_round:
+		return
+	var offset: Vector3 = target_offset()
+	var dist: float = offset.length()
+	var height_diff: float = target.global_position.y - global_position.y
+	var threatened: bool = false
+	if height_diff <= 0.90:
+		if _attack_is_boss_slam:
+			threatened = dist <= boss_unparryable_slam_radius
+			CombatSFXScript.play(self, &"sfx_heavy_slam_impact", 0.76, -3.5, 0.02)
+		else:
+			var reach_c: float = REACH * scale.x * 1.25
+			threatened = dist <= reach_c and offset.normalized().dot(global_basis.z) >= 0.35 and can_see_target()
+			CombatSFXScript.play(self, &"sfx_swing_zanbato_heavy", 0.72, -3.8, 0.02)
+	else:
+		CombatSFXScript.play(self, &"sfx_heavy_slam_impact" if _attack_is_boss_slam else &"sfx_swing_zanbato_heavy", 0.74, -3.8, 0.02)
+	if threatened:
+		var hit_dir: Vector3 = offset.normalized() if offset.length_squared() > 0.0001 else global_basis.z
+		var clash_pt: Vector3 = target.global_position + Vector3.UP * 1.12 - hit_dir * minf(0.85, dist * 0.5)
+		if target.has_method("receive_incoming_hit"):
+			if bool(target.receive_incoming_hit(self, clash_pt, hit_dir, boss_unparryable_damage, false, true)):
+				attack_resolved.emit(false, true)
+				return
+	var dodged: bool = target.dodging
+	attack_resolved.emit(threatened and not dodged, dodged)
 
 func track_target(delta: float) -> void:
 	var offset := target_offset()
@@ -1036,14 +1936,22 @@ func track_target(delta: float) -> void:
 	if distance > 0.01:
 		rotation.y = lerp_angle(rotation.y, atan2(offset.x, offset.z), minf(delta * 15.0, 1.0))
 	var in_front := offset.normalized().dot(global_basis.z) > 0.8
-	if distance < 1.56 and in_front and cooldown <= 0.0:
+	var atk_trigger_dist: float = 1.56 * maxf(1.0, scale.x * 0.88)
+	if enemy_role == EnemyRole.BOSS and _boss_unparryable_cd <= 0.0 and cooldown <= 0.0 and distance <= boss_unparryable_slam_radius * 0.92 and in_front:
+		_start_boss_unparryable_attack(distance)
+		return
+	if distance < atk_trigger_dist and in_front and cooldown <= 0.0:
 		state = State.ATTACK
+		_attack_is_unparryable = false
+		_attack_is_boss_slam = false
+		_attack_windup_current = WINDUP
+		_attack_end_current = ATTACK_END
 		timer = ATTACK_END
-		cooldown = 1.55
+		cooldown = 1.55 if enemy_role == EnemyRole.MELEE_MOB else 1.42
 		strike_pending = true
 		tell.show()
 		play(ATTACK, clips.get_animation(ATTACK).length / ATTACK_END)
-	elif distance > 1.24:
+	elif distance > atk_trigger_dist * 0.78:
 		if state != State.CHASE:
 			state = State.CHASE
 			play(RUN)
@@ -1057,7 +1965,9 @@ func resolve_attack() -> void:
 	if not is_instance_valid(target) or finished_round:
 		return
 	var offset := target_offset()
-	var threatened := offset.length() <= REACH and offset.normalized().dot(global_basis.z) >= 0.48
+	var height_diff: float = target.global_position.y - global_position.y
+	var scaled_reach: float = REACH * maxf(1.0, scale.x * 0.92)
+	var threatened := height_diff <= 0.90 and offset.length() <= scaled_reach and offset.normalized().dot(global_basis.z) >= 0.48
 	threatened = threatened and can_see_target()
 	if threatened:
 		# 受击判定结算最前端拦截：在伤害真正结算的这一帧交由玩家 Hurtbox / Combat 判定弹反与无敌帧
@@ -1065,13 +1975,18 @@ func resolve_attack() -> void:
 		var clash_pt := target.global_position + Vector3.UP * 1.12 - hit_dir * minf(0.82, offset.length() * 0.5)
 		var combat := target.get_node_or_null("Combat")
 		var was_deflect_window: bool = combat != null and combat.has_method("is_deflect_window_active") and bool(combat.is_deflect_window_active())
+		var hit_dmg: float = 20.0
+		if enemy_role == EnemyRole.ELITE:
+			hit_dmg = 24.0
+		elif enemy_role == EnemyRole.BOSS:
+			hit_dmg = 28.0
 		if target.has_method("receive_incoming_hit"):
-			if bool(target.receive_incoming_hit(self, clash_pt, hit_dir, 20.0, false)):
+			if bool(target.receive_incoming_hit(self, clash_pt, hit_dir, hit_dmg, false, false)):
 				if not was_deflect_window:
 					attack_resolved.emit(false, true)
 				return
 		elif combat != null and combat.has_method("try_intercept_incoming_hit"):
-			if bool(combat.try_intercept_incoming_hit(self, clash_pt, hit_dir, 20.0, false)):
+			if bool(combat.try_intercept_incoming_hit(self, clash_pt, hit_dir, hit_dmg, false, false)):
 				if not was_deflect_window:
 					attack_resolved.emit(false, true)
 				return
@@ -1082,13 +1997,21 @@ func on_deflected(_defender: Node3D, _clash_point: Vector3) -> void:
 	if state == State.DEAD or finished_round:
 		return
 	tell.hide()
+	_clear_boss_warn_ring()
 	strike_pending = false
+	_attack_is_unparryable = false
+	_attack_is_boss_slam = false
+	if state == State.WEAKENED:
+		return
 	state = State.HURT
 	timer = maxf(timer, 0.78)
+	_apply_role_visual_state()
 	play(HURT)
 
 func apply_launch(upward_speed: float) -> void:
 	if state == State.DEAD or finished_round or upward_speed <= 0.0:
+		return
+	if is_armored() or state == State.WEAKENED:
 		return
 	velocity.y = maxf(velocity.y, upward_speed)
 	if is_on_floor():
@@ -1097,34 +2020,23 @@ func apply_launch(upward_speed: float) -> void:
 func receive_hit(amount: float) -> void:
 	if state == State.DEAD or finished_round:
 		return
-	var final_damage: float = amount * (armor_shatter_damage_mult if armor_shatter_timer > 0.0 else 1.0)
+	var final_damage: float = amount * _compute_damage_multiplier()
 	health = maxf(0.0, health - final_damage)
 	_hp_trail_hold_timer = HP_TRAIL_HOLD_SEC
-	flash_duration = 0.12
-	flash_timer = flash_duration
-	flash_material.set_shader_parameter("flash_color", Color(1.0, 0.82, 0.56))
-	flash_material.set_shader_parameter("strength", 1.0)
-	for mesh in meshes:
-		mesh.material_overlay = flash_material
-	tell.hide()
-	strike_pending = false
+	var flash_col: Color = Color(0.74, 0.70, 0.62) if is_armored() else Color(1.0, 0.82, 0.56)
+	_set_hit_flash(flash_col, 0.65 if is_armored() else 1.0, 0.12)
 	if health == 0.0:
-		state = State.DEAD
-		collision_layer = 0
-		velocity = Vector3.ZERO
-		_elec_stun_shake_timer = 0.0
-		if is_instance_valid(_recoil_tilt_tween):
-			_recoil_tilt_tween.kill()
-			_recoil_tilt_tween = null
-		rig.rotation.x = _rig_base_rot_x
-		active_element_mark = &""
-		mark_source_cast_id = 0
-		resonance_immunity_timer = 0.0
-		_clear_resonance_status_effects()
-		_refresh_element_mark_visual(false)
-		play(DEATH)
-		defeated.emit()
+		_handle_death()
+	elif is_armored():
+		# 有架势霸体期间：绝不被常规攻击或技能打断当前动作
+		pass
+	elif state == State.WEAKENED:
+		# 虚弱期间保持虚弱状态，由技能命中回调提供抽搐反馈，不提前结束虚弱
+		pass
 	else:
+		tell.hide()
+		strike_pending = false
+		_archer_phase = 0
 		state = State.HURT
 		timer = 0.31
 		play(HURT)
@@ -1132,42 +2044,41 @@ func receive_hit(amount: float) -> void:
 	health_changed.emit()
 
 func apply_stagger(duration: float) -> void:
+	if is_armored() or state == State.WEAKENED:
+		return
 	if state == State.HURT:
 		timer = maxf(timer, duration)
 
 func apply_hit_reaction(impulse_dir: Vector3, knockback: float, hitstop_sec: float, tint: Color) -> void:
 	if state == State.DEAD or finished_round:
 		return
+	if is_armored():
+		hit_shake_timer = maxf(hit_shake_timer, 0.07)
+		_set_hit_flash(Color(0.80, 0.74, 0.62), 0.55, 0.10)
+		return
 	hitstop_timer = maxf(hitstop_timer, hitstop_sec)
 	hit_shake_timer = maxf(hit_shake_timer, hitstop_sec + 0.09)
 	var flat := Vector3(impulse_dir.x, 0.0, impulse_dir.z)
-	if not flat.is_zero_approx() and knockback > 0.0:
-		knockback_velocity = flat.normalized() * knockback
-	flash_duration = maxf(hitstop_sec + 0.09, 0.14)
-	flash_timer = maxf(flash_timer, flash_duration)
-	flash_material.set_shader_parameter("flash_color", tint.lerp(Color.WHITE, 0.35))
-	flash_material.set_shader_parameter("strength", 1.15)
-	for mesh in meshes:
-		mesh.material_overlay = flash_material
+	var eff_kb: float = minf(knockback, weakened_knockback_cap) if state == State.WEAKENED else knockback
+	if not flat.is_zero_approx() and eff_kb > 0.0:
+		knockback_velocity = flat.normalized() * eff_kb
+	_set_hit_flash(tint.lerp(Color.WHITE, 0.35), 1.15, maxf(hitstop_sec + 0.09, 0.14))
 
 ## 第 1 拍先导引雷锁定触身受击反馈（0.10s ~ 0.30s）：电麻定身 + 高频微抖 + 冷白瞬闪，无缝衔接 0.30s 主雷砸地引爆
 func apply_lightning_stun_pulse(stun_duration: float = 0.28, hitstop_sec: float = 0.18,
 		shake_duration: float = 0.24, flash_tint: Color = Color(0.76, 0.93, 1.0)) -> void:
 	if state == State.DEAD or finished_round:
 		return
+	_elec_stun_shake_timer = maxf(_elec_stun_shake_timer, maxf(shake_duration, 0.22))
+	_set_hit_flash(flash_tint.lerp(Color.WHITE, 0.58), 1.32, maxf(0.20, hitstop_sec))
+	if is_armored() or state == State.WEAKENED:
+		return
 	tell.hide()
 	strike_pending = false
+	_archer_phase = 0
 	state = State.HURT
 	timer = maxf(timer, maxf(stun_duration, 0.26))
 	hitstop_timer = maxf(hitstop_timer, maxf(hitstop_sec, 0.18))
-	_elec_stun_shake_timer = maxf(_elec_stun_shake_timer, maxf(shake_duration, 0.22))
-	flash_duration = maxf(0.20, hitstop_sec)
-	flash_timer = maxf(flash_timer, flash_duration)
-	flash_material.set_shader_parameter("flash_color", flash_tint.lerp(Color.WHITE, 0.58))
-	flash_material.set_shader_parameter("strength", 1.32)
-	for mesh: Node in meshes:
-		if mesh is GeometryInstance3D:
-			(mesh as GeometryInstance3D).material_overlay = flash_material
 
 ## 第 2 拍火爆引燃重受击反馈（0.26s）：大幅后仰硬直 + 清晰击退位移 + 明显血条延迟白段
 func apply_heavy_blast_knockback(impulse_dir: Vector3, knockback: float, stagger_sec: float,
@@ -1176,8 +2087,17 @@ func apply_heavy_blast_knockback(impulse_dir: Vector3, knockback: float, stagger
 		return
 	_elec_stun_shake_timer = 0.0
 	_hp_trail_hold_timer = maxf(_hp_trail_hold_timer, 0.34)
+	if is_armored():
+		apply_hit_reaction(impulse_dir, 0.0, 0.0, tint)
+		return
+	if state == State.WEAKENED:
+		apply_hit_reaction(impulse_dir, minf(knockback, weakened_knockback_cap), hitstop_sec * 0.6, tint)
+		if clips.has_animation(HURT):
+			play(HURT, 0.95)
+		return
 	tell.hide()
 	strike_pending = false
+	_archer_phase = 0
 	state = State.HURT
 	timer = maxf(timer, stagger_sec)
 	play(HURT, 0.80)
@@ -1199,7 +2119,10 @@ func end_round() -> void:
 	if state == State.DEAD:
 		return
 	tell.hide()
+	_clear_boss_warn_ring()
 	strike_pending = false
+	_attack_is_unparryable = false
+	_attack_is_boss_slam = false
 	state = State.IDLE
 	play(IDLE)
 

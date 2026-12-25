@@ -454,8 +454,8 @@ static func play_deflect_gold(context: Node, volume_db: float = -3.2) -> void:
 		_play_stream_internal(context, &"sfx_heavy_slam_impact", sub_stream, 0.66, clampf(volume_db - 2.2, -12.0, -4.5), 0.01, BUS_RESONANCE, true)
 
 
-## 弹反瞬间“世界一静”音频抽空：对 SFX 总线施加短暂低通滤波（真实时间驱动），主共鸣走 Resonance 总线直冲而出
-static func trigger_parry_audio_vacuum(context: Node, duration_real_sec: float = 0.22) -> void:
+## 弹反瞬间“世界一静”音频抽空：对 SFX 总线施加低通滤波（真实时间驱动），与新慢放时长同步停留后平滑恢复
+static func trigger_parry_audio_vacuum(context: Node, hold_real_sec: float = 0.50, recover_real_sec: float = 0.24) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	if context == null or not is_instance_valid(context) or not context.is_inside_tree():
@@ -488,12 +488,45 @@ static func trigger_parry_audio_vacuum(context: Node, duration_real_sec: float =
 		_parry_lpf_tween = null
 	AudioServer.set_bus_effect_enabled(bus_idx, eff_idx, true)
 	lpf_eff.cutoff_hz = PARRY_LPF_VACUUM_HZ
-	var hold_t: float = maxf(duration_real_sec * 0.58, 0.08)
-	var recover_t: float = maxf(duration_real_sec - hold_t, 0.06)
+	var hold_t: float = maxf(hold_real_sec, 0.05)
+	var recover_t: float = maxf(recover_real_sec, 0.06)
 	var tw: Tween = context.create_tween()
 	tw.set_ignore_time_scale(true)
 	tw.tween_interval(hold_t)
-	tw.tween_property(lpf_eff, "cutoff_hz", PARRY_LPF_OPEN_HZ, recover_t).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lpf_eff, "cutoff_hz", PARRY_LPF_OPEN_HZ, recover_t).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(func() -> void:
+		if _parry_lpf_bus_idx >= 0 and _parry_lpf_effect_idx >= 0 and _parry_lpf_effect_idx < AudioServer.get_bus_effect_count(_parry_lpf_bus_idx):
+			AudioServer.set_bus_effect_enabled(_parry_lpf_bus_idx, _parry_lpf_effect_idx, false)
+	)
+	_parry_lpf_tween = tw
+
+
+## 左键出反击或闪避中断时，平滑提前将音频低通滤波器拉回常态（真实时间驱动）
+static func recover_parry_audio_vacuum(context: Node, recover_real_sec: float = 0.12) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if _parry_lpf_bus_idx < 0 or _parry_lpf_effect_idx < 0:
+		return
+	if _parry_lpf_bus_idx >= AudioServer.bus_count or _parry_lpf_effect_idx >= AudioServer.get_bus_effect_count(_parry_lpf_bus_idx):
+		return
+	if not AudioServer.is_bus_effect_enabled(_parry_lpf_bus_idx, _parry_lpf_effect_idx):
+		if is_instance_valid(_parry_lpf_tween):
+			_parry_lpf_tween.kill()
+			_parry_lpf_tween = null
+		return
+	if context == null or not is_instance_valid(context) or not context.is_inside_tree() or recover_real_sec <= 0.005:
+		reset_parry_audio_vacuum()
+		return
+	var lpf_eff := AudioServer.get_bus_effect(_parry_lpf_bus_idx, _parry_lpf_effect_idx) as AudioEffectLowPassFilter
+	if lpf_eff == null:
+		reset_parry_audio_vacuum()
+		return
+	if is_instance_valid(_parry_lpf_tween):
+		_parry_lpf_tween.kill()
+		_parry_lpf_tween = null
+	var tw: Tween = context.create_tween()
+	tw.set_ignore_time_scale(true)
+	tw.tween_property(lpf_eff, "cutoff_hz", PARRY_LPF_OPEN_HZ, maxf(recover_real_sec, 0.02)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(func() -> void:
 		if _parry_lpf_bus_idx >= 0 and _parry_lpf_effect_idx >= 0 and _parry_lpf_effect_idx < AudioServer.get_bus_effect_count(_parry_lpf_bus_idx):
 			AudioServer.set_bus_effect_enabled(_parry_lpf_bus_idx, _parry_lpf_effect_idx, false)

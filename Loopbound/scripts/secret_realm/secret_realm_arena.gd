@@ -12,11 +12,15 @@ const COMBAT_SKILL_HUD_SCRIPT: Script = preload("res://scripts/ui/combat_skill_h
 const ENCHANT_OVERLAY_SCENE: PackedScene = preload("res://scenes/ui/EnchantSelectionOverlay.tscn")
 const RUN_SUMMARY_SCENE: PackedScene = preload("res://scenes/ui/RunSummaryOverlay.tscn")
 const GUARD_SCENE: PackedScene = preload("res://scenes/enemies/ruins_guard.tscn")
+const GUARD_SCRIPT: GDScript = preload("res://scripts/enemies/ruins_guard.gd")
+const SPAWN_PORTAL_SCRIPT: GDScript = preload("res://scripts/enemies/enemy_spawn_portal.gd")
 const UIStyle: GDScript = preload("res://assets/ui/theme/loopbound_ui_style.gd")
 const CALLIGRAPHY_FONT_PATH: String = "res://assets/fonts/MaShanZheng-Regular.ttf"
 const DECAL_GROUND_VISUAL_LAYER_BIT: int = 1 << 9
 
 @export_range(1, 5, 1) var initial_stage_index: int = 1
+@export var portal_min_player_distance: float = 4.5
+@export var boss_reinforce_hp_ratio: float = 0.55
 
 var current_stage_index: int = 1
 var _combat: Node = null
@@ -35,6 +39,10 @@ var _transition_vignette: TextureRect = null
 var _portal_rift_vfx: MeshInstance3D = null
 
 var _stage_enemies: Array[CharacterBody3D] = []
+var _active_portals: Array[Node3D] = []
+var _current_wave_index: int = 0
+var _boss_enemy: CharacterBody3D = null
+var _boss_reinforce_triggered: bool = false
 var _portal_unlocked: bool = false
 var _stage_cleared_handled: bool = false
 var _is_transitioning: bool = false
@@ -81,29 +89,130 @@ const STAGE_OBSTACLE_MAP: Dictionary = {
 }
 
 
-## 5 关对应测试波次配置（刷怪偏移基于台心安全开阔区，避开第 2~4 关掩体碰撞体）
+## 秘境 1~5 关多波次刷怪编排（role: "melee" / "archer" / "elite" / "boss"；rim: true 表示固定刷在边缘驻守区）
 const STAGE_WAVE_CONFIGS: Dictionary = {
 	1: [
-		{"offset": Vector3(-3.0, 0.0, -3.5), "hp": 650.0, "scale": 1.0, "name": "荒墟守卫"},
-		{"offset": Vector3(3.0, 0.0, -4.2), "hp": 650.0, "scale": 1.0, "name": "荒墟守卫"},
+		{
+			"use_portal": false,
+			"enemies": [
+				{"role": "melee", "offset": Vector3(-3.6, 0.0, -3.4), "hp": 580.0, "name": "荒墟步卒"},
+				{"role": "melee", "offset": Vector3(0.0, 0.0, -5.2), "hp": 580.0, "name": "荒墟步卒"},
+				{"role": "melee", "offset": Vector3(3.6, 0.0, -3.4), "hp": 580.0, "name": "荒墟步卒"},
+			],
+		},
+		{
+			"use_portal": true,
+			"trigger_alive_lte": 1,
+			"enemies": [
+				{"role": "melee", "offset": Vector3(-5.0, 0.0, -2.5), "hp": 600.0, "name": "荒墟步卒"},
+				{"role": "melee", "offset": Vector3(0.0, 0.0, -6.5), "hp": 600.0, "name": "荒墟步卒"},
+				{"role": "melee", "offset": Vector3(5.0, 0.0, -2.5), "hp": 600.0, "name": "荒墟步卒"},
+				{"role": "archer", "rim": true, "offset": Vector3(-16.5, 0.0, -10.5), "hp": 360.0, "name": "游墟弓手"},
+				{"role": "archer", "rim": true, "offset": Vector3(16.5, 0.0, -10.5), "hp": 360.0, "name": "游墟弓手"},
+			],
+		},
 	],
 	2: [
-		{"offset": Vector3(-2.6, 0.0, -2.8), "hp": 750.0, "scale": 1.0, "name": "断柱守卫"},
-		{"offset": Vector3(2.8, 0.0, -3.6), "hp": 750.0, "scale": 1.0, "name": "断柱守卫"},
+		{
+			"use_portal": false,
+			"enemies": [
+				{"role": "melee", "offset": Vector3(-3.2, 0.0, -3.0), "hp": 660.0, "name": "断柱步卒"},
+				{"role": "melee", "offset": Vector3(0.0, 0.0, -5.0), "hp": 660.0, "name": "断柱步卒"},
+				{"role": "melee", "offset": Vector3(3.2, 0.0, -3.0), "hp": 660.0, "name": "断柱步卒"},
+				{"role": "archer", "rim": true, "offset": Vector3(-17.0, 0.0, -9.5), "hp": 380.0, "name": "断柱弓手"},
+				{"role": "archer", "rim": true, "offset": Vector3(17.0, 0.0, -9.5), "hp": 380.0, "name": "断柱弓手"},
+			],
+		},
+		{
+			"use_portal": true,
+			"trigger_alive_lte": 1,
+			"enemies": [
+				{"role": "melee", "offset": Vector3(-5.8, 0.0, -1.8), "hp": 680.0, "name": "断柱步卒"},
+				{"role": "melee", "offset": Vector3(-2.4, 0.0, -6.2), "hp": 680.0, "name": "断柱步卒"},
+				{"role": "melee", "offset": Vector3(2.4, 0.0, -6.2), "hp": 680.0, "name": "断柱步卒"},
+				{"role": "melee", "offset": Vector3(5.8, 0.0, -1.8), "hp": 680.0, "name": "断柱步卒"},
+				{"role": "archer", "rim": true, "offset": Vector3(-17.5, 0.0, 6.5), "hp": 380.0, "name": "断柱弓手"},
+				{"role": "archer", "rim": true, "offset": Vector3(17.5, 0.0, 6.5), "hp": 380.0, "name": "断柱弓手"},
+			],
+		},
 	],
 	3: [
-		{"offset": Vector3(0.0, 0.0, -4.6), "hp": 1350.0, "scale": 1.18, "name": "穿云镇守"},
-		{"offset": Vector3(3.6, 0.0, -1.8), "hp": 650.0, "scale": 1.0, "name": "穿云护卫"},
+		{
+			"use_portal": false,
+			"enemies": [
+				{"role": "melee", "offset": Vector3(-3.5, 0.0, -3.2), "hp": 700.0, "name": "穿云步卒"},
+				{"role": "melee", "offset": Vector3(0.0, 0.0, -5.2), "hp": 700.0, "name": "穿云步卒"},
+				{"role": "melee", "offset": Vector3(3.5, 0.0, -3.2), "hp": 700.0, "name": "穿云步卒"},
+				{"role": "archer", "rim": true, "offset": Vector3(-17.0, 0.0, -10.0), "hp": 400.0, "name": "穿云弓手"},
+				{"role": "archer", "rim": true, "offset": Vector3(17.0, 0.0, -10.0), "hp": 400.0, "name": "穿云弓手"},
+			],
+		},
+		{
+			"use_portal": true,
+			"trigger_alive_lte": 1,
+			"enemies": [
+				{"role": "elite", "offset": Vector3(0.0, 0.0, -6.0), "hp": 1550.0, "name": "穿云镇守 · 精英"},
+				{"role": "melee", "offset": Vector3(-4.8, 0.0, -3.2), "hp": 700.0, "name": "穿云护卫"},
+				{"role": "melee", "offset": Vector3(4.8, 0.0, -3.2), "hp": 700.0, "name": "穿云护卫"},
+				{"role": "archer", "rim": true, "offset": Vector3(0.0, 0.0, -19.5), "hp": 400.0, "name": "穿云弓手"},
+			],
+		},
 	],
 	4: [
-		{"offset": Vector3(-3.2, 0.0, -2.5), "hp": 800.0, "scale": 1.0, "name": "残垣守卫"},
-		{"offset": Vector3(0.0, 0.0, -5.0), "hp": 800.0, "scale": 1.0, "name": "残垣守卫"},
-		{"offset": Vector3(3.2, 0.0, -2.5), "hp": 800.0, "scale": 1.0, "name": "残垣守卫"},
+		{
+			"use_portal": false,
+			"enemies": [
+				{"role": "melee", "offset": Vector3(-4.6, 0.0, -2.6), "hp": 740.0, "name": "残垣步卒"},
+				{"role": "melee", "offset": Vector3(-1.8, 0.0, -5.2), "hp": 740.0, "name": "残垣步卒"},
+				{"role": "melee", "offset": Vector3(1.8, 0.0, -5.2), "hp": 740.0, "name": "残垣步卒"},
+				{"role": "melee", "offset": Vector3(4.6, 0.0, -2.6), "hp": 740.0, "name": "残垣步卒"},
+				{"role": "archer", "rim": true, "offset": Vector3(-17.2, 0.0, -9.8), "hp": 420.0, "name": "残垣弓手"},
+				{"role": "archer", "rim": true, "offset": Vector3(17.2, 0.0, -9.8), "hp": 420.0, "name": "残垣弓手"},
+			],
+		},
+		{
+			"use_portal": true,
+			"trigger_alive_lte": 2,
+			"enemies": [
+				{"role": "elite", "offset": Vector3(-2.8, 0.0, -6.4), "hp": 1680.0, "name": "残垣重甲 · 精英"},
+				{"role": "melee", "offset": Vector3(-5.8, 0.0, -2.0), "hp": 740.0, "name": "残垣步卒"},
+				{"role": "melee", "offset": Vector3(2.8, 0.0, -5.0), "hp": 740.0, "name": "残垣步卒"},
+				{"role": "melee", "offset": Vector3(5.8, 0.0, -2.0), "hp": 740.0, "name": "残垣步卒"},
+				{"role": "archer", "rim": true, "offset": Vector3(-18.0, 0.0, 6.0), "hp": 420.0, "name": "残垣弓手"},
+				{"role": "archer", "rim": true, "offset": Vector3(18.0, 0.0, 6.0), "hp": 420.0, "name": "残垣弓手"},
+			],
+		},
+		{
+			"use_portal": true,
+			"trigger_alive_lte": 2,
+			"enemies": [
+				{"role": "elite", "offset": Vector3(2.8, 0.0, -6.4), "hp": 1750.0, "name": "残垣都统 · 精英"},
+				{"role": "melee", "offset": Vector3(-4.5, 0.0, -4.0), "hp": 760.0, "name": "残垣步卒"},
+				{"role": "melee", "offset": Vector3(4.5, 0.0, -4.0), "hp": 760.0, "name": "残垣步卒"},
+				{"role": "archer", "rim": true, "offset": Vector3(-15.5, 0.0, -13.0), "hp": 420.0, "name": "残垣弓手"},
+				{"role": "archer", "rim": true, "offset": Vector3(15.5, 0.0, -13.0), "hp": 420.0, "name": "残垣弓手"},
+			],
+		},
 	],
 	5: [
-		{"offset": Vector3(0.0, 0.0, -5.2), "hp": 1800.0, "scale": 1.25, "name": "绝顶玄甲卫"},
-		{"offset": Vector3(-4.0, 0.0, -2.4), "hp": 750.0, "scale": 1.0, "name": "绝顶侍卫"},
-		{"offset": Vector3(4.0, 0.0, -2.4), "hp": 750.0, "scale": 1.0, "name": "绝顶侍卫"},
+		{
+			"use_portal": false,
+			"enemies": [
+				{"role": "boss", "offset": Vector3(0.0, 0.0, -6.2), "hp": 2800.0, "name": "绝顶玄甲尊 · 统领"},
+				{"role": "archer", "rim": true, "offset": Vector3(-17.5, 0.0, -10.0), "hp": 440.0, "name": "绝顶弓卫"},
+				{"role": "archer", "rim": true, "offset": Vector3(17.5, 0.0, -10.0), "hp": 440.0, "name": "绝顶弓卫"},
+			],
+		},
+		{
+			"use_portal": true,
+			"trigger_boss_phase": true,
+			"enemies": [
+				{"role": "melee", "offset": Vector3(-5.5, 0.0, -3.5), "hp": 760.0, "name": "绝顶禁卫"},
+				{"role": "melee", "offset": Vector3(5.5, 0.0, -3.5), "hp": 760.0, "name": "绝顶禁卫"},
+				{"role": "archer", "rim": true, "offset": Vector3(-18.0, 0.0, 7.0), "hp": 440.0, "name": "绝顶弓卫"},
+				{"role": "archer", "rim": true, "offset": Vector3(18.0, 0.0, 7.0), "hp": 440.0, "name": "绝顶弓卫"},
+			],
+		},
 	],
 }
 
@@ -726,13 +835,19 @@ func _start_stage(stage_index: int, play_fade_in: bool = false) -> void:
 		player.is_dead = false
 		player.ui_input_blocked = false
 		if RunManager != null:
-			player.current_hp = RunManager.player_hp
+			if player.has_method("set_health"):
+				player.set_health(RunManager.player_hp, RunManager.player_max_hp, true)
+			else:
+				player.current_hp = RunManager.player_hp
 	if RunManager != null:
 		RunManager.current_stage = current_stage_index
 		RunManager.set_state(RunManager.RunState.IN_STAGE_COMBAT)
 		RunManager.apply_run_state_to_combat(_combat)
-	if is_instance_valid(_skill_hud) and _skill_hud.has_method("refresh_all_slots"):
-		_skill_hud.refresh_all_slots()
+	if is_instance_valid(_skill_hud):
+		if _skill_hud.has_method("refresh_all_slots"):
+			_skill_hud.refresh_all_slots()
+		if _skill_hud.has_method("reset_hud_state") and is_instance_valid(player):
+			_skill_hud.reset_hud_state(float(player.get("current_hp")), float(player.get("max_hp")))
 
 	_spawn_stage_wave(current_stage_index)
 	_show_stage_title_banner(current_stage_index)
@@ -771,30 +886,138 @@ func _show_stage_title_banner(stage_index: int) -> void:
 
 
 func _spawn_stage_wave(stage_index: int) -> void:
-	var wave: Array = STAGE_WAVE_CONFIGS.get(stage_index, STAGE_WAVE_CONFIGS[1]) as Array
+	_current_wave_index = 0
+	_boss_enemy = null
+	_boss_reinforce_triggered = false
+	var waves: Array = STAGE_WAVE_CONFIGS.get(stage_index, STAGE_WAVE_CONFIGS[1]) as Array
+	if waves.is_empty():
+		return
+	_dispatch_wave(stage_index, 0)
+
+
+func _role_from_string(role_str: String) -> int:
+	match role_str:
+		"archer":
+			return GUARD_SCRIPT.EnemyRole.RANGED_ARCHER
+		"elite":
+			return GUARD_SCRIPT.EnemyRole.ELITE
+		"boss":
+			return GUARD_SCRIPT.EnemyRole.BOSS
+		_:
+			return GUARD_SCRIPT.EnemyRole.MELEE_MOB
+
+
+func _dispatch_wave(stage_index: int, wave_idx: int) -> void:
+	var waves: Array = STAGE_WAVE_CONFIGS.get(stage_index, STAGE_WAVE_CONFIGS[1]) as Array
+	if wave_idx < 0 or wave_idx >= waves.size():
+		return
+	_current_wave_index = wave_idx
+	var wave_def: Dictionary = waves[wave_idx] as Dictionary
+	var use_portal: bool = bool(wave_def.get("use_portal", wave_idx > 0))
+	var enemies_spec: Array = wave_def.get("enemies", []) as Array
 	var yaw_rad: float = deg_to_rad(float(STAGE_ROTATION_DEGREES.get(stage_index, 0.0)))
-	for spec: Dictionary in wave:
+	for spec_var: Variant in enemies_spec:
+		var spec: Dictionary = spec_var as Dictionary
 		var local_offset: Vector3 = spec.get("offset", Vector3(0.0, 0.0, -3.5)) as Vector3
-		var world_pos: Vector3 = local_offset.rotated(Vector3.UP, yaw_rad)
-		world_pos.y = _sample_ground_y(world_pos)
-		var enemy: CharacterBody3D = GUARD_SCENE.instantiate() as CharacterBody3D
-		enemy.max_health = float(spec.get("hp", 700.0))
-		enemy.position = world_pos
-		enemy.target = player
-		var scl: float = float(spec.get("scale", 1.0))
-		if absf(scl - 1.0) > 0.01:
-			enemy.scale = Vector3(scl, scl, scl)
-		if is_instance_valid(player):
-			var to_p: Vector3 = player.global_position - world_pos
-			to_p.y = 0.0
-			if to_p.length_squared() > 0.01:
-				enemy.rotation.y = atan2(to_p.x, to_p.z)
-		enemy.defeated.connect(_on_stage_enemy_defeated.bind(enemy))
-		add_child(enemy)
-		var name_lbl: Label3D = enemy.get_node_or_null("OverheadEnemyName") as Label3D
-		if name_lbl != null:
-			name_lbl.text = String(spec.get("name", "荒墟守卫"))
-		_stage_enemies.append(enemy)
+		var is_rim: bool = bool(spec.get("rim", false)) or String(spec.get("role", "melee")) == "archer"
+		var preferred_pos: Vector3 = local_offset.rotated(Vector3.UP, yaw_rad)
+		var safe_pos: Vector3 = _resolve_safe_spawn_position(preferred_pos, is_rim)
+		if use_portal:
+			_spawn_enemy_via_portal(spec, safe_pos)
+		else:
+			_spawn_single_enemy(spec, safe_pos, false)
+
+
+func _spawn_enemy_via_portal(spec: Dictionary, world_pos: Vector3) -> void:
+	var portal: Node3D = SPAWN_PORTAL_SCRIPT.new() as Node3D
+	portal.position = world_pos
+	if is_instance_valid(player):
+		var to_p: Vector3 = player.global_position - world_pos
+		to_p.y = 0.0
+		if to_p.length_squared() > 0.01:
+			portal.rotation.y = atan2(to_p.x, to_p.z)
+	add_child(portal)
+	_active_portals.append(portal)
+	portal.connect("spawn_ready", func(p: Node3D) -> void:
+		if _stage_cleared_handled or _run_ended or not is_instance_valid(p):
+			return
+		_spawn_single_enemy(spec, world_pos, true)
+	)
+	portal.connect("portal_finished", func(p: Node3D) -> void:
+		_active_portals.erase(p)
+		_check_wave_and_stage_progression()
+	)
+
+
+func _spawn_single_enemy(spec: Dictionary, world_pos: Vector3, from_portal: bool) -> CharacterBody3D:
+	var enemy: CharacterBody3D = GUARD_SCENE.instantiate() as CharacterBody3D
+	var role_enum: int = _role_from_string(String(spec.get("role", "melee")))
+	var hp: float = float(spec.get("hp", 650.0))
+	var enemy_name: String = String(spec.get("name", "荒墟守卫"))
+	var custom_scale: float = float(spec.get("scale", -1.0))
+	if enemy.has_method("configure_role"):
+		enemy.configure_role(role_enum, hp, enemy_name, custom_scale)
+	else:
+		enemy.max_health = hp
+	enemy.position = world_pos
+	enemy.target = player
+	if is_instance_valid(player):
+		var to_p: Vector3 = player.global_position - world_pos
+		to_p.y = 0.0
+		if to_p.length_squared() > 0.01:
+			enemy.rotation.y = atan2(to_p.x, to_p.z)
+	enemy.defeated.connect(_on_stage_enemy_defeated.bind(enemy))
+	if role_enum == GUARD_SCRIPT.EnemyRole.BOSS:
+		_boss_enemy = enemy
+		if enemy.has_signal("health_changed"):
+			enemy.health_changed.connect(_on_boss_state_tick)
+		if enemy.has_signal("weakened_recovered"):
+			enemy.weakened_recovered.connect(_on_boss_weakened_recovered)
+	add_child(enemy)
+	if from_portal and enemy.has_method("play_portal_spawn_entrance"):
+		enemy.play_portal_spawn_entrance()
+	_stage_enemies.append(enemy)
+	return enemy
+
+
+func _is_spawn_pos_clear(pos: Vector3, is_rim: bool) -> bool:
+	var r_xz: float = Vector2(pos.x, pos.z).length()
+	if r_xz > 23.2:
+		return false
+	if is_rim and r_xz < 15.0:
+		return false
+	if is_instance_valid(player):
+		var p_xz: Vector2 = Vector2(player.global_position.x, player.global_position.z)
+		if p_xz.distance_to(Vector2(pos.x, pos.z)) < portal_min_player_distance:
+			return false
+	var world_3d: World3D = get_world_3d()
+	if world_3d != null:
+		var q: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
+		var sph: SphereShape3D = SphereShape3D.new()
+		sph.radius = 1.15
+		q.shape = sph
+		q.collision_mask = 1
+		q.transform = Transform3D(Basis.IDENTITY, Vector3(pos.x, pos.y + 1.25, pos.z))
+		if not world_3d.direct_space_state.intersect_shape(q, 1).is_empty():
+			return false
+	return true
+
+
+func _resolve_safe_spawn_position(preferred: Vector3, is_rim: bool) -> Vector3:
+	var base: Vector3 = preferred
+	base.y = _sample_ground_y(base)
+	if _is_spawn_pos_clear(base, is_rim):
+		return base
+	var base_angle: float = atan2(preferred.z, preferred.x)
+	var base_radius: float = clampf(Vector2(preferred.x, preferred.z).length(), 17.5 if is_rim else 5.0, 22.0)
+	for step_i: int in range(1, 16):
+		var ang_off: float = float((step_i + 1) / 2) * 0.34 * (1.0 if (step_i % 2 == 0) else -1.0)
+		var rad: float = base_radius if is_rim else clampf(base_radius + (float(step_i % 3) - 1.0) * 2.2, 4.5, 19.0)
+		var cand: Vector3 = Vector3(cos(base_angle + ang_off) * rad, 0.0, sin(base_angle + ang_off) * rad)
+		cand.y = _sample_ground_y(cand)
+		if _is_spawn_pos_clear(cand, is_rim):
+			return cand
+	return base
 
 
 func _sample_ground_y(pos: Vector3) -> float:
@@ -812,10 +1035,17 @@ func _sample_ground_y(pos: Vector3) -> float:
 
 
 func _clear_stage_enemies() -> void:
+	for p: Node3D in _active_portals:
+		if is_instance_valid(p):
+			p.queue_free()
+	_active_portals.clear()
 	for e: CharacterBody3D in _stage_enemies:
 		if is_instance_valid(e):
 			e.queue_free()
 	_stage_enemies.clear()
+	_boss_enemy = null
+	_boss_reinforce_triggered = false
+	_current_wave_index = 0
 
 
 func _count_alive_enemies() -> int:
@@ -826,19 +1056,75 @@ func _count_alive_enemies() -> int:
 	return alive
 
 
+func _on_boss_state_tick() -> void:
+	if _boss_reinforce_triggered or _stage_cleared_handled or _run_ended:
+		return
+	if not is_instance_valid(_boss_enemy):
+		return
+	var hp_ratio: float = float(_boss_enemy.get("health")) / maxf(float(_boss_enemy.get("max_health")), 1.0)
+	if hp_ratio < boss_reinforce_hp_ratio:
+		_trigger_boss_reinforcement_wave()
+
+
+func _on_boss_weakened_recovered() -> void:
+	if _boss_reinforce_triggered or _stage_cleared_handled or _run_ended:
+		return
+	_trigger_boss_reinforcement_wave()
+
+
+func _trigger_boss_reinforcement_wave() -> void:
+	var waves: Array = STAGE_WAVE_CONFIGS.get(current_stage_index, []) as Array
+	if _current_wave_index + 1 < waves.size():
+		_boss_reinforce_triggered = true
+		_dispatch_wave(current_stage_index, _current_wave_index + 1)
+
+
 func _on_stage_enemy_defeated(_enemy: CharacterBody3D) -> void:
 	if _stage_cleared_handled or _run_ended:
 		return
-	if _count_alive_enemies() <= 0:
+	_check_wave_and_stage_progression()
+
+
+func _check_wave_and_stage_progression() -> void:
+	if _stage_cleared_handled or _run_ended:
+		return
+	var waves: Array = STAGE_WAVE_CONFIGS.get(current_stage_index, STAGE_WAVE_CONFIGS[1]) as Array
+	var alive: int = _count_alive_enemies()
+
+	# 检查是否需要通过传送门触发下一波增援
+	if _current_wave_index + 1 < waves.size() and _active_portals.is_empty():
+		var next_wave: Dictionary = waves[_current_wave_index + 1] as Dictionary
+		if bool(next_wave.get("trigger_boss_phase", false)):
+			# 若 Boss 尚未触发增援就已阵亡，也允许兜底清关或触发增援；这里若全灭则触发增援波保证完整节奏
+			if alive <= 0 and not _boss_reinforce_triggered:
+				_trigger_boss_reinforcement_wave()
+				return
+		else:
+			var threshold: int = int(next_wave.get("trigger_alive_lte", 1))
+			if alive <= threshold:
+				_dispatch_wave(current_stage_index, _current_wave_index + 1)
+				return
+
+	# 仅当所有波次全部派发、所有传送门结束且场上存活敌人归零时才判定过关
+	if _current_wave_index >= waves.size() - 1 and _active_portals.is_empty() and alive <= 0:
 		_handle_stage_cleared()
 
 
 func debug_clear_current_stage_enemies() -> void:
 	if _stage_cleared_handled or _run_ended:
 		return
+	# F9 快捷键同步清空所有剩余待刷波次与待开启传送门，避免测关卡死
+	var waves: Array = STAGE_WAVE_CONFIGS.get(current_stage_index, STAGE_WAVE_CONFIGS[1]) as Array
+	_current_wave_index = maxi(0, waves.size() - 1)
+	_boss_reinforce_triggered = true
+	for p: Node3D in _active_portals:
+		if is_instance_valid(p):
+			p.queue_free()
+	_active_portals.clear()
 	for e: CharacterBody3D in _stage_enemies:
 		if is_instance_valid(e) and float(e.get("health")) > 0.0 and e.has_method("receive_hit"):
 			e.receive_hit(999999.0)
+	_check_wave_and_stage_progression()
 
 
 func _handle_stage_cleared() -> void:
