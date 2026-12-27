@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://blhjxx4o2vygs"
-path="res://.godot/imported/env_cliff_pine_tex_pine_branch_alpha.png-cbef3fbd5b8b3446ad414421e461ecb7.ctex"
+path.s3tc="res://.godot/imported/env_cliff_pine_tex_pine_branch_alpha.png-cbef3fbd5b8b3446ad414421e461ecb7.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1e62a9280c3e0f562497602e92d13768"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/environments/courtyard/meshes/env_cliff_pine_tex_pine_branch_alpha.png"
-dest_files=["res://.godot/imported/env_cliff_pine_tex_pine_branch_alpha.png-cbef3fbd5b8b3446ad414421e461ecb7.ctex"]
+dest_files=["res://.godot/imported/env_cliff_pine_tex_pine_branch_alpha.png-cbef3fbd5b8b3446ad414421e461ecb7.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

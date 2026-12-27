@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://di7v5xqj5hal3"
-path="res://.godot/imported/zanbato_zanbato_strap_albedo.png-a3f604e51456ec94c8b04a74124e0db1.ctex"
+path.s3tc="res://.godot/imported/zanbato_zanbato_strap_albedo.png-a3f604e51456ec94c8b04a74124e0db1.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "15d64dd36038f67a566e17e6064cb164"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/weapons/zanbato_zanbato_strap_albedo.png"
-dest_files=["res://.godot/imported/zanbato_zanbato_strap_albedo.png-a3f604e51456ec94c8b04a74124e0db1.ctex"]
+dest_files=["res://.godot/imported/zanbato_zanbato_strap_albedo.png-a3f604e51456ec94c8b04a74124e0db1.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

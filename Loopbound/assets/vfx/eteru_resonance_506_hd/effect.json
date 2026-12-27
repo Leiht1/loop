@@ -1,0 +1,47 @@
+{
+  "id": 506,
+  "atlas": "atlas.png",
+  "size": 512,
+  "pad": 2,
+  "rows": 6,
+  "columns": 6,
+  "frames": 36,
+  "duration": 2.08,
+  "start": 0,
+  "loop": false,
+  "interpolate": true,
+  "origin": "top-left",
+  "color": "sRGB",
+  "alpha": "straight",
+  "name": "Lightning Blast",
+  "author": "SunneV",
+  "source": "WebGL 2",
+  "kind": "burst",
+  "look": "ink",
+  "camera": "normal",
+  "targets": [
+    "godot"
+  ],
+  "phases": [
+    {
+      "title": "Ignition",
+      "from": 0,
+      "to": 0.07904
+    },
+    {
+      "title": "Blast",
+      "from": 0.07904,
+      "to": 0.68224
+    },
+    {
+      "title": "Debris",
+      "from": 0.68224,
+      "to": 1.352
+    },
+    {
+      "title": "Decay",
+      "from": 1.352,
+      "to": 2.08
+    }
+  ]
+}

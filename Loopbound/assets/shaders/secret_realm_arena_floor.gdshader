@@ -136,6 +136,6 @@ void fragment() {
 
 	vec3 nrm_a = texture(normal_tex, uv_a).rgb;
 	vec3 nrm_b = texture(normal_tex, uv_b).rgb;
-	NORMAL_MAP = normalize(mix(nrm_a, nrm_b, macro_mix * 0.22));
+	NORMAL_MAP = mix(nrm_a, nrm_b, macro_mix * 0.22);
 	NORMAL_MAP_DEPTH = mix(1.06, 1.38, clamp(seam_mask + groove_mask, 0.0, 1.0));
 }

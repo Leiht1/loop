@@ -69,6 +69,13 @@ const VFX_RES_INK_BOLT_CORE_SHADER: Shader = preload("res://assets/shaders/vfx_r
 const VFX_RES_INK_BOLT_ADD_SHADER: Shader = preload("res://assets/shaders/vfx_res_ink_bolt_add.gdshader")
 const VFX_RES_LIGHTNING_INK_RING_SHADER: Shader = preload("res://assets/shaders/vfx_res_lightning_ink_ring.gdshader")
 const VFX_RES_LIGHTNING_INK_SKIRT_SHADER: Shader = preload("res://assets/shaders/vfx_res_lightning_ink_skirt.gdshader")
+const ETERU_RESONANCE_506_HD_SHADER: Shader = preload("res://assets/vfx/eteru_resonance_506_hd/Godot/effect.gdshader")
+const ETERU_RESONANCE_506_HD_ATLAS_PATH: String = "res://assets/vfx/eteru_resonance_506_hd/atlas.png"
+# 火+雷共鸣（爆雷轰鸣）视觉方案切换：
+# &"plan_a_particles" = 方案A（原生 3D 散射高清碎火浪 + 翻滚水墨烟云 + 3D 火浪裙摆 + 双色密集电火粒子）
+# &"eteru_hd"         = 方案B（Eteru #506 512px 高清三层立体序列帧，自动避免双地痕重叠）
+# &"legacy"           = 原版定稿
+const FIRE_LIGHTNING_VFX_MODE: StringName = &"plan_a_particles"
 
 const FIRE_SLASH_FLOW_PATH: String = "res://assets/vfx/fire_slash/fire_slash_flow.png"
 const AIR_SLASH_STREAK_PATH: String = "res://assets/vfx/air_slash/tex_air_slash_streak_gray.png"
@@ -5357,6 +5364,528 @@ static func _spawn_resonance_fire_embers(host: Node, ground_pos: Vector3, amount
 ## 第 2 拍爆心 5 片立体交叉烈焰（0.24s~0.94s）：
 ## - 0.24s~0.44s：由 Vector3(0.25, 0.15, 0.25) 经 TRANS_EXPO/EASE_OUT 猛烈冲天绽放至全尺寸（宽 3.4m、高 3.1m）
 ## - 0.44s~0.66s：高潮滞空翻涌 0.22s（微涨 1.0x->1.12x + 亮度呼吸脉冲 + 火星向上喷涌）
+## 方案 A V2：精准对齐 Eteru #506 尺度与外观（7.2m 宽幅贴地炽红火浪毯 + 浓墨翻涌火烟柱 + 广域垂直升腾微粒幕 + 精修双色电火）
+static func _spawn_resonance_plan_a_burst(host: Node, ground_pos: Vector3, ground_nrm: Vector3, ground_cfg: Dictionary) -> void:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(host):
+		return
+	ensure_vfx_resources_cached()
+
+	var root := Node3D.new()
+	root.name = "ResonanceFireLightningPlanA"
+	host.add_child(root)
+	root.global_position = ground_pos
+	root.reset_physics_interpolation()
+
+	var n_up: Vector3 = ground_nrm.normalized()
+	if n_up.length_squared() < 0.01:
+		n_up = Vector3.UP
+	var gx: Vector3 = Vector3.RIGHT.cross(n_up)
+	if gx.length_squared() < 0.001:
+		gx = Vector3.FORWARD.cross(n_up)
+	gx = gx.normalized()
+	var gz: Vector3 = n_up.cross(gx).normalized()
+	var ground_basis := Basis(gx, n_up, gz)
+
+	# ------------------------------------------------------------------
+	# 1. 贴地超宽幅 3D 炽红墨浪裙摆（直径 7.2m，对齐 Eteru #506 地面横向爆破尺度）
+	# ------------------------------------------------------------------
+	var skirt_mesh: Mesh = _get_vfx_shockwave_skirt_mesh()
+	if skirt_mesh != null:
+		var skirt_mat := ShaderMaterial.new()
+		skirt_mat.shader = VFX_RES_FIRE_INK_SKIRT_SHADER
+		skirt_mat.set_shader_parameter("erosion_tex", get_fire_slash_erosion_texture())
+		skirt_mat.set_shader_parameter("dissolve_progress", 0.0)
+		skirt_mat.set_shader_parameter("opacity_scale", 0.92)
+		skirt_mat.set_shader_parameter("depth_softness", 0.30)
+		skirt_mat.set_shader_parameter("flow_time", 0.0)
+		skirt_mat.set_shader_parameter("seed_offset", randf_range(0.0, 32.0))
+		skirt_mat.render_priority = 6
+
+		var skirt_mi := MeshInstance3D.new()
+		skirt_mi.name = "PlanAShockwaveSkirt3D"
+		skirt_mi.mesh = skirt_mesh
+		skirt_mi.material_override = skirt_mat
+		skirt_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		skirt_mi.basis = ground_basis * Basis(Vector3.UP, randf_range(0.0, TAU))
+		skirt_mi.position = Vector3(0.0, 0.03, 0.0)
+		var start_xz: float = 1.1 / 4.8
+		var target_xz: float = 7.2 / 4.8
+		skirt_mi.scale = Vector3(start_xz, 0.36, start_xz)
+		root.add_child(skirt_mi)
+
+		var sk_tw: Tween = root.create_tween()
+		sk_tw.set_ignore_time_scale(true)
+		sk_tw.tween_method(func(t: float) -> void:
+			if not is_instance_valid(skirt_mi):
+				return
+			var exp_e: float = 1.0 - pow(1.0 - clampf(t / 0.22, 0.0, 1.0), 2.8)
+			var cur_xz: float = lerpf(start_xz, target_xz, exp_e)
+			var cur_y: float = lerpf(0.36, 0.96, exp_e) * (1.0 - smoothstep(0.48, 0.98, t) * 0.32)
+			skirt_mi.scale = Vector3(cur_xz, cur_y, cur_xz)
+			skirt_mat.set_shader_parameter("flow_time", t * 0.90)
+			skirt_mat.set_shader_parameter("dissolve_progress", clampf((t - 0.18) / 0.80, 0.0, 1.0))
+		, 0.0, 0.98, 0.98)
+		sk_tw.tween_callback(func() -> void:
+			if is_instance_valid(skirt_mi):
+				skirt_mi.visible = false
+		)
+
+	# ------------------------------------------------------------------
+	# 2. 贴地横向 360° 翻涌「炽红火浪毯」（40 枚贴地水平径向喷射，铺满 7.0m 范围）
+	# ------------------------------------------------------------------
+	var ground_carpet := GPUParticles3D.new()
+	ground_carpet.name = "PlanAGroundFireCarpet3D"
+	ground_carpet.one_shot = true
+	ground_carpet.explosiveness = 0.92
+	ground_carpet.amount = 40
+	ground_carpet.lifetime = 0.88
+	ground_carpet.randomness = 0.30
+
+	var carpet_proc := ParticleProcessMaterial.new()
+	carpet_proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	carpet_proc.emission_ring_axis = Vector3.UP
+	carpet_proc.emission_ring_height = 0.18
+	carpet_proc.emission_ring_radius = 1.25
+	carpet_proc.emission_ring_inner_radius = 0.35
+	carpet_proc.direction = Vector3(0.0, 0.16, 0.0)
+	carpet_proc.spread = 88.0
+	carpet_proc.radial_velocity_min = 4.6
+	carpet_proc.radial_velocity_max = 9.2
+	carpet_proc.initial_velocity_min = 0.4
+	carpet_proc.initial_velocity_max = 1.2
+	carpet_proc.gravity = Vector3(0.0, 0.35, 0.0)
+	carpet_proc.damping_min = 3.2
+	carpet_proc.damping_max = 5.4
+	carpet_proc.angle_min = -180.0
+	carpet_proc.angle_max = 180.0
+	carpet_proc.angular_velocity_min = -32.0
+	carpet_proc.angular_velocity_max = 32.0
+	carpet_proc.scale_min = 1.55
+	carpet_proc.scale_max = 2.65
+
+	var carpet_scale := Curve.new()
+	carpet_scale.add_point(Vector2(0.0, 0.40))
+	carpet_scale.add_point(Vector2(0.24, 1.05))
+	carpet_scale.add_point(Vector2(0.76, 1.38))
+	carpet_scale.add_point(Vector2(1.0, 1.52))
+	var carpet_scale_tex := CurveTexture.new()
+	carpet_scale_tex.curve = carpet_scale
+	carpet_proc.scale_curve = carpet_scale_tex
+
+	var carpet_grad := Gradient.new()
+	carpet_grad.offsets = PackedFloat32Array([0.0, 0.18, 0.52, 0.80, 1.0])
+	carpet_grad.colors = PackedColorArray([
+		Color(1.00, 0.52, 0.10, 0.62),   # 爆开炽橙红
+		Color(0.92, 0.24, 0.03, 0.58),   # 深炽红火浪毯（对齐 Eteru 地面红浪）
+		Color(0.56, 0.12, 0.03, 0.44),   # 暗红余烟
+		Color(0.18, 0.10, 0.09, 0.22),   # 贴地散烟
+		Color(0.12, 0.10, 0.12, 0.0),    # 消散
+	])
+	var carpet_grad_tex := GradientTexture1D.new()
+	carpet_grad_tex.gradient = carpet_grad
+	carpet_proc.color_ramp = carpet_grad_tex
+	ground_carpet.process_material = carpet_proc
+
+	var carpet_quad := QuadMesh.new()
+	carpet_quad.size = Vector2(1.75, 1.35)
+	var carpet_mat := StandardMaterial3D.new()
+	carpet_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	carpet_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	carpet_mat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+	carpet_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	carpet_mat.billboard_keep_scale = true
+	carpet_mat.vertex_color_use_as_albedo = true
+	carpet_mat.albedo_texture = _nb_dark_smoke_tex
+	carpet_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	carpet_mat.proximity_fade_enabled = true
+	carpet_mat.proximity_fade_distance = 0.70
+	carpet_mat.render_priority = 5
+	carpet_quad.material = carpet_mat
+	ground_carpet.draw_pass_1 = carpet_quad
+	ground_carpet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ground_carpet.position = Vector3(0.0, 0.32, 0.0)
+	root.add_child(ground_carpet)
+	ground_carpet.emitting = true
+
+	# ------------------------------------------------------------------
+	# 3. 中心翻滚「浓墨烟柱」与「控光炽橙火舌」交织（彻底去除过曝白黄球，还原 Eteru 黑烟裹橙火质感）
+	# ------------------------------------------------------------------
+	var smoke_burst := GPUParticles3D.new()
+	smoke_burst.name = "PlanAInkSmokeParticles3D"
+	smoke_burst.one_shot = true
+	smoke_burst.explosiveness = 0.85
+	smoke_burst.amount = 34
+	smoke_burst.lifetime = 1.42
+	smoke_burst.randomness = 0.32
+
+	var smoke_proc := ParticleProcessMaterial.new()
+	smoke_proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	smoke_proc.emission_sphere_radius = 0.95
+	smoke_proc.direction = Vector3.UP
+	smoke_proc.spread = 56.0
+	smoke_proc.initial_velocity_min = 2.6
+	smoke_proc.initial_velocity_max = 6.2
+	smoke_proc.gravity = Vector3(0.0, 1.05, 0.0)
+	smoke_proc.damping_min = 2.4
+	smoke_proc.damping_max = 4.2
+	smoke_proc.angle_min = -180.0
+	smoke_proc.angle_max = 180.0
+	smoke_proc.angular_velocity_min = -36.0
+	smoke_proc.angular_velocity_max = 36.0
+	smoke_proc.scale_min = 1.85
+	smoke_proc.scale_max = 3.25
+
+	var smoke_scale_curve := Curve.new()
+	smoke_scale_curve.add_point(Vector2(0.0, 0.45))
+	smoke_scale_curve.add_point(Vector2(0.26, 1.08))
+	smoke_scale_curve.add_point(Vector2(0.75, 1.45))
+	smoke_scale_curve.add_point(Vector2(1.0, 1.65))
+	var smoke_scale_tex := CurveTexture.new()
+	smoke_scale_tex.curve = smoke_scale_curve
+	smoke_proc.scale_curve = smoke_scale_tex
+
+	var smoke_grad := Gradient.new()
+	smoke_grad.offsets = PackedFloat32Array([0.0, 0.14, 0.46, 0.78, 1.0])
+	smoke_grad.colors = PackedColorArray([
+		Color(0.36, 0.16, 0.07, 0.15),   # 同步起烟（微透焦橙）
+		Color(0.20, 0.11, 0.09, 0.82),   # 浓墨烟体衬托橙火
+		Color(0.09, 0.09, 0.12, 0.74),   # 深墨烟柱高潮
+		Color(0.14, 0.14, 0.17, 0.36),   # 散逸墨灰
+		Color(0.16, 0.16, 0.19, 0.0),    # 完全消散
+	])
+	var smoke_grad_tex := GradientTexture1D.new()
+	smoke_grad_tex.gradient = smoke_grad
+	smoke_proc.color_ramp = smoke_grad_tex
+	smoke_burst.process_material = smoke_proc
+
+	var smoke_quad := QuadMesh.new()
+	smoke_quad.size = Vector2(1.65, 1.65)
+	var smoke_mat := StandardMaterial3D.new()
+	smoke_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smoke_mat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+	smoke_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	smoke_mat.billboard_keep_scale = true
+	smoke_mat.vertex_color_use_as_albedo = true
+	smoke_mat.albedo_texture = _nb_dark_smoke_tex
+	smoke_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	smoke_mat.proximity_fade_enabled = true
+	smoke_mat.proximity_fade_distance = 0.80
+	smoke_mat.render_priority = 6
+	smoke_quad.material = smoke_mat
+	smoke_burst.draw_pass_1 = smoke_quad
+	smoke_burst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	smoke_burst.position = Vector3(0.0, 0.65, 0.0)
+	root.add_child(smoke_burst)
+	smoke_burst.emitting = true
+
+	# 控光饱和炽橙火舌（24 枚，低叠加透明度防中心泛白，嵌在浓墨烟云里向上翻卷）
+	var fire_burst := GPUParticles3D.new()
+	fire_burst.name = "PlanAFirePlumeParticles3D"
+	fire_burst.one_shot = true
+	fire_burst.explosiveness = 0.88
+	fire_burst.amount = 24
+	fire_burst.lifetime = 0.82
+	fire_burst.randomness = 0.35
+
+	var fire_proc := ParticleProcessMaterial.new()
+	fire_proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	fire_proc.emission_ring_axis = Vector3.UP
+	fire_proc.emission_ring_height = 0.45
+	fire_proc.emission_ring_radius = 1.65
+	fire_proc.emission_ring_inner_radius = 0.25
+	fire_proc.direction = Vector3.UP
+	fire_proc.spread = 52.0
+	fire_proc.radial_velocity_min = 1.4
+	fire_proc.radial_velocity_max = 3.8
+	fire_proc.initial_velocity_min = 2.8
+	fire_proc.initial_velocity_max = 6.4
+	fire_proc.gravity = Vector3(0.0, 1.2, 0.0)
+	fire_proc.damping_min = 3.0
+	fire_proc.damping_max = 5.2
+	fire_proc.angle_min = -36.0
+	fire_proc.angle_max = 36.0
+	fire_proc.angular_velocity_min = -42.0
+	fire_proc.angular_velocity_max = 42.0
+	fire_proc.scale_min = 1.35
+	fire_proc.scale_max = 2.40
+
+	var fire_scale_curve := Curve.new()
+	fire_scale_curve.add_point(Vector2(0.0, 0.38))
+	fire_scale_curve.add_point(Vector2(0.24, 1.05))
+	fire_scale_curve.add_point(Vector2(0.70, 1.28))
+	fire_scale_curve.add_point(Vector2(1.0, 0.85))
+	var fire_scale_tex := CurveTexture.new()
+	fire_scale_tex.curve = fire_scale_curve
+	fire_proc.scale_curve = fire_scale_tex
+
+	var fire_grad := Gradient.new()
+	fire_grad.offsets = PackedFloat32Array([0.0, 0.16, 0.48, 0.78, 1.0])
+	fire_grad.colors = PackedColorArray([
+		Color(1.00, 0.70, 0.24, 0.56),   # 控光金橙（不加爆泛白）
+		Color(1.00, 0.44, 0.05, 0.62),   # 饱和炽橙火舌
+		Color(0.86, 0.22, 0.02, 0.50),   # 炽红翻涌
+		Color(0.48, 0.09, 0.01, 0.22),   # 余火暗红
+		Color(0.22, 0.04, 0.01, 0.0),    # 柔顺燃尽
+	])
+	var fire_grad_tex := GradientTexture1D.new()
+	fire_grad_tex.gradient = fire_grad
+	fire_proc.color_ramp = fire_grad_tex
+	fire_burst.process_material = fire_proc
+
+	var fire_quad := QuadMesh.new()
+	fire_quad.size = Vector2(1.45, 1.65)
+	var fire_mat := StandardMaterial3D.new()
+	fire_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fire_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fire_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	fire_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	fire_mat.billboard_keep_scale = true
+	fire_mat.vertex_color_use_as_albedo = true
+	fire_mat.albedo_texture = _nb_fire_plume_tex
+	fire_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	fire_mat.proximity_fade_enabled = true
+	fire_mat.proximity_fade_distance = 0.70
+	fire_mat.render_priority = 8
+	fire_quad.material = fire_mat
+	fire_burst.draw_pass_1 = fire_quad
+	fire_burst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fire_burst.position = Vector3(0.0, 0.50, 0.0)
+	root.add_child(fire_burst)
+	fire_burst.emitting = true
+
+	# ------------------------------------------------------------------
+	# 4. 广域「垂直升腾发光微粒幕」（110 枚，覆盖半径 3.4m 全场，复刻 Eteru 满地升腾星火雨）
+	# ------------------------------------------------------------------
+	var rising_sparks := GPUParticles3D.new()
+	rising_sparks.name = "PlanARisingSparkCurtain3D"
+	rising_sparks.one_shot = true
+	rising_sparks.explosiveness = 0.78
+	rising_sparks.amount = 110
+	rising_sparks.lifetime = 0.92
+	rising_sparks.randomness = 0.45
+
+	var rs_proc := ParticleProcessMaterial.new()
+	rs_proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	rs_proc.emission_ring_axis = Vector3.UP
+	rs_proc.emission_ring_height = 0.35
+	rs_proc.emission_ring_radius = 3.45
+	rs_proc.emission_ring_inner_radius = 0.45
+	rs_proc.direction = Vector3.UP
+	rs_proc.spread = 16.0
+	rs_proc.radial_velocity_min = 0.6
+	rs_proc.radial_velocity_max = 2.0
+	rs_proc.initial_velocity_min = 1.4
+	rs_proc.initial_velocity_max = 3.8
+	rs_proc.gravity = Vector3(0.0, -0.8, 0.0)
+	rs_proc.damping_min = 1.2
+	rs_proc.damping_max = 2.6
+	rs_proc.scale_min = 0.55
+	rs_proc.scale_max = 1.25
+
+	var rs_grad := Gradient.new()
+	rs_grad.offsets = PackedFloat32Array([0.0, 0.25, 0.72, 1.0])
+	rs_grad.colors = PackedColorArray([
+		Color(0.85, 0.98, 1.0, 1.0),     # 初起青白微粒
+		Color(1.00, 0.92, 0.65, 1.0),    # 亮暖金星火
+		Color(1.00, 0.62, 0.18, 0.85),   # 炽橙余粒
+		Color(0.95, 0.35, 0.08, 0.0),    # 淡出
+	])
+	var rs_grad_tex := GradientTexture1D.new()
+	rs_grad_tex.gradient = rs_grad
+	rs_proc.color_ramp = rs_grad_tex
+	rising_sparks.process_material = rs_proc
+
+	var rs_mesh := BoxMesh.new()
+	rs_mesh.size = Vector3(0.026, 0.14, 0.026)
+	var rs_mat := StandardMaterial3D.new()
+	rs_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rs_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rs_mat.vertex_color_use_as_albedo = true
+	rs_mat.emission_enabled = true
+	rs_mat.emission = Color(1.0, 0.90, 0.65, 1.0)
+	rs_mat.emission_energy_multiplier = 2.2
+	rs_mesh.material = rs_mat
+	rising_sparks.draw_pass_1 = rs_mesh
+	rising_sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rising_sparks.position = Vector3(0.0, 0.22, 0.0)
+	root.add_child(rising_sparks)
+	rising_sparks.emitting = true
+
+	# ------------------------------------------------------------------
+	# 5. 精修外射青蓝电火花（28 枚细锐电粒）+ 炽橙火星
+	# ------------------------------------------------------------------
+	_spawn_resonance_fire_embers(host, ground_pos, int(ground_cfg.get("ember_amount", 22)), 0.68)
+	var elec_sparks := GPUParticles3D.new()
+	elec_sparks.name = "PlanACyanSparks3D"
+	elec_sparks.one_shot = true
+	elec_sparks.explosiveness = 0.92
+	elec_sparks.amount = 28
+	elec_sparks.lifetime = 0.56
+	elec_sparks.randomness = 0.35
+	var elec_proc := ParticleProcessMaterial.new()
+	elec_proc.set_particle_flag(ParticleProcessMaterial.PARTICLE_FLAG_ALIGN_Y_TO_VELOCITY, true)
+	elec_proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	elec_proc.emission_sphere_radius = 0.65
+	elec_proc.direction = Vector3.UP
+	elec_proc.spread = 82.0
+	elec_proc.initial_velocity_min = 4.6
+	elec_proc.initial_velocity_max = 10.8
+	elec_proc.gravity = Vector3(0.0, -6.5, 0.0)
+	elec_proc.damping_min = 3.2
+	elec_proc.damping_max = 5.4
+	elec_proc.scale_min = 0.60
+	elec_proc.scale_max = 1.15
+	elec_sparks.process_material = elec_proc
+	var elec_mesh := BoxMesh.new()
+	elec_mesh.size = Vector3(0.022, 0.18, 0.022)
+	var elec_mat := StandardMaterial3D.new()
+	elec_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	elec_mat.albedo_color = Color(0.50, 0.96, 1.0, 1.0)
+	elec_mat.emission_enabled = true
+	elec_mat.emission = Color(0.32, 0.92, 1.0, 1.0)
+	elec_mat.emission_energy_multiplier = 2.6
+	elec_mesh.material = elec_mat
+	elec_sparks.draw_pass_1 = elec_mesh
+	elec_sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	elec_sparks.position = Vector3(0.0, 0.42, 0.0)
+	root.add_child(elec_sparks)
+	elec_sparks.emitting = true
+
+	var cleanup_tw: Tween = root.create_tween()
+	cleanup_tw.set_ignore_time_scale(true)
+	cleanup_tw.tween_interval(1.65)
+	cleanup_tw.tween_callback(root.queue_free)
+
+static var _eteru_resonance_506_hd_atlas: Texture2D = null
+
+## Eteru-ThreeJS-VFX #506 高清版（512px/帧 · 3072×3072 · 36帧）多层 3D 立体错位爆破演出
+static func _spawn_resonance_eteru_506_hd_burst(host: Node, ground_pos: Vector3, ground_cfg: Dictionary) -> void:
+	if DisplayServer.get_name() == "headless" or not is_instance_valid(host):
+		return
+	if _eteru_resonance_506_hd_atlas == null:
+		_eteru_resonance_506_hd_atlas = load(ETERU_RESONANCE_506_HD_ATLAS_PATH) as Texture2D
+	if _eteru_resonance_506_hd_atlas == null:
+		_spawn_resonance_fire_plume_sequence(host, ground_pos, ground_cfg)
+		return
+
+	var root := Node3D.new()
+	root.name = "ResonanceEteru506HDBurst"
+	host.add_child(root)
+	root.global_position = ground_pos
+	root.reset_physics_interpolation()
+
+	# 三层立体编排：
+	# 0: 主核 Y轴公告板（任意视角正面清晰）
+	# 1~2: ±58° 立体交叉 3D 面片（带视角柔边、水平镜像与时间微错位，转视角时呈现真实 3D 视差厚度）
+	var base_yaw: float = randf_range(0.0, TAU)
+	var layer_specs: Array[Dictionary] = [
+		{"size": 6.3, "y": 2.35, "bb": true,  "yaw": 0.0,                  "off": Vector3.ZERO,                  "flip": false, "op": 0.96, "delay": 0.00, "prio": 9},
+		{"size": 5.9, "y": 2.20, "bb": false, "yaw": base_yaw,             "off": Vector3(0.24, 0.0, -0.18),     "flip": true,  "op": 0.62, "delay": 0.04, "prio": 8},
+		{"size": 5.9, "y": 2.20, "bb": false, "yaw": base_yaw + PI * 0.52, "off": Vector3(-0.24, 0.0, 0.18),     "flip": false, "op": 0.62, "delay": 0.07, "prio": 8},
+	]
+
+	var layers: Array[Dictionary] = []
+	for idx: int in range(layer_specs.size()):
+		var sp: Dictionary = layer_specs[idx]
+		var mat := ShaderMaterial.new()
+		mat.shader = ETERU_RESONANCE_506_HD_SHADER
+		mat.set_shader_parameter("atlas", _eteru_resonance_506_hd_atlas)
+		mat.set_shader_parameter("duration_seconds", 2.08)
+		mat.set_shader_parameter("looping", false)
+		mat.set_shader_parameter("interpolate_frames", true)
+		mat.set_shader_parameter("billboard_y", bool(sp["bb"]))
+		mat.set_shader_parameter("uv_flip_x", bool(sp["flip"]))
+		mat.set_shader_parameter("emission_boost", 1.72)
+		mat.set_shader_parameter("opacity_scale", float(sp["op"]))
+		mat.set_shader_parameter("soft_fade_distance", 0.85)
+		mat.set_shader_parameter("age_seconds", 0.06)
+		mat.render_priority = int(sp["prio"])
+
+		var quad := QuadMesh.new()
+		var sz: float = float(sp["size"])
+		quad.size = Vector2(sz, sz)
+
+		var mi := MeshInstance3D.new()
+		mi.name = "Eteru506HDLayer_%d" % idx
+		mi.mesh = quad
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = (sp["off"] as Vector3) + Vector3.UP * float(sp["y"])
+		if not bool(sp["bb"]):
+			mi.rotation = Vector3(0.0, float(sp["yaw"]), 0.0)
+		mi.scale = Vector3(0.84, 0.84, 0.84)
+		root.add_child(mi)
+		layers.append({"mi": mi, "mat": mat, "op": float(sp["op"]), "delay": float(sp["delay"])})
+
+	# 保留 3D 空间炽烈火星 + 青蓝电火花飞溅，进一步强化 3D 纵深
+	_spawn_resonance_fire_embers(host, ground_pos, int(ground_cfg.get("ember_amount", 20)), 0.58)
+	var elec_sparks := GPUParticles3D.new()
+	elec_sparks.name = "ResonanceCyanSparksHD"
+	elec_sparks.one_shot = true
+	elec_sparks.explosiveness = 0.94
+	elec_sparks.amount = 18
+	elec_sparks.lifetime = 0.50
+	var elec_proc := ParticleProcessMaterial.new()
+	elec_proc.set_particle_flag(ParticleProcessMaterial.PARTICLE_FLAG_ALIGN_Y_TO_VELOCITY, true)
+	elec_proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	elec_proc.emission_sphere_radius = 0.48
+	elec_proc.direction = Vector3.UP
+	elec_proc.spread = 76.0
+	elec_proc.initial_velocity_min = 4.6
+	elec_proc.initial_velocity_max = 9.2
+	elec_proc.gravity = Vector3(0.0, -7.2, 0.0)
+	elec_proc.damping_min = 3.8
+	elec_proc.damping_max = 6.2
+	elec_proc.scale_min = 0.65
+	elec_proc.scale_max = 1.20
+	elec_sparks.process_material = elec_proc
+	var elec_mesh := BoxMesh.new()
+	elec_mesh.size = Vector3(0.030, 0.22, 0.030)
+	var elec_mat := StandardMaterial3D.new()
+	elec_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	elec_mat.albedo_color = Color(0.42, 0.95, 1.0, 1.0)
+	elec_mat.emission_enabled = true
+	elec_mat.emission = Color(0.35, 0.92, 1.0, 1.0)
+	elec_mat.emission_energy_multiplier = 2.4
+	elec_mesh.material = elec_mat
+	elec_sparks.draw_pass_1 = elec_mesh
+	elec_sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	host.add_child(elec_sparks)
+	elec_sparks.global_position = ground_pos + Vector3.UP * 0.45
+	elec_sparks.reset_physics_interpolation()
+	elec_sparks.emitting = true
+	var sp_tw: Tween = elec_sparks.create_tween()
+	sp_tw.set_ignore_time_scale(true)
+	sp_tw.tween_interval(0.72)
+	sp_tw.tween_callback(elec_sparks.queue_free)
+
+	var play_dur: float = 1.56
+	var tw: Tween = root.create_tween()
+	tw.set_ignore_time_scale(true)
+	tw.tween_method(func(t: float) -> void:
+		if not is_instance_valid(root):
+			return
+		var u_exp: float = 1.0 - pow(1.0 - clampf(t / 0.16, 0.0, 1.0), 3.0)
+		var cur_s: float = lerpf(0.84, 1.06, u_exp)
+		for lyr: Dictionary in layers:
+			var mi_l: MeshInstance3D = lyr["mi"] as MeshInstance3D
+			var mat_l: ShaderMaterial = lyr["mat"] as ShaderMaterial
+			if not is_instance_valid(mi_l):
+				continue
+			mi_l.scale = Vector3(cur_s, cur_s, cur_s)
+			var local_t: float = maxf(0.0, t - float(lyr["delay"]))
+			var u: float = clampf(local_t / maxf(0.20, play_dur - float(lyr["delay"])), 0.0, 1.0)
+			mat_l.set_shader_parameter("age_seconds", lerpf(0.06, 1.84, u))
+			var base_op: float = float(lyr["op"])
+			var fade_op: float = base_op * (1.0 if u <= 0.80 else clampf(1.0 - (u - 0.80) / 0.20, 0.0, 1.0))
+			mat_l.set_shader_parameter("opacity_scale", fade_op)
+	, 0.0, play_dur, play_dur)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(root):
+			root.queue_free()
+	)
+
 ## - 0.66s~0.94s：驱动 vertical_dissolve 0.0->1.0 配合轻向上位移自底向上燃尽溶解
 static func _spawn_resonance_fire_plume_sequence(host: Node, ground_pos: Vector3, ground_cfg: Dictionary) -> void:
 	if DisplayServer.get_name() == "headless" or not is_instance_valid(host):
@@ -5634,10 +6163,21 @@ static func spawn_resonance_burst(resonance_type: StringName, pos: Vector3, pare
 	var on_impact_cb: Callable = func() -> void:
 		if not is_instance_valid(host):
 			return
-		# 1. 压黑地砖画布：5 团新版 dark_smoke_wisp.png（0.62~0.70 浓度，高 0.25m~1.3m）
-		_spawn_resonance_blast_smoke_puffs(host, ground_pos, ground_cfg)
-		# 2. 爆心冲天火浪：5 片立体交叉新版 fire_burst_plume.png（宽 3.3m 高 3.0m，滞空翻涌 0.22s 后燃尽至 0.94s）
-		_spawn_resonance_fire_plume_sequence(host, ground_pos, ground_cfg)
+		if FIRE_LIGHTNING_VFX_MODE == &"plan_a_particles":
+			# 方案 A：原生 Godot 4 高清 3D 散射碎火浪 + 翻滚水墨烟云 + 3D 火浪裙摆 + 双色密集电火粒子
+			_spawn_resonance_plan_a_burst(host, ground_pos, ground_nrm, ground_cfg)
+		elif FIRE_LIGHTNING_VFX_MODE == &"eteru_hd":
+			# 方案 B：Eteru #506 512px 高清三层立体序列帧 + 少量底烟 + 双色 3D 火星电粒
+			var light_smoke_cfg: Dictionary = ground_cfg.duplicate()
+			light_smoke_cfg["smoke_count"] = 4
+			light_smoke_cfg["smoke_alpha_min"] = 0.36
+			light_smoke_cfg["smoke_alpha_max"] = 0.48
+			_spawn_resonance_blast_smoke_puffs(host, ground_pos, light_smoke_cfg)
+			_spawn_resonance_eteru_506_hd_burst(host, ground_pos, ground_cfg)
+		else:
+			# 原版定稿：浓黑底烟 + 5 片立体交叉冲天火浪
+			_spawn_resonance_blast_smoke_puffs(host, ground_pos, ground_cfg)
+			_spawn_resonance_fire_plume_sequence(host, ground_pos, ground_cfg)
 		trigger_pooled_flash_light(
 			host,
 			ground_pos + Vector3.UP * 1.30,
@@ -5650,12 +6190,13 @@ static func spawn_resonance_burst(resonance_type: StringName, pos: Vector3, pare
 			0.34,
 			3.4
 		)
-		# 3. 空气折射震荡（0.26s~0.80s 扩至 4.8m）+ 贴地微拱扬尘气浪（ground_dust_shockwave.png，0.26s~0.86s 由 0.8m 吹散至 4.5m）+ 水平火星电粒
+		# 3. 空气折射震荡 + 贴地微拱扬尘气浪 + 水平火星电粒
 		_spawn_resonance_refraction_shockwave(host, ground_pos, ground_nrm, ground_cfg)
 		_spawn_resonance_torn_blast_wave(host, ground_pos, ground_nrm, ground_cfg)
 		_spawn_resonance_ground_dust_and_sparks(host, ground_pos, ground_cfg)
-		# 4. 2.2s 熔岩冷却地痕 Decal（5.8m，0.65s 炽亮 + 1.55s 冷却淡出）+ 1.1s 贴地慢转余电
-		_spawn_resonance_scorch_decal_and_arcs(host, ground_pos, ground_nrm, ground_cfg)
+		# 4. 地面熔岩冷却地痕 Decal + 余电（Eteru HD 自带地面印记，避免双印记重叠仅在非 eteru_hd 模式生成）
+		if FIRE_LIGHTNING_VFX_MODE != &"eteru_hd":
+			_spawn_resonance_scorch_decal_and_arcs(host, ground_pos, ground_nrm, ground_cfg)
 
 	var timeline: Tween = burst_ctrl.create_tween()
 	timeline.set_ignore_time_scale(true)

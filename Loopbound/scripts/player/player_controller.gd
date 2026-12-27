@@ -629,3 +629,33 @@ func cancel_dodge_for_action() -> void:
 	update_body_lean(0.0, 0.0, 0.016, 40.0)
 	if animation_driver != null and animation_driver.has_method("apply_cancel_fadeout"):
 		animation_driver.apply_cancel_fadeout("evasion", 0.06)
+
+
+func reset_movement_and_dodge_state() -> void:
+	var was_dodging: bool = dodging
+	dodging = false
+	is_enhanced_dodge = false
+	current_dodge_duration = DODGE_DURATION
+	dodge_elapsed = 0.0
+	dodge_direction = Vector3.ZERO
+	dodge_entry_velocity = Vector3.ZERO
+	dodge_afterimage_timer = 0.0
+	dodge_brake_ring_fired = false
+	enhanced_afterimage_stage = 0
+	enhanced_arrival_fx_fired = false
+	last_move_input_dir = Vector3.ZERO
+	last_move_input_timer = 0.0
+	move_cancel_blend_remaining = 0.0
+	velocity = Vector3.ZERO
+	_enhanced_rim_timer = 0.0
+	if not _enhanced_rim_meshes.is_empty():
+		for mi: MeshInstance3D in _enhanced_rim_meshes:
+			if is_instance_valid(mi) and mi.material_overlay == _enhanced_rim_mat:
+				mi.material_overlay = null
+		_enhanced_rim_meshes.clear()
+	update_body_lean(0.0, 0.0, 1.0, 100.0)
+	if animation_driver != null:
+		animation_driver.motion_direction = Vector2.ZERO
+		if was_dodging and animation_driver.has_method("apply_cancel_fadeout"):
+			animation_driver.apply_cancel_fadeout("evasion", 0.01)
+		animation_driver.update_motion(0.0, 0.05)

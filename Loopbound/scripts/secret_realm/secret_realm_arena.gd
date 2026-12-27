@@ -66,6 +66,9 @@ var _brazier_lights: Array[OmniLight3D] = []
 var _brazier_base_energies: Array[float] = []
 var _brazier_phases: Array[float] = []
 var _brazier_rune_mats: Array[StandardMaterial3D] = []
+var _rim_rocks_root: Node3D = null
+var _balustrade_root: Node3D = null
+var _brazier_anchors_root: Node3D = null
 var _portal_light: OmniLight3D = null
 var _camera_barriers: Array[StaticBody3D] = []
 var _time_accum: float = 0.0
@@ -297,7 +300,10 @@ func _cache_scene_nodes() -> void:
 	_brazier_base_energies.clear()
 	_brazier_phases.clear()
 	_brazier_rune_mats.clear()
-	var braziers_root: Node3D = get_node_or_null("ArenaInner/BrazierAnchors") as Node3D
+	_rim_rocks_root = get_node_or_null("ArenaInner/CliffRimRocks") as Node3D
+	_balustrade_root = get_node_or_null("ArenaInner/HeroAnchor_CarvedBalustradeKit") as Node3D
+	_brazier_anchors_root = get_node_or_null("ArenaInner/BrazierAnchors") as Node3D
+	var braziers_root: Node3D = _brazier_anchors_root
 	if braziers_root != null:
 		for i: int in range(8):
 			var anchor: Node3D = braziers_root.get_node_or_null("BrazierAnchor_%d" % i) as Node3D
@@ -645,19 +651,56 @@ func _apply_spawn_and_portal_orientation(stage_index: int) -> void:
 	# 出口古牌坊漩涡传送门随关卡方位旋转到玩家出生点正对面
 	if _exit_portal_root != null:
 		_exit_portal_root.rotation.y = yaw_rad
+	_update_portal_rim_clearance(yaw_rad)
 
 	# 玩家出生点绕台心半径 16.5m 处（0° 时位于 +Z 南侧，面朝 -Z 北侧出口牌坊）
 	var spawn_offset: Vector3 = Vector3(0.0, 0.06, 16.5).rotated(Vector3.UP, yaw_rad)
 	if is_instance_valid(player):
+		_reset_player_transition_state()
 		player.global_position = spawn_offset
 		player.velocity = Vector3.ZERO
 		if player.visual != null:
 			# 主角模型默认朝 +Z，朝向台心需加 PI
 			player.visual.rotation.y = yaw_rad + PI
+			if "prev_visual_yaw" in player:
+				player.set("prev_visual_yaw", player.visual.rotation.y)
 
 	if is_instance_valid(camera_rig):
 		camera_rig.rotation.y = yaw_rad
 		camera_rig.pitch.rotation_degrees.x = -12.0
+
+
+func _update_portal_rim_clearance(yaw_rad: float) -> void:
+	var portal_fwd: Vector3 = Vector3(0.0, 0.0, -1.0).rotated(Vector3.UP, yaw_rad)
+	var portal_right: Vector3 = Vector3(1.0, 0.0, 0.0).rotated(Vector3.UP, yaw_rad)
+	_apply_rim_group_clearance(_rim_rocks_root, portal_fwd, portal_right, 7.8, 20.0)
+	_apply_rim_group_clearance(_balustrade_root, portal_fwd, portal_right, 6.2, 20.0)
+	_apply_rim_group_clearance(_brazier_anchors_root, portal_fwd, portal_right, 6.0, 20.0)
+
+
+func _apply_rim_group_clearance(root_node: Node3D, portal_fwd: Vector3, portal_right: Vector3, half_width: float, min_forward: float) -> void:
+	if root_node == null:
+		return
+	for child: Node in root_node.get_children():
+		if not (child is Node3D):
+			continue
+		var n3d: Node3D = child as Node3D
+		var p: Vector3 = n3d.position
+		var local_z: float = p.x * portal_fwd.x + p.z * portal_fwd.z
+		var local_x: float = p.x * portal_right.x + p.z * portal_right.z
+		var blocked: bool = local_z >= min_forward and absf(local_x) <= half_width
+		n3d.visible = not blocked
+		_set_collisions_recursive(n3d, not blocked)
+
+
+func _reset_player_transition_state() -> void:
+	if is_instance_valid(_combat):
+		if _combat.has_method("cancel_for_dodge"):
+			_combat.cancel_for_dodge()
+		if _combat.has_method("clear_input_buffer"):
+			_combat.clear_input_buffer()
+	if is_instance_valid(player) and player.has_method("reset_movement_and_dodge_state"):
+		player.reset_movement_and_dodge_state()
 
 
 func _apply_obstacle_group(stage_index: int) -> void:
@@ -694,7 +737,7 @@ func _process(delta: float) -> void:
 	_time_accum += delta
 	for i: int in range(_brazier_lights.size()):
 		var l: OmniLight3D = _brazier_lights[i]
-		if not is_instance_valid(l):
+		if not is_instance_valid(l) or not l.is_visible_in_tree():
 			continue
 		var base_e: float = _brazier_base_energies[i]
 		var ph: float = _brazier_phases[i]
@@ -1198,6 +1241,7 @@ func _trigger_next_stage_transition() -> void:
 		_portal_hint_wrap.visible = false
 	if is_instance_valid(_combat) and _combat.has_method("set_ui_input_blocked"):
 		_combat.set_ui_input_blocked(true)
+	_reset_player_transition_state()
 	if RunManager != null:
 		RunManager.set_state(RunManager.RunState.TRANSITIONING)
 

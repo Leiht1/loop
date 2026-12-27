@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c8dvh66n1ol4v"
-path="res://.godot/imported/prop_weapon_rack_rusty_metal_03_albedo_2k.jpg-c362dc7435f288a8f67132a0e7eb0b53.ctex"
+path.s3tc="res://.godot/imported/prop_weapon_rack_rusty_metal_03_albedo_2k.jpg-c362dc7435f288a8f67132a0e7eb0b53.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "67a101e0cb8402ae6ffb1801e3ffc73d"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/environments/courtyard/meshes/prop_weapon_rack_rusty_metal_03_albedo_2k.jpg"
-dest_files=["res://.godot/imported/prop_weapon_rack_rusty_metal_03_albedo_2k.jpg-c362dc7435f288a8f67132a0e7eb0b53.ctex"]
+dest_files=["res://.godot/imported/prop_weapon_rack_rusty_metal_03_albedo_2k.jpg-c362dc7435f288a8f67132a0e7eb0b53.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

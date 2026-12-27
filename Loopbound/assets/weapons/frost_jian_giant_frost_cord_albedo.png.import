@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c73fwu7n7srpg"
-path="res://.godot/imported/frost_jian_giant_frost_cord_albedo.png-f44a18c8a21da9bb2c426ad91953c83d.ctex"
+path.s3tc="res://.godot/imported/frost_jian_giant_frost_cord_albedo.png-f44a18c8a21da9bb2c426ad91953c83d.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a69ef8b5f1b93a435f027ccf5c51eb97"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/weapons/frost_jian_giant_frost_cord_albedo.png"
-dest_files=["res://.godot/imported/frost_jian_giant_frost_cord_albedo.png-f44a18c8a21da9bb2c426ad91953c83d.ctex"]
+dest_files=["res://.godot/imported/frost_jian_giant_frost_cord_albedo.png-f44a18c8a21da9bb2c426ad91953c83d.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

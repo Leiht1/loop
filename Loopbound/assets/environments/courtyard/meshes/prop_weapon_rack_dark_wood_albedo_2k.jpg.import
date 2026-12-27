@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dri4r5qopl5er"
-path="res://.godot/imported/prop_weapon_rack_dark_wood_albedo_2k.jpg-46cd17c4d000c6c4b1becd88a246b03a.ctex"
+path.s3tc="res://.godot/imported/prop_weapon_rack_dark_wood_albedo_2k.jpg-46cd17c4d000c6c4b1becd88a246b03a.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "0f3e1b2bb69abd59e4320f1c2fe5809c"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/environments/courtyard/meshes/prop_weapon_rack_dark_wood_albedo_2k.jpg"
-dest_files=["res://.godot/imported/prop_weapon_rack_dark_wood_albedo_2k.jpg-46cd17c4d000c6c4b1becd88a246b03a.ctex"]
+dest_files=["res://.godot/imported/prop_weapon_rack_dark_wood_albedo_2k.jpg-46cd17c4d000c6c4b1becd88a246b03a.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

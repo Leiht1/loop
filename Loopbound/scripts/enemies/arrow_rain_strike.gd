@@ -25,7 +25,7 @@ var launch_origin: Vector3 = Vector3.ZERO
 var impact_point: Vector3 = Vector3.ZERO
 var warning_duration: float = 1.20
 var impact_lead_time: float = 0.25
-var ring_radius: float = 1.50
+var ring_radius: float = 0.75
 var damage: float = 16.0
 var volley_count: int = 3
 
@@ -88,8 +88,8 @@ static func _ensure_shared_assets() -> void:
 		_spark_proc = ParticleProcessMaterial.new()
 		_spark_proc.set_particle_flag(ParticleProcessMaterial.PARTICLE_FLAG_ALIGN_Y_TO_VELOCITY, true)
 		_spark_proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
-		_spark_proc.emission_ring_radius = 0.85
-		_spark_proc.emission_ring_inner_radius = 0.15
+		_spark_proc.emission_ring_radius = 0.42
+		_spark_proc.emission_ring_inner_radius = 0.08
 		_spark_proc.emission_ring_height = 0.10
 		_spark_proc.emission_ring_axis = Vector3.UP
 		_spark_proc.direction = Vector3.UP
@@ -127,7 +127,7 @@ func configure(
 	impact_point = p_impact_point
 	warning_duration = maxf(0.45, p_warning_duration)
 	impact_lead_time = clampf(p_impact_lead_time, 0.12, warning_duration * 0.45)
-	ring_radius = maxf(0.8, p_ring_radius)
+	ring_radius = maxf(0.35, p_ring_radius)
 	damage = maxf(1.0, p_damage)
 	volley_count = clampi(p_volley_count, 1, 5)
 
@@ -222,10 +222,10 @@ func _spawn_falling_volley() -> void:
 		return
 	var offsets: Array[Vector3] = [
 		Vector3.ZERO,
-		Vector3(0.28, 0.0, 0.18),
-		Vector3(-0.26, 0.0, -0.18),
-		Vector3(0.18, 0.0, -0.28),
-		Vector3(-0.22, 0.0, 0.26),
+		Vector3(0.15, 0.0, 0.10),
+		Vector3(-0.14, 0.0, -0.10),
+		Vector3(0.10, 0.0, -0.15),
+		Vector3(-0.12, 0.0, 0.14),
 	]
 	for i: int in range(volley_count):
 		var off: Vector3 = offsets[i % offsets.size()]
